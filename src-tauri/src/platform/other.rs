@@ -2,7 +2,7 @@
 //! The sidecar manager still kills its direct child; grandchildren are not tracked yet.
 
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use super::{Guard, Platform, ProcessGroup};
 
@@ -32,6 +32,13 @@ impl Platform for Other {
 
     fn has_nvidia_gpu(&self) -> bool {
         false
+    }
+
+    fn local_data_dir(&self) -> Option<PathBuf> {
+        let home = PathBuf::from(std::env::var_os("HOME")?);
+        let base = std::env::var_os("XDG_DATA_HOME")
+            .map_or_else(|| home.join(".local").join("share"), PathBuf::from);
+        Some(base.join(crate::APP_NAME))
     }
 
     fn open_terminal(&self, _program: &Path, _args: &[&str]) -> io::Result<tokio::process::Child> {

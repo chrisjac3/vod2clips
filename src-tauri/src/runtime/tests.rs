@@ -315,13 +315,18 @@ async fn repair_starts_from_an_empty_folder() {
 }
 
 /// The real thing, from GitHub and `PyPI` into a temp folder (about 500 MB, a few minutes).
-/// Run with `cargo test real_runtime -- --ignored --nocapture`.
+/// Run with `cargo test real_runtime -- --ignored --nocapture`; set `VOD2CLIPS_CORE_DIR` to
+/// install from the bundled copy (`target/debug/core`) instead of the source tree.
 #[tokio::test]
 #[ignore = "downloads uv, Python and the core's dependencies"]
 async fn real_runtime_install() {
     let tmp = tempfile::tempdir().unwrap();
     let layout = Layout::new(tmp.path().join("runtime"));
-    let core = Path::new(env!("CARGO_MANIFEST_DIR")).join("../core");
+    // VOD2CLIPS_CORE_DIR checks a bundled copy, e.g. target/debug/core.
+    let core = std::env::var_os("VOD2CLIPS_CORE_DIR").map_or_else(
+        || Path::new(env!("CARGO_MANIFEST_DIR")).join("../core"),
+        PathBuf::from,
+    );
     let platform = platform::current();
     let installer = Installer::new(layout.clone(), UvAsset::pinned(), platform.as_ref());
     let before = system_python_traces();

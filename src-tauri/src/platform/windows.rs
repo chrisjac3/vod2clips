@@ -2,7 +2,7 @@
 #![allow(unsafe_code)] // Win32 FFI; every call is wrapped and documented below.
 
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 
 use windows::Win32::Foundation::{CloseHandle, HANDLE};
@@ -120,6 +120,10 @@ impl Platform for Windows {
         unsafe { AssignProcessToJobObject(job.0, HANDLE(handle)) }.map_err(io::Error::other)?;
         resume_process(pid)?;
         Ok(Box::new(job))
+    }
+
+    fn local_data_dir(&self) -> Option<PathBuf> {
+        std::env::var_os("LOCALAPPDATA").map(|dir| PathBuf::from(dir).join(crate::APP_NAME))
     }
 
     fn has_nvidia_gpu(&self) -> bool {
