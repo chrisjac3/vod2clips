@@ -36,6 +36,9 @@ pub trait Platform: Send + Sync {
     /// # Errors
     /// If no terminal can be opened (or the OS has no implementation yet).
     fn open_terminal(&self, program: &Path, args: &[&str]) -> io::Result<tokio::process::Child>;
+
+    /// Whether an NVIDIA GPU is present (decides the CUDA extra of the Python runtime, ADR 0003).
+    fn has_nvidia_gpu(&self) -> bool;
 }
 
 /// A process and all of its descendants. Dropping it terminates whatever is still running.

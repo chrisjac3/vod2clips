@@ -6,6 +6,7 @@ use std::path::Path;
 use std::sync::mpsc;
 
 use windows::Win32::Foundation::{CloseHandle, HANDLE};
+use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, IDXGIFactory1};
 use windows::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, TH32CS_SNAPTHREAD, THREADENTRY32, Thread32First, Thread32Next,
 };
@@ -22,6 +23,8 @@ use super::{Guard, Platform, ProcessGroup};
 const CREATE_SUSPENDED: u32 = 0x0000_0004;
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const CREATE_NEW_CONSOLE: u32 = 0x0000_0010;
+/// PCI vendor ID of NVIDIA.
+const NVIDIA: u32 = 0x10DE;
 
 pub struct Windows;
 
@@ -117,6 +120,17 @@ impl Platform for Windows {
         unsafe { AssignProcessToJobObject(job.0, HANDLE(handle)) }.map_err(io::Error::other)?;
         resume_process(pid)?;
         Ok(Box::new(job))
+    }
+
+    fn has_nvidia_gpu(&self) -> bool {
+        // SAFETY: plain COM calls; the factory and adapters are released when dropped.
+        let Ok(factory) = (unsafe { CreateDXGIFactory1::<IDXGIFactory1>() }) else {
+            return false;
+        };
+        (0..)
+            .map_while(|i| unsafe { factory.EnumAdapters1(i) }.ok())
+            .filter_map(|adapter| unsafe { adapter.GetDesc1() }.ok())
+            .any(|desc| desc.VendorId == NVIDIA)
     }
 
     fn hide_console(&self, cmd: &mut tokio::process::Command) {

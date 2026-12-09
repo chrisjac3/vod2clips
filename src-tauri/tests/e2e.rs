@@ -138,6 +138,7 @@ fn core_command(root: &Path, config: PathBuf) -> CoreCommand {
             .chain(["--vod", VOD].map(OsString::from))
             .collect(),
         cwd: Some(root.to_path_buf()),
+        env: Vec::new(),
     }
 }
 

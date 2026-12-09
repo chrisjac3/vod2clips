@@ -30,6 +30,10 @@ impl Platform for Other {
 
     fn hide_console(&self, _cmd: &mut tokio::process::Command) {}
 
+    fn has_nvidia_gpu(&self) -> bool {
+        false
+    }
+
     fn open_terminal(&self, _program: &Path, _args: &[&str]) -> io::Result<tokio::process::Child> {
         Err(io::Error::new(
             io::ErrorKind::Unsupported,
