@@ -2,10 +2,12 @@
 
 import os
 import sys
+import time
 from pathlib import Path
 
 import numpy as np
 
+from . import events
 from .analyze import SR
 from .util import log
 
@@ -21,6 +23,17 @@ def _add_nvidia_dll_dirs() -> None:
         for bin_dir in nv.glob("*/bin"):
             os.add_dll_directory(str(bin_dir))
             os.environ["PATH"] = str(bin_dir) + os.pathsep + os.environ.get("PATH", "")
+
+
+def cuda_available() -> bool:
+    """A CUDA device usable by faster-whisper (for the ``hello`` event); False if anything is missing."""
+    try:
+        _add_nvidia_dll_dirs()
+        import ctranslate2
+
+        return ctranslate2.get_cuda_device_count() > 0
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def load_model(cfg: dict):
@@ -47,6 +60,18 @@ def load_model(cfg: dict):
 def transcribe_spans(model, samples: np.ndarray, spans: list[tuple[int, int]], language: str) -> list[dict]:
     """Gibt Segmente [{start, end, text, words:[{start,end,word}]}] mit absoluten Zeiten zurueck."""
     segments = []
+    em = events.current()
+    total = sum(e - s for s, e in spans) or 1
+    done, t0 = 0.0, time.monotonic()
+
+    def report(pos: float) -> None:
+        frac = min(1.0, (done + pos) / total)
+        elapsed = time.monotonic() - t0
+        eta = elapsed / frac * (1 - frac) if frac > 0.01 else None
+        em.progress(
+            "transcribe", frac * 100, eta_s=eta, speed=(done + pos) / elapsed if elapsed else None, unit="x"
+        )
+
     for i, (s, e) in enumerate(spans, 1):
         log.info("Transkribiere %d/%d (%ds)", i, len(spans), e - s)
         chunk_len = 1800  # 30-Minuten-Bloecke halten den RAM-Bedarf klein
@@ -61,6 +86,7 @@ def transcribe_spans(model, samples: np.ndarray, spans: list[tuple[int, int]], l
                 condition_on_previous_text=False,
             )
             for seg in segs:
+                report(cs - s + seg.end)
                 words = [
                     {"start": round(cs + w.start, 2), "end": round(cs + w.end, 2), "word": w.word}
                     for w in (seg.words or [])
@@ -73,5 +99,7 @@ def transcribe_spans(model, samples: np.ndarray, spans: list[tuple[int, int]], l
                         "words": words,
                     }
                 )
+        done += e - s
+        report(0)
     segments.sort(key=lambda x: x["start"])
     return segments

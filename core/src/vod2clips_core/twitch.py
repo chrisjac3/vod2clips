@@ -8,6 +8,7 @@ import threading
 import time
 from pathlib import Path
 
+from . import events
 from .util import ProgressBar, ffmpeg, ffprobe, fmt_duration, log, run, twitch_downloader
 
 
@@ -155,7 +156,15 @@ def _dir_size(path) -> int:
 def _download_with_progress(vod_id: str, cmd: list, tmp_dir) -> None:
     """Startet den Download und zeigt Fortschritt, Restzeit und Geschwindigkeit an."""
     bar = ProgressBar(f"VOD {vod_id}")
-    state = {"label": "Start", "pct": 0.0, "since": time.time(), "speed": ""}
+    state = {
+        "label": "Start",
+        "pct": 0.0,
+        "since": time.time(),
+        "speed": "",
+        "mbps": None,
+        "step": 1,
+        "steps": 1,
+    }
     tail: list[str] = []
     logged = set()
     stop = threading.Event()
@@ -165,7 +174,8 @@ def _download_with_progress(vod_id: str, cmd: list, tmp_dir) -> None:
         while not stop.wait(5):
             size, t = _dir_size(tmp_dir), time.time()
             if state["label"] == "Download" and size >= last_size:
-                state["speed"] = f"{(size - last_size) / (t - last_t) / 1e6:5.1f} MB/s"
+                state["mbps"] = (size - last_size) / (t - last_t) / 1e6
+                state["speed"] = f"{state['mbps']:5.1f} MB/s"
             last_size, last_t = size, t
 
     def render() -> None:
@@ -173,6 +183,16 @@ def _download_with_progress(vod_id: str, cmd: list, tmp_dir) -> None:
         elapsed = time.time() - state["since"]
         eta = f"noch {fmt_duration(elapsed / pct * (100 - pct))}" if 1 <= pct < 100 else ""
         bar.update(pct, state["label"], f"{eta}  {state['speed'] if state['label'] == 'Download' else ''}")
+        # Overall progress across TwitchDownloaderCLI's steps ("[2/4]"), ETA of the current step.
+        overall = (state["step"] - 1 + pct / 100) / state["steps"] * 100
+        downloading = state["label"] == "Download"
+        events.current().progress(
+            "download",
+            overall,
+            eta_s=elapsed / pct * (100 - pct) if 1 <= pct < 100 else None,
+            speed=state["mbps"] if downloading else None,
+            unit="MB/s" if downloading and state["mbps"] is not None else None,
+        )
 
     threading.Thread(target=measure_speed, daemon=True).start()
     proc = subprocess.Popen(
@@ -205,6 +225,8 @@ def _download_with_progress(vod_id: str, cmd: list, tmp_dir) -> None:
             if label != state["label"]:
                 state.update(label=label, since=time.time(), pct=0.0)
             state["pct"] = float(m["pct"])
+            if m["steps"]:
+                state.update(step=int(m["step"]), steps=max(1, int(m["steps"])))
             render()
             step = (label, int(state["pct"]) // 25)
             if label == "Download" and step not in logged:

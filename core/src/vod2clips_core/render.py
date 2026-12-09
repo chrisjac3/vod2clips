@@ -2,11 +2,12 @@
 
 import re
 import shutil
+from collections.abc import Callable
 from functools import lru_cache
 from pathlib import Path
 
 from . import paths
-from .util import ffmpeg, log, run
+from .util import ffmpeg, log, run, run_ffmpeg
 
 W, H = 1080, 1920
 
@@ -377,6 +378,8 @@ def render_clip(
     workdir: Path,
     cfg: dict,
     segments: list[dict] | None = None,
+    *,
+    progress: Callable[[float], None] | None = None,
 ) -> list[dict]:
     """Rendert den Clip mit Original-Ton (entrauscht, normalisiert), ohne Musik und Effekte.
 
@@ -426,38 +429,39 @@ def render_clip(
         vmap, amap = "[vo]", "[ao]"
 
     tmp = out.with_name(out.stem + ".part.mp4")
-    run(
-        [
-            ffmpeg(),
-            "-y",
-            "-v",
-            "error",
-            *inputs,
-            "-filter_complex",
-            graph,
-            "-map",
-            vmap,
-            "-map",
-            amap,
-            # Kapitel des VODs (Laenge: ganzer Stream) wuerden sonst die Clip-Dauer im Player verfaelschen
-            "-map_chapters",
-            "-1",
-            "-map_metadata",
-            "-1",
-            "-dn",
-            *video_codec(cfg.get("encoder", "auto")),
-            "-pix_fmt",
-            "yuv420p",
-            "-c:a",
-            "aac",
-            "-b:a",
-            "160k",
-            "-movflags",
-            "+faststart",
-            tmp.resolve(),
-        ],
-        cwd=workdir,
-    )
+    cmd = [
+        ffmpeg(),
+        "-y",
+        "-v",
+        "error",
+        *inputs,
+        "-filter_complex",
+        graph,
+        "-map",
+        vmap,
+        "-map",
+        amap,
+        # Kapitel des VODs (Laenge: ganzer Stream) wuerden sonst die Clip-Dauer im Player verfaelschen
+        "-map_chapters",
+        "-1",
+        "-map_metadata",
+        "-1",
+        "-dn",
+        *video_codec(cfg.get("encoder", "auto")),
+        "-pix_fmt",
+        "yuv420p",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "160k",
+        "-movflags",
+        "+faststart",
+        tmp.resolve(),
+    ]
+    if progress:
+        run_ffmpeg(cmd, end - start, progress, cwd=workdir)
+    else:
+        run(cmd, cwd=workdir)
     tmp.replace(out)
     return segments
 

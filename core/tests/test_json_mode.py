@@ -1,0 +1,248 @@
+"""--json mode (#9): stdout carries only schema-valid events, cancel stops at a safe point."""
+
+import io
+import json
+import shutil
+import sys
+from pathlib import Path
+
+import jsonschema
+import numpy as np
+import pytest
+
+from vod2clips_core import analyze, events, highlights, main, render, transcribe, twitch, util
+from vod2clips_core.__main__ import main as cli
+
+SCHEMA = json.loads(
+    (Path(__file__).resolve().parents[2] / "protocol" / "v1" / "events.schema.json").read_text(
+        encoding="utf-8"
+    )
+)
+VALIDATOR = jsonschema.Draft202012Validator(
+    SCHEMA, format_checker=jsonschema.Draft202012Validator.FORMAT_CHECKER
+)
+VOD = "1234567890"
+
+
+def parse(out: str) -> list[dict]:
+    lines = out.splitlines()
+    evs = [json.loads(line) for line in lines]  # fails on any non-JSON line
+    for e in evs:
+        VALIDATOR.validate(e)
+    return evs
+
+
+def kinds(evs: list[dict]) -> list[str]:
+    return [
+        f"{e['type']}:{e['name']}:{e['state']}" if e["type"] == "stage" else e["type"]
+        for e in evs
+        if e["type"] not in ("log", "progress")
+    ]
+
+
+@pytest.fixture
+def config(tmp_path, cfg):
+    cfg = dict(cfg, clips_per_vod=2, clips_max_per_vod=2, resolve_export={"enabled": False}, keep_vod=True)
+    cfg["paths"] = {
+        "data": "data",
+        "output": "output",
+        "logs": "logs",
+        "assets": "assets",
+        "models": "models",
+    }
+    f = tmp_path / "config.json"
+    f.write_text(json.dumps(cfg), encoding="utf-8")
+    return f
+
+
+@pytest.fixture
+def fake_pipeline(monkeypatch, tmp_path):
+    """Replaces network, ffmpeg, Whisper and claude; everything else runs for real."""
+    monkeypatch.setattr(transcribe, "cuda_available", lambda: False)
+    monkeypatch.setattr(twitch, "download_chat", lambda vid, out: out.write_text("[]", encoding="utf-8"))
+    monkeypatch.setattr(twitch, "download_video", lambda vid, out, q, t: out.write_bytes(b"video"))
+    monkeypatch.setattr(analyze, "extract_audio", lambda video, wav: None)
+    monkeypatch.setattr(analyze, "load_wav", lambda wav: np.zeros(60 * analyze.SR, dtype=np.int16))
+    monkeypatch.setattr(analyze, "load_chat", lambda f: [])
+    words = [{"start": float(t), "end": t + 0.4, "word": f" w{t}"} for t in range(1, 59)]
+    data = tmp_path / "data" / VOD
+    data.mkdir(parents=True)
+    (data / "transcript.json").write_text(
+        json.dumps(
+            {
+                "full": True,
+                "spans": [[0, 60]],
+                "segments": [{"start": 1, "end": 59, "text": "x", "words": words}],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    def ask_claude(cfg, prompt_input, vod_id=""):
+        highlights.record_usage(
+            {"usage": {"input_tokens": 5, "output_tokens": 9}, "total_cost_usd": 0.01, "duration_ms": 2000},
+            vod_id,
+            "sonnet",
+        )
+        return [
+            {"start": "0:00:05", "end": "0:00:25", "title": "first", "overlay": "HOOK ONE", "caption": "c1"},
+            {"start": "0:00:30", "end": "0:00:50", "title": "second", "overlay": "HOOK TWO", "caption": "c2"},
+        ]
+
+    rendered = []
+
+    def render_clip(video, clip, words, out, work, cfg, segments=None, *, progress=None):
+        for pct in (0, 50, 100):
+            progress(pct)
+        out.write_bytes(b"mp4")
+        rendered.append(out.name)
+        return [{"start": 0.0, "end": clip["end"] - clip["start"], "layout": "blur", "params": {}}]
+
+    monkeypatch.setattr(highlights, "ask_claude", ask_claude)
+    monkeypatch.setattr(render, "render_clip", render_clip)
+    monkeypatch.setattr(render, "add_music", lambda clean, clip, out, cfg: False)
+    return rendered
+
+
+def test_full_run_emits_ordered_valid_events(config, fake_pipeline, capsys):
+    assert cli(["run", "--config", str(config), "--vod", VOD, "--json"]) == 0
+    evs = parse(capsys.readouterr().out)
+    assert kinds(evs) == [
+        "hello",
+        "stage:download:start",
+        "stage:download:end",
+        "stage:audio:start",
+        "stage:audio:end",
+        "stage:transcribe:skip",
+        "stage:select:start",
+        "usage",
+        "stage:select:end",
+        "stage:render:start",
+        "clip_done",
+        "clip_done",
+        "stage:render:end",
+        "stage:cleanup:start",
+        "stage:cleanup:end",
+        "vod_done",
+        "done",
+    ]
+    clips = [e for e in evs if e["type"] == "clip_done"]
+    assert [c["hook"] for c in clips] == ["HOOK ONE", "HOOK TWO"]
+    assert all(Path(f).is_absolute() and Path(f).exists() for c in clips for f in c["files"])
+    render_pct = [e["pct"] for e in evs if e["type"] == "progress" and e["stage"] == "render"]
+    assert render_pct[0] == 0 and render_pct[-1] == 100 and render_pct == sorted(render_pct)
+    assert all(e["vod"] == VOD for e in evs if e["type"] in ("stage", "clip_done", "usage", "vod_done"))
+    assert evs[-1] == {**evs[-1], "exit_code": 0, "summary": "1 VOD(s), 2 clip(s)"}
+    assert any(e["type"] == "log" and "Fertig: 2 Clips" in e["msg"] for e in evs)
+
+
+def test_cancel_stops_between_clips_and_keeps_the_vod_open(config, fake_pipeline, capsys, monkeypatch):
+    original = render.render_clip
+
+    def cancel_after_first(*a, **kw):
+        result = original(*a, **kw)
+        events.current().cancel_requested.set()
+        return result
+
+    monkeypatch.setattr(render, "render_clip", cancel_after_first)
+    assert cli(["run", "--config", str(config), "--vod", VOD, "--json"]) == main.EXIT_CANCELLED
+    evs = parse(capsys.readouterr().out)
+    assert kinds(evs)[-3:] == ["stage:render:start", "clip_done", "done"]
+    assert evs[-1]["exit_code"] == 130 and evs[-1]["summary"].startswith("cancelled")
+    assert fake_pipeline == ["01_first.mp4"]
+    assert not (config.parent / "data" / "state.json").exists()  # resumes next time
+    assert (config.parent / "data" / VOD / "selection.json").exists()
+
+
+def test_claude_failure_becomes_a_retryable_error(config, fake_pipeline, capsys, monkeypatch):
+    def fail(*a, **kw):
+        raise RuntimeError("usage limit reached")
+
+    monkeypatch.setattr(highlights, "ask_claude", fail)
+    assert cli(["run", "--config", str(config), "--vod", VOD, "--json"]) == 1
+    evs = parse(capsys.readouterr().out)
+    err = next(e for e in evs if e["type"] == "error")
+    assert err["code"] == "claude_unavailable" and err["retryable"] and err["vod"] == VOD
+    assert evs[-1]["type"] == "done" and evs[-1]["exit_code"] == 1
+
+
+def test_unknown_channel(config, capsys, monkeypatch):
+    monkeypatch.setattr(transcribe, "cuda_available", lambda: False)
+
+    def no_channel(channel, limit):
+        raise RuntimeError("404")
+
+    monkeypatch.setattr(twitch, "list_vods", no_channel)
+    assert cli(["run", "--config", str(config), "--json"]) == 2
+    evs = parse(capsys.readouterr().out)
+    assert kinds(evs) == ["hello", "stage:list:start", "error", "done"]
+    err = next(e for e in evs if e["type"] == "error")
+    assert err["code"] == "channel_not_found" and not err["retryable"]
+
+
+def test_stray_prints_go_to_stderr(config, fake_pipeline, capsys, monkeypatch):
+    monkeypatch.setattr(analyze, "extract_audio", lambda video, wav: print("library noise"))
+    cli(["run", "--config", str(config), "--vod", VOD, "--json"])
+    out, err = capsys.readouterr()
+    parse(out)
+    assert "library noise" in err
+
+
+def test_without_json_logs_for_humans(config, fake_pipeline, capsys):
+    assert cli(["run", "--config", str(config), "--vod", VOD]) == 0
+    out = capsys.readouterr().out
+    assert "Fertig: 2 Clips" in out and not out.lstrip().startswith("{")
+    assert '"type"' not in out
+
+
+def test_cancel_listener_reads_commands():
+    em = events.Emitter(io.StringIO())
+    em.listen_for_cancel(io.StringIO("status\ncancel\n")).join(timeout=5)
+    assert em.cancel_requested.is_set()
+    with pytest.raises(events.Cancelled):
+        em.check_cancel()
+
+
+def test_download_progress_from_status_lines(tmp_path):
+    out = io.StringIO()
+    events.use(events.Emitter(out, clock=iter(range(0, 100, 1)).__next__))
+    script = (
+        "import sys\n"
+        "lines = ('[STATUS] - Downloading 50% [2/4]\\r', '[STATUS] - Downloading 100% [2/4]\\n', 'ok\\n')\n"
+        "for s in lines:\n"
+        "    sys.stdout.write(s); sys.stdout.flush()\n"
+    )
+    try:
+        twitch._download_with_progress(VOD, [sys.executable, "-c", script], tmp_path)
+    finally:
+        events.use(events.Emitter(enabled=False))
+    evs = parse(out.getvalue())
+    assert [round(e["pct"], 2) for e in evs] == [37.5, 50.0]
+    assert all(e["stage"] == "download" for e in evs)
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not on PATH")
+def test_ffmpeg_progress(tmp_path):
+    seen = []
+    util.run_ffmpeg(
+        [
+            "ffmpeg",
+            "-y",
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=size=320x240:rate=10:duration=3",
+            "-c:v",
+            "mpeg4",
+            str(tmp_path / "x.mp4"),
+        ],
+        3.0,
+        seen.append,
+    )
+    assert seen and seen[-1] == 100 and seen == sorted(seen)
+    with pytest.raises(RuntimeError, match="ffmpeg"):
+        util.run_ffmpeg(
+            ["ffmpeg", "-v", "error", "-i", str(tmp_path / "missing.mp4"), "-f", "null", "-"], 1, seen.append
+        )

@@ -7,7 +7,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from . import assets, paths
+from . import assets, events, paths
 from .util import claude_cli, hms, log
 
 
@@ -121,6 +121,15 @@ def record_usage(envelope: dict, vod_id: str, model: str) -> None:
         "kosten_usd": float(envelope.get("total_cost_usd") or 0.0),
         "dauer_s": round((envelope.get("duration_ms") or 0) / 1000, 1),
     }
+    events.current().usage(
+        model=model,
+        input=row["input"],
+        cache_write=row["cache_write"],
+        cache_read=row["cache_read"],
+        output=row["output"],
+        cost_usd=row["kosten_usd"],
+        duration_s=row["dauer_s"],
+    )
     RUN_USAGE["calls"] += 1
     for k in ("input", "cache_write", "cache_read", "output"):
         RUN_USAGE[k] += row[k]
