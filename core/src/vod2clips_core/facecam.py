@@ -1,7 +1,7 @@
-"""Erkennt pro Clip, wo die Kamera ist: Overlay, Vollbild-Kamera oder keine.
+"""Detects per clip where the camera is: overlay, full-screen camera or none.
 
-Ergebnis ist eine Liste von Abschnitten mit eigenem Layout, damit ein Clip auch
-einen Wechsel zwischen Vollbild-Kamera und Overlay sauber mitnimmt.
+The result is a list of segments with their own layout, so a clip can also switch
+cleanly between full-screen camera and overlay.
 """
 
 import json
@@ -15,7 +15,7 @@ import numpy as np
 from . import paths
 from .util import ffmpeg, ffprobe, log, run
 
-DW, DH = 960, 540  # Analyse-Aufloesung
+DW, DH = 960, 540  # analysis resolution
 YUNET = "face_detection_yunet_2023mar.onnx"
 RES10 = "res10_300x300_ssd_iter_140000.caffemodel"
 RES10_CFG = "deploy.prototxt"
@@ -54,18 +54,18 @@ class Detector:
         elif res10.exists() and res10_cfg.exists():
             self.res10 = cv2.dnn.readNetFromCaffe(str(res10_cfg), str(res10))
         else:
-            log.warning("Kein Gesichtsmodell in %s, nutze Haar-Kaskade (unzuverlaessig)", models)
+            log.warning("No face model in %s, using the Haar cascade (unreliable)", models)
             self.haar = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
 
     def faces(self, img: np.ndarray) -> list[tuple[float, float, float, float, float]]:
-        """(x, y, w, h, score) in Analyse-Koordinaten."""
+        """(x, y, w, h, score) in analysis coordinates."""
         if self.yunet is not None:
             _, det = self.yunet.detect(img)
             if det is None:
                 return []
             return [(float(d[0]), float(d[1]), float(d[2]), float(d[3]), float(d[-1])) for d in det]
         if self.res10 is not None:
-            # Volle Analyse-Aufloesung als Netz-Eingabe, damit kleine Overlay-Gesichter erkannt werden
+            # Full analysis resolution as network input, so small overlay faces are detected
             self.res10.setInput(self.cv2.dnn.blobFromImage(img, 1.0, (DW, DH), (104, 177, 123)))
             out = []
             for d in self.res10.forward()[0, 0]:
@@ -133,7 +133,7 @@ def _join(runs: list[list]) -> list[list]:
 
 
 def _merge(runs: list[list], cond) -> list[list]:
-    """Abschnitte, auf die cond zutrifft, dem Nachbarn zuschlagen."""
+    """Merge segments matching cond into their neighbour."""
     changed = True
     while changed and len(runs) > 1:
         changed = False
@@ -157,7 +157,7 @@ def _merge(runs: list[list], cond) -> list[list]:
 def _median_box(boxes: list) -> tuple[float, float, float, float]:
     arr = np.array([b[:4] for b in boxes])
     med = np.median(arr, axis=0)
-    # Ausreisser (Gesichter im Spiel, Fehldetektionen) verwerfen und neu mitteln
+    # Drop outliers (faces in the game, false detections) and average again
     cx, cy = arr[:, 0] + arr[:, 2] / 2, arr[:, 1] + arr[:, 3] / 2
     mcx, mcy = med[0] + med[2] / 2, med[1] + med[3] / 2
     keep = np.hypot(cx - mcx, cy - mcy) < 1.5 * med[2]
@@ -171,7 +171,7 @@ def _even(v: float) -> int:
 
 
 def cam_rect(face, src_w: int, src_h: int, zoom: float, aspect: float) -> dict:
-    """Ausschnitt um das Gesicht im Zielseitenverhaeltnis, in Quellpixeln."""
+    """Crop around the face in the target aspect ratio, in source pixels."""
     sx, sy = src_w / DW, src_h / DH
     fx, fy, fw, fh = face[0] * sx, face[1] * sy, face[2] * sx, face[3] * sy
     w = min(src_w, fw * zoom)
@@ -191,7 +191,7 @@ def fullcam_x(face, src_w: int, src_h: int, out_aspect: float) -> dict:
 
 
 def activity_map(grays: list[np.ndarray]) -> np.ndarray:
-    """Mittlere Bildaenderung pro Pixel. Spiel bewegt sich stark, die Kamera-Kachel kaum."""
+    """Mean image change per pixel. The game moves a lot, the camera tile hardly at all."""
     import cv2
 
     arr = np.stack(grays).astype(np.float32)
@@ -200,10 +200,10 @@ def activity_map(grays: list[np.ndarray]) -> np.ndarray:
 
 
 def find_overlay(act: np.ndarray, face) -> tuple[float, float, float, float] | None:
-    """Sucht die Kanten der Kamera-Kachel: innen ruhig, aussen viel Bewegung.
+    """Finds the edges of the camera tile: calm inside, lots of motion outside.
 
-    face in Analyse-Koordinaten (DW x DH), act in halber Aufloesung. Rueckgabe (x0, y0, x1, y1)
-    in Analyse-Koordinaten oder None, wenn das Spiel zu ruhig fuer eine sichere Erkennung ist.
+    face in analysis coordinates (DW x DH), act at half resolution. Returns (x0, y0, x1, y1)
+    in analysis coordinates, or None if the game is too calm for a reliable detection.
     """
     h2, w2 = act.shape
     fx, fy, fw, fh = (v / 2 for v in face[:4])
@@ -222,7 +222,7 @@ def find_overlay(act: np.ndarray, face) -> tuple[float, float, float, float] | N
                 best, best_score = x, outer - inner
         if best is None:
             return None
-        # Grobe Position auf die steilste Stelle des Profils verfeinern (die eigentliche Kante)
+        # Refine the rough position to the steepest point of the profile (the actual edge)
         a, b = max(1, best - k), min(size - 1, best + k)
         slope = np.abs(prof[a + 1 : b + 1] - prof[a - 1 : b - 1])
         return a + int(np.argmax(slope)) if len(slope) else best
@@ -255,10 +255,10 @@ def find_overlay(act: np.ndarray, face) -> tuple[float, float, float, float] | N
 
 
 def fit_rect(overlay, face, src_w: int, src_h: int, aspect: float, inset: float = 0.03) -> dict:
-    """Groesster Ausschnitt im Zielformat innerhalb der Kachel, horizontal/vertikal ums Gesicht.
+    """Largest crop in the target format inside the tile, centred on the face horizontally/vertically.
 
-    An Kanten, die nicht am Bildrand liegen, wird die Kachel um `inset` verkleinert, damit kein
-    Streifen Spielbild mit in den Ausschnitt rutscht, wenn die erkannte Kante ein paar Pixel daneben liegt.
+    At edges that are not at the frame border the tile is shrunk by `inset`, so no strip of the
+    game slips into the crop when the detected edge is off by a few pixels.
     """
     sx, sy = src_w / DW, src_h / DH
     x0, y0, x1, y1 = overlay[0] * sx, overlay[1] * sy, overlay[2] * sx, overlay[3] * sy
@@ -280,7 +280,7 @@ def fit_rect(overlay, face, src_w: int, src_h: int, aspect: float, inset: float 
     w, h = math.floor(w / 2) * 2, math.floor(h / 2) * 2
     cx = (face[0] + face[2] / 2) * sx
     cy = (face[1] + face[3] * 0.65) * sy
-    # Auf gerade Werte nach innen runden, damit der Ausschnitt die Kachel nie verlaesst
+    # Round inwards to even values so the crop never leaves the tile
     x = math.ceil(min(max(cx - w / 2, x0), x1 - w) / 2) * 2
     y = math.ceil(min(max(cy - h / 2, y0), y1 - h) / 2) * 2
     x, y = min(x, math.floor((x1 - w) / 2) * 2), min(y, math.floor((y1 - h) / 2) * 2)
@@ -290,7 +290,7 @@ def fit_rect(overlay, face, src_w: int, src_h: int, aspect: float, inset: float 
 def plan_segments(
     video: Path, start: float, end: float, cfg: dict, out_w: int, out_h: int, cam_h: int
 ) -> list[dict]:
-    """[{start, end, layout, params}] mit Zeiten relativ zum Clip-Start."""
+    """[{start, end, layout, params}] with times relative to the clip start."""
     fc = cfg.get("facecam_detect", {})
     fps = fc.get("sample_fps", 2)
     src_w, src_h = probe_size(str(video))
@@ -321,8 +321,8 @@ def plan_segments(
     gap = fc.get("max_gap_seconds", 8) * fps
     min_seg = fc.get("min_segment_seconds", 3) * fps
     runs = _runs(labels)
-    # Luecken ohne Gesicht (Blick nach unten, Hand vorm Gesicht) gehoeren zum Nachbarabschnitt,
-    # zwischen zwei gleichen Abschnitten unabhaengig von der Laenge
+    # Gaps without a face (looking down, hand in front of the face) belong to the neighbouring
+    # segment; between two equal segments regardless of their length
     for k in range(1, len(runs) - 1):
         if runs[k][0] == "none" and runs[k - 1][0] == runs[k + 1][0] != "none":
             runs[k][0] = runs[k - 1][0]
@@ -349,8 +349,8 @@ def plan_segments(
             if overlay:
                 params = fit_rect(overlay, face, src_w, src_h, aspect, fc.get("inset", 0.03))
             else:
-                log.info("Overlay-Rand nicht gefunden, nutze Ausschnitt um das Gesicht")
+                log.info("Overlay edge not found, using a crop around the face")
                 params = cam_rect(face, src_w, src_h, fc.get("cam_zoom", 5.0), aspect)
         segs.append({"start": t0, "end": t1, "layout": lab, "params": params})
-    log.info("Kamera-Layout: %s", ", ".join(f"{s['layout']} {s['start']:.0f}-{s['end']:.0f}s" for s in segs))
+    log.info("Camera layout: %s", ", ".join(f"{s['layout']} {s['start']:.0f}-{s['end']:.0f}s" for s in segs))
     return segs

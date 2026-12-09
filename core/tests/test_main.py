@@ -25,6 +25,6 @@ def test_run_dry_run_for_one_vod(tmp_path, cfg):
     config = write_config(tmp_path, cfg)
     assert cli(["run", "--config", str(config), "--vod", "123", "--dry-run"]) == 0
     log = (tmp_path / "logs" / "pipeline.log").read_text(encoding="utf-8")
-    assert "Zu verarbeiten: 123" in log
+    assert "To process: 123" in log
     assert (tmp_path / "resolve-scripts" / "VOD2Clips Import.lua").exists()
     assert not (tmp_path / "data" / "state.json").exists()

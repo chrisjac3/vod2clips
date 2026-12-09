@@ -1,3 +1,4 @@
+import contextlib
 import json
 import os
 import re
@@ -17,7 +18,7 @@ def _ytdlp() -> list[str]:
 
 
 def list_vods(channel: str, limit: int) -> list[str]:
-    """Neueste Archiv-VODs (Past Broadcasts) des Kanals, neueste zuerst."""
+    """The channel's newest archive VODs (past broadcasts), newest first."""
     url = f"https://www.twitch.tv/{channel}/videos?filter=archives&sort=time"
     res = run(_ytdlp() + ["--flat-playlist", "--dump-single-json", "--playlist-end", str(limit), url])
     data = json.loads(res.stdout)
@@ -38,28 +39,26 @@ def vod_info(vod_id: str) -> dict:
 
 
 def is_finished(info: dict, grace_minutes: int = 30) -> bool:
-    """Ein VOD eines laufenden Streams waechst noch und wird uebersprungen."""
+    """A VOD of a running stream is still growing and is skipped."""
     if info.get("is_live"):
         return False
     ts, dur = info.get("timestamp"), info.get("duration")
-    if ts and dur and time.time() - (ts + dur) < grace_minutes * 60:
-        return False
-    return True
+    return not (ts and dur and time.time() - (ts + dur) < grace_minutes * 60)
 
 
 def download_video(vod_id: str, out: Path, quality: str, threads: int) -> None:
     if out.exists() and out.stat().st_size > 0:
-        log.info("Video schon vorhanden: %s", out.name)
+        log.info("Video already present: %s", out.name)
         return
     tmp = out.with_name(out.stem + ".part.mp4")
     if _complete_leftover(tmp, out.parent / "chat.json"):
-        log.info("Vollstaendige Datei aus abgebrochenem Lauf gefunden, nutze sie")
+        log.info("Found a complete file from an interrupted run, using it")
         tmp.replace(out)
-        shutil.rmtree(out.parent / "tmp", ignore_errors=True)  # liegengebliebene Einzelteile
+        shutil.rmtree(out.parent / "tmp", ignore_errors=True)  # leftover parts
         return
-    # Einzelteile eines abgebrochenen Downloads nutzt TwitchDownloaderCLI nicht wieder, sie belegen nur Platz
+    # TwitchDownloaderCLI does not reuse the parts of an interrupted download, they only take up space
     shutil.rmtree(out.parent / "tmp", ignore_errors=True)
-    log.info("Lade VOD %s (%s) ...", vod_id, quality)
+    log.info("Downloading VOD %s (%s) ...", vod_id, quality)
     _download_with_progress(
         vod_id,
         [
@@ -88,16 +87,16 @@ def download_video(vod_id: str, out: Path, quality: str, threads: int) -> None:
 def download_chat(vod_id: str, out: Path) -> None:
     if out.exists() and out.stat().st_size > 0:
         return
-    log.info("Lade Chat-Log ...")
+    log.info("Downloading chat log ...")
     try:
         run([twitch_downloader(), "chatdownload", "--id", vod_id, "-o", out, "--collision", "Overwrite"])
     except RuntimeError as e:
-        # Ohne Chat funktioniert die Erkennung weiter, nur ueber Audio und Transkript
-        log.warning("Chat-Download fehlgeschlagen, mache ohne Chat weiter: %s", str(e)[:300])
+        # Without chat the detection still works, from audio and transcript only
+        log.warning("Chat download failed, continuing without chat: %s", str(e)[:300])
 
 
 def _complete_leftover(part: Path, chat_json: Path) -> bool:
-    """Ein abgebrochener Lauf kann ein fertig zusammengefuegtes Video hinterlassen."""
+    """An interrupted run can leave a fully merged video behind."""
     if not part.exists() or not chat_json.exists():
         return False
     try:
@@ -106,7 +105,7 @@ def _complete_leftover(part: Path, chat_json: Path) -> bool:
         res = run([ffprobe(), "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", part])
         if float(res.stdout.strip()) < expected * 0.99:
             return False
-        # Noch in Arbeit oder abgeschnitten? Letzte Minute muss frisch zurueckliegen und dekodierbar sein
+        # Still being written or truncated? The last minute must be recent and decodable
         if time.time() - part.stat().st_mtime < 60:
             return False
         tail = run(
@@ -126,19 +125,19 @@ def _complete_leftover(part: Path, chat_json: Path) -> bool:
             ]
         )
         return len(tail.stdout.split()) >= 10
-    except Exception:  # noqa: BLE001  (unvollstaendige MP4 hat noch keinen Index -> ffprobe scheitert)
+    except Exception:  # noqa: BLE001  (an incomplete MP4 has no index yet -> ffprobe fails)
         return False
 
 
-# TwitchDownloaderCLI schreibt z. B. "[STATUS] - Downloading 45% [2/4]" und aktualisiert die Zeile per \r
+# TwitchDownloaderCLI prints e.g. "[STATUS] - Downloading 45% [2/4]" and updates the line with \r
 STATUS = re.compile(
     r"\[STATUS\] - (?P<label>[A-Za-z ]+?) (?P<pct>\d{1,3})%(?: \[(?P<step>\d)/(?P<steps>\d)\])?"
 )
 LABELS = {
     "Downloading": "Download",
-    "Verifying Parts": "Pruefen",
-    "Finalizing Video": "Zusammenfuegen",
-    "Redownloading Missing Parts": "Nachladen",
+    "Verifying Parts": "Verify",
+    "Finalizing Video": "Merge",
+    "Redownloading Missing Parts": "Refetch",
 }
 
 
@@ -146,15 +145,13 @@ def _dir_size(path) -> int:
     total = 0
     for root, _, files in os.walk(path):
         for f in files:
-            try:
+            with contextlib.suppress(OSError):
                 total += os.path.getsize(os.path.join(root, f))
-            except OSError:
-                pass
     return total
 
 
 def _download_with_progress(vod_id: str, cmd: list, tmp_dir) -> None:
-    """Startet den Download und zeigt Fortschritt, Restzeit und Geschwindigkeit an."""
+    """Starts the download and shows progress, time left and speed."""
     bar = ProgressBar(f"VOD {vod_id}")
     state = {
         "label": "Start",
@@ -240,6 +237,4 @@ def _download_with_progress(vod_id: str, cmd: list, tmp_dir) -> None:
         if proc.poll() is None:
             proc.kill()
     if proc.returncode != 0:
-        raise RuntimeError(
-            f"TwitchDownloaderCLI fehlgeschlagen ({proc.returncode}):\n" + "\n".join(tail[-15:])
-        )
+        raise RuntimeError(f"TwitchDownloaderCLI failed ({proc.returncode}):\n" + "\n".join(tail[-15:]))

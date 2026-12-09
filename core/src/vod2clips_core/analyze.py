@@ -1,4 +1,4 @@
-"""Signale fuer Highlight-Kandidaten: Chat-Aktivitaet und Lautstaerke pro Sekunde."""
+"""Signals for highlight candidates: chat activity and loudness per second."""
 
 import json
 import re
@@ -12,8 +12,8 @@ from .util import ffmpeg, log, run
 
 SR = 16000
 
-# Reaktionen, die im Chat fast immer auf einen Moment hindeuten (Twitch- und 7TV-Emotes, Slang).
-# Ueberschreibbar ueber "chat_reactions" in config.json (Liste regulaerer Ausdruecke).
+# Chat reactions that almost always point to a moment (Twitch and 7TV emotes, slang).
+# Overridable with "chat_reactions" in config.json (list of regular expressions).
 DEFAULT_REACTIONS = [
     r"ome\w*",
     r"omega\w*",
@@ -58,13 +58,13 @@ def configure(cfg: dict) -> None:
     HYPE = _build(cfg.get("chat_reactions") or DEFAULT_REACTIONS)
 
 
-CHAT_DELAY = 6  # Chat reagiert typischerweise einige Sekunden nach dem Ereignis
+CHAT_DELAY = 6  # Chat typically reacts a few seconds after the event
 
 
 def extract_audio(video: Path, wav: Path) -> None:
     if wav.exists() and wav.stat().st_size > 0:
         return
-    log.info("Extrahiere Audio ...")
+    log.info("Extracting audio ...")
     tmp = wav.with_name(wav.stem + ".part.wav")
     run(
         [
@@ -88,7 +88,7 @@ def extract_audio(video: Path, wav: Path) -> None:
 
 
 def load_wav(wav: Path) -> np.ndarray:
-    """int16-Samples als Memory-Map, damit lange VODs nicht komplett im RAM landen."""
+    """int16 samples as a memory map so long VODs do not end up in RAM completely."""
     with wave.open(str(wav), "rb") as w:
         n = w.getnframes()
     with open(wav, "rb") as f:
@@ -144,7 +144,7 @@ def _z(x: np.ndarray) -> np.ndarray:
 
 
 def loud_score(loud: np.ndarray) -> np.ndarray:
-    # Lautstaerke relativ zum gleitenden Mittel, damit Musik- oder Pausenphasen nicht dominieren
+    # Loudness relative to the moving average, so music or break phases do not dominate
     return _z(_smooth(loud - _smooth(loud, 300), 8))
 
 
@@ -174,7 +174,7 @@ def pick_candidates(score: np.ndarray, count: int, window: int) -> list[dict]:
 
 
 def heat_lines(loud_score: np.ndarray, chat: np.ndarray, msgs, top_frac: float = 0.2) -> list[str]:
-    """Pro Minute eine Zeile fuer die auffaelligsten Minuten, als Kontext fuer Claude."""
+    """One line per minute for the most notable minutes, as context for Claude."""
     minutes = len(loud_score) // 60
     if minutes == 0:
         return []

@@ -48,10 +48,6 @@ target-version = "py312"
 select = ["E", "F", "W", "I", "B", "UP", "BLE", "SIM"]
 
 [tool.ruff.lint.per-file-ignores]
-# Ported 1:1 from the original pipeline (#7). Rewrites that ruff only offers as unsafe fixes
-# are left alone so the logic stays identical; clean-up is tracked separately.
-"src/vod2clips_core/twitch.py" = ["SIM103", "SIM105"]
-"src/vod2clips_core/resolve_export.py" = ["B905"]
 # ASS header lines are long string literals.
 "src/vod2clips_core/render.py" = ["E501"]
 

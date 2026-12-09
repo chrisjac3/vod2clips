@@ -1,4 +1,4 @@
-"""Clip-Auswahl ueber Claude Code im Headless-Modus (laeuft ueber das Claude-Abo)."""
+"""Clip selection through Claude Code in headless mode (uses the Claude subscription)."""
 
 import csv
 import json
@@ -25,7 +25,7 @@ def parse_ts(v) -> float:
         return float(v)
     m = TS.match(str(v).strip())
     if not m:
-        raise ValueError(f"Ungueltiger Zeitstempel: {v}")
+        raise ValueError(f"Invalid timestamp: {v}")
     return int(m[1]) * 3600 + int(m[2]) * 60 + float(m[3])
 
 
@@ -108,7 +108,7 @@ def _fmt(n: int) -> str:
 
 
 def record_usage(envelope: dict, vod_id: str, model: str) -> None:
-    """Tokenverbrauch eines claude-Aufrufs anzeigen, fuer den Lauf aufsummieren und in logs/ ablegen."""
+    """Show the token usage of one claude call, add it up for the run and record it in logs/."""
     u = envelope.get("usage") or {}
     row = {
         "zeit": time.strftime("%Y-%m-%d %H:%M:%S"),
@@ -136,7 +136,7 @@ def record_usage(envelope: dict, vod_id: str, model: str) -> None:
     RUN_USAGE["cost"] += row["kosten_usd"]
     total_in = row["input"] + row["cache_write"] + row["cache_read"]
     log.info(
-        "Claude-Verbrauch: %s Tokens Eingabe, %s Ausgabe, %.0f s (API-Gegenwert ca. %.2f USD)",
+        "Claude usage: %s input tokens, %s output, %.0f s (API equivalent approx. %.2f USD)",
         _fmt(total_in),
         _fmt(row["output"]),
         row["dauer_s"],
@@ -179,7 +179,7 @@ def ask_claude(cfg: dict, prompt_input: str, vod_id: str = "") -> list[dict]:
         "--model",
         cfg.get("claude_model", "sonnet"),
     ]
-    log.info("Frage Claude nach Highlights (%d Zeichen Kontext) ...", len(prompt_input))
+    log.info("Asking Claude for highlights (%d characters of context) ...", len(prompt_input))
     res = subprocess.run(
         cmd,
         input=prompt_input,
@@ -191,18 +191,18 @@ def ask_claude(cfg: dict, prompt_input: str, vod_id: str = "") -> list[dict]:
         cwd=paths.current().data,
     )
     if res.returncode != 0:
-        raise RuntimeError(f"claude -p fehlgeschlagen: {(res.stderr or res.stdout)[-1000:]}")
+        raise RuntimeError(f"claude -p failed: {(res.stderr or res.stdout)[-1000:]}")
     envelope = json.loads(res.stdout)
     try:
         record_usage(envelope, vod_id, cfg.get("claude_model", "sonnet"))
-    except Exception as e:  # noqa: BLE001  (Statistik darf die Pipeline nie aufhalten)
-        log.warning("Tokenverbrauch nicht auswertbar: %s", e)
+    except Exception as e:  # noqa: BLE001  (statistics must never stop the pipeline)
+        log.warning("Token usage not readable: %s", e)
     if envelope.get("is_error"):
-        raise RuntimeError(f"Claude meldet Fehler: {str(envelope.get('result'))[:500]}")
+        raise RuntimeError(f"Claude reported an error: {str(envelope.get('result'))[:500]}")
     text = envelope.get("result", "")
     a, b = text.find("["), text.rfind("]")
     if a < 0 or b < a:
-        raise ValueError(f"Keine JSON-Liste in der Antwort: {text[:300]}")
+        raise ValueError(f"No JSON list in the answer: {text[:300]}")
     return json.loads(text[a : b + 1])
 
 
@@ -226,7 +226,7 @@ def normalize(
         try:
             s, e = parse_ts(r["start"]), parse_ts(r["end"])
         except (KeyError, ValueError) as ex:
-            log.warning("Clip verworfen: %s", ex)
+            log.warning("Clip dropped: %s", ex)
             continue
         s = max(0.0, _snap(s, words, "start") - 0.25)
         e = min(duration, _snap(e, words, "end") + 0.5)
@@ -235,13 +235,13 @@ def normalize(
         if e - s < lo:
             e = min(duration, s + lo)
         if not any(a - 5 <= s and e <= b + 5 for a, b in spans):
-            log.warning("Clip %s-%s liegt ausserhalb der transkribierten Bereiche, verworfen", hms(s), hms(e))
+            log.warning("Clip %s-%s is outside the transcribed ranges, dropped", hms(s), hms(e))
             continue
         if any(s < c["end"] and c["start"] < e for c in clips):
             continue
         music = str(r.get("music") or "").strip()
         if music and music not in mus:
-            log.warning("Musik '%s' nicht gefunden, ignoriert", music)
+            log.warning("Music '%s' not found, ignored", music)
             music = ""
         sfx = []
         for item in (r.get("sfx") or [])[:max_sfx]:
@@ -252,7 +252,7 @@ def normalize(
             if name in fx and s <= t < e:
                 sfx.append({"file": name, "at": round(t - s, 2), "path": str(fx[name])})
             else:
-                log.warning("Soundeffekt '%s' bei %s verworfen", name, item.get("time"))
+                log.warning("Sound effect '%s' at %s dropped", name, item.get("time"))
         clips.append(
             {
                 "start": round(s, 2),
@@ -274,7 +274,7 @@ def normalize(
 def fallback(
     cands: list[dict], cfg: dict, duration: float, taken: list[dict] | None = None, count: int | None = None
 ) -> list[dict]:
-    """Ohne (genug) Claude-Clips: die staerksten Signal-Spitzen mit festem Vorlauf, ohne Ueberschneidung."""
+    """Without (enough) clips from Claude: the strongest signal peaks with a fixed lead-in, no overlap."""
     taken = list(taken or [])
     count = cfg["clips_per_vod"] if count is None else count
     length = min(cfg["clip_max_seconds"], max(cfg["clip_min_seconds"], 40))
@@ -303,12 +303,12 @@ def fallback(
 
 
 def ensure_music(clip: dict, cfg: dict) -> None:
-    """Hat Claude keine Musik gewaehlt, einen laengeren Track aus assets/musik nehmen."""
+    """If Claude chose no music, take a longer track from assets/musik."""
     acfg = cfg.get("audio", {})
     if clip.get("music_path") or not (acfg.get("music", True) and acfg.get("music_always", True)):
         return
     tracks = sorted(n for n, p in assets.music().items() if p.stat().st_size > 1_000_000)
     if not tracks:
         return
-    name = tracks[int(clip["start"] * 100) % len(tracks)]  # stabil pro Clip, aber gestreut
+    name = tracks[int(clip["start"] * 100) % len(tracks)]  # stable per clip, but spread
     clip["music"], clip["music_path"] = name, str(assets.music()[name])

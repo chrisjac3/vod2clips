@@ -1,12 +1,13 @@
-"""Paket pro Clip fuer DaVinci Resolve: Video ohne Text, Musik und Effekte als eigene Dateien,
-Hook und Untertitel als Daten fuer das Import-Skript (legt daraus Text+-Titel an).
+"""Package per clip for DaVinci Resolve: video without text, music and effects as separate files,
+hook and subtitles as data for the import script (which creates Text+ titles from them).
 
-Struktur:  output/<datum>_<vod>/resolve/<NN_titel>/{video.mp4, musik.wav, sfx_01.wav, clip.lua}
-           output/<datum>_<vod>/resolve/index.lua     Liste der Clip-Pakete dieses VODs
-           output/resolve_latest.lua                  zeigt auf den zuletzt erzeugten index.lua
+Layout:  output/<date>_<vod>/resolve/<NN_title>/{video.mp4, musik.wav, sfx_01.wav, clip.lua}
+         output/<date>_<vod>/resolve/index.lua     list of this VOD's clip packages
+         output/resolve_latest.lua                 points to the most recent index.lua
 """
 
 import copy
+import itertools
 import json
 import shutil
 from pathlib import Path
@@ -93,7 +94,7 @@ def _subtitle_chunks(words: list[dict], clip: dict, cfg: dict) -> list[dict]:
                 "text": text,
             }
         )
-    for a, b in zip(out, out[1:]):
+    for a, b in itertools.pairwise(out):
         a["end"] = min(a["end"], b["start"])
     return [c for c in out if c["end"] - c["start"] > 0.05]
 
@@ -118,7 +119,7 @@ def _hook_items(clip: dict, segments: list[dict], cfg: dict) -> list[dict]:
             center = seam + offset + gap + half_h
         else:
             center = seam - offset - gap - half_h
-        # Fusion-Koordinaten: 0 = unten, 1 = oben
+        # Fusion coordinates: 0 = bottom, 1 = top
         items.append({"start": s["start"], "end": s["end"], "text": text, "y": 1 - center / render.H})
     return items
 
@@ -129,7 +130,7 @@ def export_clip(
     pkg.mkdir(parents=True, exist_ok=True)
     dur = clip["end"] - clip["start"]
 
-    # Video ohne Titel und Untertitel, Layout und Namens-Overlay wie im fertigen Clip
+    # Video without title and subtitles, layout and name overlay as in the finished clip
     base_cfg = copy.deepcopy(cfg)
     base_cfg["subtitles"]["enabled"] = False
     base_cfg.setdefault("title_overlay", {})["enabled"] = False
@@ -215,7 +216,7 @@ def write_index(resolve_dir: Path, vod_id: str, packages: list[Path]) -> None:
 
 
 def install_script() -> None:
-    """Legt das Import-Skript in Resolves Skriptordner (Workspace > Scripts), falls Resolve da ist."""
+    """Puts the import script into Resolve's script folder (Workspace > Scripts) if Resolve is installed."""
     if not SCRIPT_TEMPLATE.exists():
         return
     target = paths.current().resolve_scripts or platform.resolve_scripts_dir()
@@ -228,7 +229,7 @@ def install_script() -> None:
     dst = target / SCRIPT_TEMPLATE.name
     if not dst.exists() or dst.read_text(encoding="utf-8") != text:
         dst.write_text(text, encoding="utf-8")
-        log.info("Resolve-Skript installiert: %s", dst)
+        log.info("Resolve script installed: %s", dst)
 
 
 def cleanup_workdir(workdir: Path) -> None:

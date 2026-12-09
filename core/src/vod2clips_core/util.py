@@ -61,11 +61,11 @@ def find_tool(name: str, explicit: str | None = None) -> str:
     if explicit:
         if Path(explicit).exists():
             return explicit
-        raise FileNotFoundError(f"{name} nicht gefunden: {explicit}")
+        raise FileNotFoundError(f"{name} not found: {explicit}")
     found = shutil.which(name)
     if found:
         return found
-    raise FileNotFoundError(f"{name} nicht gefunden (weder konfiguriert noch im PATH)")
+    raise FileNotFoundError(f"{name} not found (neither configured nor on PATH)")
 
 
 def ffmpeg() -> str:
@@ -101,7 +101,7 @@ def run(cmd: list, **kw) -> subprocess.CompletedProcess:
     )
     if res.returncode != 0:
         tail = (res.stderr or res.stdout or "")[-2000:]
-        raise RuntimeError(f"Befehl fehlgeschlagen ({res.returncode}): {cmd[0]}\n{tail}")
+        raise RuntimeError(f"Command failed ({res.returncode}): {cmd[0]}\n{tail}")
     return res
 
 
@@ -128,7 +128,7 @@ def run_ffmpeg(cmd: list, duration: float, on_pct: Callable[[float], None], **kw
                 on_pct(min(100.0, int(value) / 1e6 / duration * 100))
         if proc.wait() != 0:
             err.seek(0)
-            raise RuntimeError(f"Befehl fehlgeschlagen ({proc.returncode}): {cmd[0]}\n{err.read()[-2000:]}")
+            raise RuntimeError(f"Command failed ({proc.returncode}): {cmd[0]}\n{err.read()[-2000:]}")
 
 
 def hms(sec: float) -> str:
@@ -137,7 +137,7 @@ def hms(sec: float) -> str:
 
 
 class ProgressBar:
-    """Einzeilige Fortschrittsanzeige im Terminal. Ohne Terminal (geplante Aufgabe) bleibt sie stumm."""
+    """Single-line progress display in the terminal. Without a terminal (scheduled task) it stays silent."""
 
     def __init__(self, title: str, width: int = 30):
         self.title, self.width = title, width

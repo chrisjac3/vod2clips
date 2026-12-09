@@ -133,7 +133,7 @@ def test_full_run_emits_ordered_valid_events(config, fake_pipeline, capsys):
     assert render_pct[0] == 0 and render_pct[-1] == 100 and render_pct == sorted(render_pct)
     assert all(e["vod"] == VOD for e in evs if e["type"] in ("stage", "clip_done", "usage", "vod_done"))
     assert evs[-1] == {**evs[-1], "exit_code": 0, "summary": "1 VOD(s), 2 clip(s)"}
-    assert any(e["type"] == "log" and "Fertig: 2 Clips" in e["msg"] for e in evs)
+    assert any(e["type"] == "log" and "Done: 2 clips" in e["msg"] for e in evs)
 
 
 def test_cancel_stops_between_clips_and_keeps_the_vod_open(config, fake_pipeline, capsys, monkeypatch):
@@ -191,7 +191,7 @@ def test_stray_prints_go_to_stderr(config, fake_pipeline, capsys, monkeypatch):
 def test_without_json_logs_for_humans(config, fake_pipeline, capsys):
     assert cli(["run", "--config", str(config), "--vod", VOD]) == 0
     out = capsys.readouterr().out
-    assert "Fertig: 2 Clips" in out and not out.lstrip().startswith("{")
+    assert "Done: 2 clips" in out and not out.lstrip().startswith("{")
     assert '"type"' not in out
 
 
