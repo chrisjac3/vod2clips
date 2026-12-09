@@ -7,9 +7,12 @@ the emitter is disabled and the CLI logs for humans as before.
 from __future__ import annotations
 
 import json
+import logging
 import sys
 import threading
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from typing import Any, Literal, TextIO
 
@@ -32,6 +35,7 @@ class Emitter:
         self._clock = clock
         self._last_progress: dict[str, float] = {}
         self._lock = threading.Lock()
+        self.cancel_requested = threading.Event()
 
     def emit(self, type_: str, **fields: Any) -> None:
         if not self.enabled:
@@ -63,6 +67,34 @@ class Emitter:
     def stage(self, name: Stage, state: Literal["start", "end", "skip"]) -> None:
         self._last_progress.pop(name, None)
         self.emit("stage", name=name, state=state)
+
+    @contextmanager
+    def stage_span(self, name: Stage) -> Iterator[None]:
+        """``start`` before, ``end`` after the block; no ``end`` when it raises (``error`` follows)."""
+        self.stage(name, "start")
+        yield
+        self.stage(name, "end")
+
+    def check_cancel(self) -> None:
+        """Raise :class:`Cancelled` at a safe point if the app sent ``cancel``."""
+        if self.cancel_requested.is_set():
+            raise Cancelled
+
+    def listen_for_cancel(self, stream: TextIO | None = None) -> threading.Thread:
+        """Read commands from stdin in the background; ``cancel`` sets :attr:`cancel_requested`."""
+
+        def read() -> None:
+            try:
+                for line in stream or sys.stdin:
+                    if line.strip() == "cancel":
+                        self.cancel_requested.set()
+                        return
+            except (OSError, ValueError):  # no readable stdin (closed or captured): nothing to listen to
+                return
+
+        thread = threading.Thread(target=read, name="cancel-listener", daemon=True)
+        thread.start()
+        return thread
 
     def progress(
         self,
@@ -136,6 +168,29 @@ class Emitter:
 
     def done(self, exit_code: int, summary: str) -> None:
         self.emit("done", exit_code=exit_code, summary=summary)
+
+
+class Cancelled(Exception):  # noqa: N818 - reads better at the raise sites
+    """The app asked to stop; raised between atomic steps so caches and part files stay reusable."""
+
+
+class LogHandler(logging.Handler):
+    """Forwards log records as ``log`` events (replaces the console handler in ``--json`` mode)."""
+
+    LEVELS = {logging.DEBUG: "debug", logging.INFO: "info", logging.WARNING: "warning"}
+
+    def __init__(self, emitter: Emitter) -> None:
+        super().__init__()
+        self.emitter = emitter
+
+    def emit(self, record: logging.LogRecord) -> None:
+        try:
+            msg = record.getMessage()
+            if record.exc_info:
+                msg += "\n" + logging.Formatter().formatException(record.exc_info)
+            self.emitter.log(self.LEVELS.get(record.levelno, "error"), msg)
+        except Exception:  # noqa: BLE001
+            self.handleError(record)
 
 
 _current = Emitter(enabled=False)

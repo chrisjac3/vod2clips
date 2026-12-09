@@ -4,6 +4,8 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
+from collections.abc import Callable
 from pathlib import Path
 
 from . import paths
@@ -11,16 +13,21 @@ from . import paths
 log = logging.getLogger("clipper")
 
 
-def setup_logging() -> None:
+def setup_logging(console: logging.Handler | None = None) -> None:
+    """Log to ``logs/pipeline.log`` and to ``console`` (default: stdout for humans)."""
     logs = paths.current().logs
     logs.mkdir(parents=True, exist_ok=True)
     fmt = logging.Formatter("%(asctime)s %(levelname)s %(message)s", "%Y-%m-%d %H:%M:%S")
     log.setLevel(logging.INFO)
-    for h in (
-        logging.StreamHandler(sys.stdout),
-        logging.FileHandler(logs / "pipeline.log", encoding="utf-8"),
-    ):
-        h.setFormatter(fmt)
+    for h in list(log.handlers):  # a second run in the same process (tests) must not log twice
+        log.removeHandler(h)
+        h.close()
+    file_handler = logging.FileHandler(logs / "pipeline.log", encoding="utf-8")
+    file_handler.setFormatter(fmt)
+    if console is None:
+        console = logging.StreamHandler(sys.stdout)
+        console.setFormatter(fmt)
+    for h in (console, file_handler):
         log.addHandler(h)
 
 
@@ -93,6 +100,25 @@ def run(cmd: list, **kw) -> subprocess.CompletedProcess:
         tail = (res.stderr or res.stdout or "")[-2000:]
         raise RuntimeError(f"Befehl fehlgeschlagen ({res.returncode}): {cmd[0]}\n{tail}")
     return res
+
+
+def run_ffmpeg(cmd: list, duration: float, on_pct: Callable[[float], None], **kw) -> None:
+    """Like :func:`run` for ffmpeg, reporting progress (0-100) from ``-progress pipe:1``."""
+    full = [str(cmd[0]), "-progress", "pipe:1", "-nostats", *map(str, cmd[1:])]
+    log.debug("run: %s", " ".join(full))
+    # stderr goes to a file: a full pipe would block ffmpeg while we read stdout.
+    with tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace") as err:
+        proc = subprocess.Popen(
+            full, stdout=subprocess.PIPE, stderr=err, text=True, encoding="utf-8", errors="replace", **kw
+        )
+        assert proc.stdout is not None
+        for line in proc.stdout:
+            key, _, value = line.strip().partition("=")
+            if key == "out_time_us" and value.isdigit() and duration > 0:
+                on_pct(min(100.0, int(value) / 1e6 / duration * 100))
+        if proc.wait() != 0:
+            err.seek(0)
+            raise RuntimeError(f"Befehl fehlgeschlagen ({proc.returncode}): {cmd[0]}\n{err.read()[-2000:]}")
 
 
 def hms(sec: float) -> str:
