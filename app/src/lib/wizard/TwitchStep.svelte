@@ -1,0 +1,128 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+
+  import { errorText, saveErrorText, setupApi, type TwitchPrompt, type TwitchUser } from '../api';
+  import { t } from '../i18n/index.svelte';
+  import Check from './Check.svelte';
+
+  let { ready = $bindable(false), busy = $bindable(false) }: { ready?: boolean; busy?: boolean } =
+    $props();
+
+  let user = $state<TwitchUser | null>(null);
+  let prompt = $state<TwitchPrompt | null>(null);
+  let channel = $state('');
+  let savedChannel = $state('');
+  let error = $state('');
+
+  /** Store the channel in the settings (the login name after a Twitch login). */
+  async function saveChannel(name: string) {
+    const settings = await setupApi.settingsLoad();
+    settings.config.pipeline.channel = name;
+    await setupApi.settingsSave(settings.config);
+    savedChannel = name;
+    channel = name;
+  }
+
+  async function refresh() {
+    error = '';
+    try {
+      const settings = await setupApi.settingsLoad();
+      savedChannel = settings.config.pipeline.channel;
+      channel = savedChannel;
+      user = await setupApi.twitchStatus();
+    } catch (e) {
+      error = errorText(e);
+    }
+  }
+
+  async function connect() {
+    error = '';
+    busy = true;
+    try {
+      prompt = await setupApi.twitchLoginStart();
+      await setupApi.twitchOpenActivation(prompt.verification_uri).catch(() => undefined);
+      user = await setupApi.twitchLoginWait();
+      if (!savedChannel) await saveChannel(user.login);
+    } catch (e) {
+      error = saveErrorText(e);
+    } finally {
+      prompt = null;
+      busy = false;
+    }
+  }
+
+  async function submitChannel(event: SubmitEvent) {
+    event.preventDefault();
+    error = '';
+    try {
+      await saveChannel(channel.trim().toLowerCase());
+    } catch (e) {
+      error = saveErrorText(e);
+    }
+  }
+
+  $effect(() => {
+    ready = user != null || savedChannel !== '';
+  });
+
+  onMount(refresh);
+</script>
+
+<p class="text-fg-muted mb-4 text-sm">{t('wizard.twitch.intro')}</p>
+{#if user}
+  <ul class="mb-4 flex flex-col gap-2">
+    <Check
+      ok={true}
+      label={t('wizard.twitch.connected', { login: user.login })}
+      detail={savedChannel ? t('wizard.twitch.channel', { channel: savedChannel }) : ''}
+    />
+  </ul>
+{:else if prompt}
+  <div class="bg-surface-2 mb-4 flex flex-col gap-2 rounded-lg px-4 py-4" aria-live="polite">
+    <p class="text-fg text-sm">{t('wizard.twitch.enter_code', { url: prompt.verification_uri })}</p>
+    <p class="text-fg font-mono text-2xl tracking-widest">{prompt.user_code}</p>
+    <div class="flex gap-2">
+      <button
+        type="button"
+        class="btn-secondary"
+        onclick={() =>
+          prompt && setupApi.twitchOpenActivation(prompt.verification_uri).catch(() => undefined)}
+      >
+        {t('wizard.twitch.open')}
+      </button>
+      <button
+        type="button"
+        class="btn-secondary"
+        onclick={() => navigator.clipboard?.writeText(prompt?.user_code ?? '')}
+      >
+        {t('wizard.twitch.copy')}
+      </button>
+    </div>
+    <p class="text-fg-muted text-xs">{t('wizard.twitch.waiting')}</p>
+  </div>
+{:else}
+  <button type="button" class="btn-primary mb-6" onclick={connect}>
+    {t('wizard.twitch.connect')}
+  </button>
+  <form class="flex flex-col gap-2" onsubmit={submitChannel}>
+    <label for="channel" class="text-fg text-sm">{t('wizard.twitch.manual')}</label>
+    <div class="flex gap-2">
+      <input
+        id="channel"
+        bind:value={channel}
+        autocomplete="off"
+        spellcheck="false"
+        class="border-line bg-surface-2 text-fg flex-1 rounded-lg border px-3 py-2 text-sm"
+      />
+      <button type="submit" class="btn-secondary" disabled={!channel.trim()}>
+        {t('wizard.save')}
+      </button>
+    </div>
+    {#if savedChannel}
+      <p class="text-success text-xs">{t('wizard.twitch.channel', { channel: savedChannel })}</p>
+    {/if}
+  </form>
+{/if}
+{#if error}
+  <p role="alert" class="text-danger mt-3 text-sm break-words">{error}</p>
+{/if}

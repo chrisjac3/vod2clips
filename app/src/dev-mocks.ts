@@ -40,6 +40,54 @@ export function installDevMocks() {
         case 'tools_install':
           void emit('tools://progress', { id: 'twitch-downloader', pct: 63 });
           return new Promise(() => {});
+        case 'settings_load':
+        case 'settings_save':
+          return {
+            config: {
+              schema_version: 1,
+              app: { locale: '', output_dir: '' },
+              pipeline: { channel: '' },
+            },
+            problems: [],
+            exists: true,
+            path: '',
+            output_dir: String.raw`C:\Users\Demo\Videos\VOD2Clips`,
+          };
+        case 'pick_folder':
+          return String.raw`D:\Streams\TikTok`;
+        case 'import_installation':
+          return {
+            settings: null,
+            report: {
+              copied: Array.from({ length: 284 }, String),
+              unchanged: [],
+              conflicts: [],
+              skipped: [{ path: 'assets/musik/.youtube_archiv.txt', reason: 'hidden file' }],
+              done_vods: Array.from({ length: 11 }, String),
+              prompt: null,
+              config_problems: [],
+              scheduled_task: true,
+            },
+          };
+        case 'twitch_status':
+          return null;
+        case 'twitch_login_start':
+          return {
+            user_code: 'WDJB-MJHT',
+            verification_uri: 'https://www.twitch.tv/activate',
+            expires_in_s: 1800,
+          };
+        case 'twitch_open_activation':
+          return null;
+        case 'twitch_login_wait':
+          return new Promise(() => {});
+        case 'claude_status':
+          return {
+            state: 'installed',
+            path: String.raw`C:\Users\Demo\.local\bin\claude.exe`,
+            version: '2.1.340',
+            auth: { state: 'logged_in', method: 'claude.ai', subscription: 'max' },
+          };
         default:
           return Promise.reject(`${cmd} is not mocked`);
       }
@@ -55,7 +103,9 @@ export function installDevMocks() {
   if (busy) {
     // Click the step's install button once it is rendered.
     const timer = setInterval(() => {
-      const button = document.querySelector<HTMLButtonElement>('main .btn-primary:not(footer *)');
+      const button = document.querySelector<HTMLButtonElement>(
+        'main .btn-primary:not(footer *), main .btn-secondary:not(footer *)',
+      );
       if (button) {
         clearInterval(timer);
         button.click();
