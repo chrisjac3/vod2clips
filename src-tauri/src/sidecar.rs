@@ -20,12 +20,15 @@ pub const UI_INTERVAL: Duration = Duration::from_millis(100);
 /// Time the core gets to stop after `cancel` before its process tree is terminated.
 pub const STOP_GRACE: Duration = Duration::from_secs(5);
 
-/// What to run: program, arguments and working directory (fixed paths from the runtime, never UI input).
-#[derive(Debug, Clone)]
+/// What to run: program, arguments, working directory and extra environment (fixed values from the
+/// runtime, never UI input).
+#[derive(Debug, Clone, Default)]
 pub struct CoreCommand {
     pub program: PathBuf,
     pub args: Vec<OsString>,
     pub cwd: Option<PathBuf>,
+    /// Added to the app's environment, e.g. [`crate::runtime::Layout::core_env`].
+    pub env: Vec<(OsString, OsString)>,
 }
 
 /// Receives batches of events, at most one batch per [`UI_INTERVAL`].
@@ -60,6 +63,7 @@ pub fn start(
     let mut command = Command::new(&cmd.program);
     command
         .args(&cmd.args)
+        .envs(cmd.env.iter().map(|(k, v)| (k, v)))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -389,7 +393,7 @@ mod tests {
                 args: ["-NoProfile", "-NonInteractive", "-Command", &script]
                     .map(OsString::from)
                     .to_vec(),
-                cwd: None,
+                ..CoreCommand::default()
             }
         }
 
@@ -448,6 +452,9 @@ mod tests {
             fn keep_awake(&self) -> Guard {
                 self.0.fetch_add(1, Ordering::SeqCst);
                 Box::new(CountGuard(Arc::clone(&self.0)))
+            }
+            fn has_nvidia_gpu(&self) -> bool {
+                false
             }
             fn hide_console(&self, cmd: &mut Command) {
                 platform::current().hide_console(cmd);

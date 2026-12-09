@@ -1,0 +1,357 @@
+use std::io::Write;
+use std::sync::Mutex;
+
+use wiremock::matchers::{method, path};
+use wiremock::{Mock, MockServer, ResponseTemplate};
+
+use super::*;
+use crate::platform;
+
+fn zip_with(entries: &[(&str, &[u8])]) -> Vec<u8> {
+    let mut w = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    for (name, data) in entries {
+        w.start_file(*name, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        w.write_all(data).unwrap();
+    }
+    w.finish().unwrap().into_inner()
+}
+
+async fn serve(bytes: Vec<u8>) -> MockServer {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/uv.zip"))
+        .respond_with(ResponseTemplate::new(200).set_body_bytes(bytes))
+        .mount(&server)
+        .await;
+    server
+}
+
+fn core_dir(root: &Path, lock: &str) -> PathBuf {
+    let dir = root.join("core");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("uv.lock"), lock).unwrap();
+    dir
+}
+
+#[tokio::test]
+async fn downloads_verifies_and_extracts_uv_flat() {
+    let zip = zip_with(&[
+        ("uv-x86_64-pc-windows-msvc/uv.exe", b"uv-binary"),
+        ("uv-x86_64-pc-windows-msvc/uvx.exe", b"uvx-binary"),
+        ("../evil.exe", b"nope"),
+        ("README.md", b"docs"),
+    ]);
+    let sha256 = hex(&Sha256::digest(&zip));
+    let server = serve(zip).await;
+    let tmp = tempfile::tempdir().unwrap();
+    let layout = Layout::new(tmp.path().join("runtime"));
+    let platform = platform::current();
+    let asset = UvAsset {
+        url: format!("{}/uv.zip", server.uri()),
+        sha256: sha256.to_uppercase(),
+    };
+    let installer = Installer::new(layout.clone(), Some(asset), platform.as_ref());
+    let seen = Mutex::new(Vec::new());
+    installer
+        .download_uv(&|step, pct| seen.lock().unwrap().push((step, pct)))
+        .await
+        .unwrap();
+
+    assert_eq!(std::fs::read(&layout.uv).unwrap(), b"uv-binary");
+    let uv_dir = layout.uv.parent().unwrap();
+    assert!(uv_dir.join("uvx.exe").is_file() || !cfg!(windows));
+    for dir in [uv_dir, layout.root.as_path(), tmp.path()] {
+        assert!(
+            !dir.join("evil.exe").exists(),
+            "`..` entry extracted to {}",
+            dir.display()
+        );
+    }
+    assert_eq!(
+        seen.lock().unwrap().last(),
+        Some(&(Step::DownloadUv, Some(100.0)))
+    );
+}
+
+#[tokio::test]
+async fn a_wrong_checksum_installs_nothing() {
+    let server = serve(zip_with(&[("uv.exe", b"tampered")])).await;
+    let tmp = tempfile::tempdir().unwrap();
+    let layout = Layout::new(tmp.path().join("runtime"));
+    let platform = platform::current();
+    let asset = UvAsset {
+        url: format!("{}/uv.zip", server.uri()),
+        sha256: "00".repeat(32),
+    };
+    let installer = Installer::new(layout.clone(), Some(asset), platform.as_ref());
+    let err = installer.download_uv(&|_, _| {}).await.unwrap_err();
+    assert!(matches!(err, RuntimeError::Checksum), "{err}");
+    assert!(!layout.uv.exists());
+}
+
+#[tokio::test]
+async fn no_build_for_this_os_is_reported() {
+    let tmp = tempfile::tempdir().unwrap();
+    let platform = platform::current();
+    let installer = Installer::new(Layout::new(tmp.path().join("rt")), None, platform.as_ref());
+    let core = core_dir(tmp.path(), "lock");
+    let err = installer
+        .install(&core, false, &|_, _| {})
+        .await
+        .unwrap_err();
+    assert!(matches!(err, RuntimeError::Unsupported), "{err}");
+}
+
+#[test]
+fn state_follows_the_manifest() {
+    let tmp = tempfile::tempdir().unwrap();
+    let layout = Layout::new(tmp.path().to_path_buf());
+    assert_eq!(state(&layout, "h1", false), RuntimeState::Missing);
+
+    let write = |m: &Manifest| {
+        std::fs::write(layout.manifest_path(), serde_json::to_vec(m).unwrap()).unwrap();
+    };
+    let manifest = Manifest {
+        uv_version: UV_VERSION.into(),
+        python_version: PYTHON_VERSION.into(),
+        lock_hash: "h1".into(),
+        cuda: false,
+    };
+    write(&manifest);
+    assert_eq!(
+        state(&layout, "h1", false),
+        RuntimeState::Missing,
+        "files are gone"
+    );
+
+    std::fs::create_dir_all(layout.uv.parent().unwrap()).unwrap();
+    std::fs::write(&layout.uv, "").unwrap();
+    std::fs::create_dir_all(layout.core_exe().parent().unwrap()).unwrap();
+    std::fs::write(layout.core_exe(), "").unwrap();
+    assert_eq!(state(&layout, "h1", false), RuntimeState::Ready);
+    assert!(
+        matches!(state(&layout, "h2", false), RuntimeState::Outdated { reason } if reason.contains("dependencies"))
+    );
+    assert!(
+        matches!(state(&layout, "h1", true), RuntimeState::Outdated { reason } if reason.contains("NVIDIA"))
+    );
+    write(&Manifest {
+        uv_version: "0.0.1".into(),
+        ..manifest
+    });
+    assert!(
+        matches!(state(&layout, "h1", false), RuntimeState::Outdated { reason } if reason.contains("uv"))
+    );
+}
+
+#[test]
+fn core_env_isolates_python_without_touching_path() {
+    let layout = Layout::new(PathBuf::from("rt"));
+    let keys: Vec<_> = layout
+        .core_env()
+        .into_iter()
+        .map(|(k, _)| k.into_string().unwrap())
+        .collect();
+    assert_eq!(
+        keys,
+        [
+            "UV_NO_CONFIG",
+            "PYTHONNOUSERSITE",
+            "PYTHONUTF8",
+            "PYTHONIOENCODING"
+        ]
+    );
+    let uv_keys: Vec<_> = layout
+        .uv_env()
+        .into_iter()
+        .map(|(k, _)| k.into_string().unwrap())
+        .collect();
+    assert!(!uv_keys.iter().any(|k| k == "PATH" || k == "PYTHONPATH"));
+    assert!(uv_keys.contains(&"UV_PYTHON_INSTALL_DIR".to_owned()));
+}
+
+/// A fake uv that logs `args|python dir|venv|UV_NO_CONFIG|PYTHONNOUSERSITE` per call and creates
+/// the core entry point on `sync`; with `fail_sync` the sync fails like a resolver error.
+#[cfg(windows)]
+fn fake_uv(dir: &Path, fail_sync: bool) -> PathBuf {
+    let on_sync = if fail_sync {
+        "(echo error: no solution for the locked requirements 1>&2& exit /b 2)"
+    } else {
+        "(mkdir \"%UV_PROJECT_ENVIRONMENT%\\Scripts\" 2>nul& type nul > \"%UV_PROJECT_ENVIRONMENT%\\Scripts\\vod2clips-core.exe\")"
+    };
+    let script = format!(
+        "@echo off\r\n\
+         echo %*^|%UV_PYTHON_INSTALL_DIR%^|%UV_PROJECT_ENVIRONMENT%^|%UV_NO_CONFIG%^|%PYTHONNOUSERSITE%^|>>\"%~dp0calls.log\"\r\n\
+         echo working... 1>&2\r\n\
+         if \"%1\"==\"sync\" {on_sync}\r\n\
+         exit /b 0\r\n"
+    );
+    std::fs::create_dir_all(dir).unwrap();
+    let uv = dir.join("uv.cmd");
+    std::fs::write(&uv, script).unwrap();
+    uv
+}
+
+#[cfg(windows)]
+fn calls(uv: &Path) -> Vec<Vec<String>> {
+    std::fs::read_to_string(uv.with_file_name("calls.log"))
+        .unwrap()
+        .lines()
+        // Each line ends with `|` so cmd does not read a trailing digit as `1>>` (a redirect).
+        .map(|l| {
+            l.trim_end()
+                .trim_end_matches('|')
+                .split('|')
+                .map(|p| p.trim().to_owned())
+                .collect()
+        })
+        .collect()
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn install_runs_uv_inside_the_runtime_folder_and_writes_the_manifest() {
+    let tmp = tempfile::tempdir().unwrap();
+    let core = core_dir(tmp.path(), "lock v1");
+    let mut layout = Layout::new(tmp.path().join("rt"));
+    layout.uv = fake_uv(&layout.root.join("uv"), false);
+    let platform = platform::current();
+    let installer = Installer::new(layout.clone(), None, platform.as_ref()); // uv present: no download
+    let steps = Mutex::new(Vec::new());
+    let manifest = installer
+        .install(&core, true, &|s, _| steps.lock().unwrap().push(s))
+        .await
+        .unwrap();
+
+    assert_eq!(
+        *steps.lock().unwrap(),
+        [Step::InstallPython, Step::SyncPackages]
+    );
+    let log = calls(&layout.uv);
+    let python = layout.root.join("python").display().to_string();
+    let venv = layout.venv().display().to_string();
+    assert_eq!(
+        log[0],
+        [
+            format!("python install {PYTHON_VERSION}"),
+            python.clone(),
+            venv.clone(),
+            "1".into(),
+            "1".into()
+        ]
+    );
+    assert_eq!(
+        log[1][0],
+        format!(
+            "sync --frozen --no-dev --no-editable --project {} --extra cuda",
+            core.display()
+        )
+    );
+    assert_eq!(log[1][1..], [python, venv, "1".into(), "1".into()]);
+    assert_eq!(
+        manifest,
+        Manifest {
+            uv_version: UV_VERSION.into(),
+            python_version: PYTHON_VERSION.into(),
+            lock_hash: lock_hash(&core).unwrap(),
+            cuda: true,
+        }
+    );
+    assert_eq!(
+        state(&layout, &manifest.lock_hash, true),
+        RuntimeState::Ready
+    );
+
+    // Without a GPU the extra is left out.
+    installer.install(&core, false, &|_, _| {}).await.unwrap();
+    assert!(!calls(&layout.uv)[3][0].contains("cuda"));
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn a_failed_sync_leaves_the_runtime_missing_with_uv_output() {
+    let tmp = tempfile::tempdir().unwrap();
+    let core = core_dir(tmp.path(), "lock");
+    let mut layout = Layout::new(tmp.path().join("rt"));
+    layout.uv = fake_uv(&layout.root.join("uv"), true);
+    let platform = platform::current();
+    let installer = Installer::new(layout.clone(), None, platform.as_ref());
+    let err = installer
+        .install(&core, false, &|_, _| {})
+        .await
+        .unwrap_err();
+    let RuntimeError::Uv {
+        step: Step::SyncPackages,
+        detail,
+    } = &err
+    else {
+        panic!("{err}")
+    };
+    assert!(detail.contains("no solution"), "{detail}");
+    assert_eq!(
+        state(&layout, &lock_hash(&core).unwrap(), false),
+        RuntimeState::Missing
+    );
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn repair_starts_from_an_empty_folder() {
+    let tmp = tempfile::tempdir().unwrap();
+    let core = core_dir(tmp.path(), "lock");
+    let mut layout = Layout::new(tmp.path().join("rt"));
+    let stale = layout.root.join("venv").join("stale.txt");
+    std::fs::create_dir_all(stale.parent().unwrap()).unwrap();
+    std::fs::write(&stale, "old").unwrap();
+    // The fake uv lives outside the runtime folder, like a download that repair fetches again.
+    layout.uv = fake_uv(&tmp.path().join("fake"), false);
+    let platform = platform::current();
+    let installer = Installer::new(layout.clone(), None, platform.as_ref());
+    installer.repair(&core, false, &|_, _| {}).await.unwrap();
+    assert!(!stale.exists());
+    assert!(layout.core_exe().is_file());
+}
+
+/// The real thing, from GitHub and `PyPI` into a temp folder (about 500 MB, a few minutes).
+/// Run with `cargo test real_runtime -- --ignored --nocapture`.
+#[tokio::test]
+#[ignore = "downloads uv, Python and the core's dependencies"]
+async fn real_runtime_install() {
+    let tmp = tempfile::tempdir().unwrap();
+    let layout = Layout::new(tmp.path().join("runtime"));
+    let core = Path::new(env!("CARGO_MANIFEST_DIR")).join("../core");
+    let platform = platform::current();
+    let installer = Installer::new(layout.clone(), UvAsset::pinned(), platform.as_ref());
+    let start = std::time::Instant::now();
+    let manifest = installer
+        .install(&core, false, &|s, p| {
+            if p.is_none() {
+                println!("{s:?}");
+            }
+        })
+        .await
+        .unwrap();
+    println!("installed in {:?}: {manifest:?}", start.elapsed());
+    assert_eq!(
+        state(&layout, &lock_hash(&core).unwrap(), false),
+        RuntimeState::Ready
+    );
+    let out = std::process::Command::new(layout.core_exe())
+        .arg("--help")
+        .envs(layout.core_env())
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    println!(
+        "{}",
+        String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .next()
+            .unwrap_or_default()
+    );
+}

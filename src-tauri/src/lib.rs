@@ -6,6 +6,7 @@ pub mod config;
 pub mod db;
 pub mod platform;
 pub mod protocol;
+pub mod runtime;
 pub mod sidecar;
 #[cfg(test)]
 mod test_util;
