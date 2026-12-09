@@ -38,3 +38,6 @@ unsafe_code = "deny"
 [lints.clippy]
 pedantic = { level = "warn", priority = -1 }
 module_name_repetitions = "allow"
+
+[dev-dependencies]
+jsonschema = { version = "0.65.0", default-features = false }

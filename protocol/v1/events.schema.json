@@ -1,0 +1,174 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/chrisjac3/vod2clips/protocol/v1/events.schema.json",
+  "title": "VOD2Clips sidecar event (protocol v1)",
+  "description": "One NDJSON line on the core's stdout. Unknown fields are allowed so that additive changes need no major bump (ADR 0002).",
+  "type": "object",
+  "required": ["v", "type", "ts"],
+  "properties": {
+    "v": { "const": 1, "description": "Protocol major version" },
+    "type": {
+      "enum": [
+        "hello",
+        "stage",
+        "progress",
+        "log",
+        "usage",
+        "clip_done",
+        "vod_done",
+        "error",
+        "done"
+      ]
+    },
+    "ts": { "type": "string", "format": "date-time" },
+    "vod": { "type": "string", "minLength": 1, "description": "Twitch VOD id the event belongs to" }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "type": { "const": "hello" } } },
+      "then": { "$ref": "#/$defs/hello" }
+    },
+    {
+      "if": { "properties": { "type": { "const": "stage" } } },
+      "then": { "$ref": "#/$defs/stage" }
+    },
+    {
+      "if": { "properties": { "type": { "const": "progress" } } },
+      "then": { "$ref": "#/$defs/progress" }
+    },
+    { "if": { "properties": { "type": { "const": "log" } } }, "then": { "$ref": "#/$defs/log" } },
+    {
+      "if": { "properties": { "type": { "const": "usage" } } },
+      "then": { "$ref": "#/$defs/usage" }
+    },
+    {
+      "if": { "properties": { "type": { "const": "clip_done" } } },
+      "then": { "$ref": "#/$defs/clip_done" }
+    },
+    {
+      "if": { "properties": { "type": { "const": "vod_done" } } },
+      "then": { "$ref": "#/$defs/vod_done" }
+    },
+    {
+      "if": { "properties": { "type": { "const": "error" } } },
+      "then": { "$ref": "#/$defs/error" }
+    },
+    { "if": { "properties": { "type": { "const": "done" } } }, "then": { "$ref": "#/$defs/done" } }
+  ],
+  "$defs": {
+    "stage_name": {
+      "enum": [
+        "list",
+        "download",
+        "audio",
+        "transcribe",
+        "select",
+        "facecam",
+        "render",
+        "resolve",
+        "cleanup"
+      ]
+    },
+    "seconds": { "type": "number", "minimum": 0 },
+    "count": { "type": "integer", "minimum": 0 },
+    "hello": {
+      "required": ["protocol_version", "core_version", "python", "cuda"],
+      "properties": {
+        "protocol_version": {
+          "type": "string",
+          "pattern": "^1\\.[0-9]+$",
+          "description": "MAJOR.MINOR; MAJOR equals v"
+        },
+        "core_version": { "type": "string" },
+        "python": { "type": "string" },
+        "cuda": { "type": "boolean", "description": "A CUDA device is usable for transcription" }
+      }
+    },
+    "stage": {
+      "required": ["name", "state"],
+      "properties": {
+        "name": { "$ref": "#/$defs/stage_name" },
+        "state": { "enum": ["start", "end", "skip"] }
+      }
+    },
+    "progress": {
+      "required": ["stage", "pct"],
+      "properties": {
+        "stage": { "$ref": "#/$defs/stage_name" },
+        "pct": { "type": "number", "minimum": 0, "maximum": 100 },
+        "eta_s": { "type": ["number", "null"], "minimum": 0 },
+        "speed": { "type": ["number", "null"], "minimum": 0 },
+        "unit": {
+          "type": ["string", "null"],
+          "description": "Unit of speed, e.g. MB/s or x (realtime factor)"
+        }
+      }
+    },
+    "log": {
+      "required": ["level", "msg"],
+      "properties": {
+        "level": { "enum": ["debug", "info", "warning", "error"] },
+        "msg": { "type": "string" }
+      }
+    },
+    "usage": {
+      "required": [
+        "model",
+        "input",
+        "cache_write",
+        "cache_read",
+        "output",
+        "cost_usd",
+        "duration_s"
+      ],
+      "properties": {
+        "model": { "type": "string" },
+        "input": { "$ref": "#/$defs/count" },
+        "cache_write": { "$ref": "#/$defs/count" },
+        "cache_read": { "$ref": "#/$defs/count" },
+        "output": { "$ref": "#/$defs/count" },
+        "cost_usd": { "type": "number", "minimum": 0 },
+        "duration_s": { "$ref": "#/$defs/seconds" }
+      }
+    },
+    "clip_done": {
+      "required": ["index", "title", "hook", "caption", "start", "end", "files"],
+      "properties": {
+        "index": { "type": "integer", "minimum": 1 },
+        "title": { "type": "string" },
+        "hook": { "type": "string", "description": "Title overlay text" },
+        "caption": { "type": "string" },
+        "start": { "$ref": "#/$defs/seconds" },
+        "end": { "$ref": "#/$defs/seconds" },
+        "files": {
+          "type": "array",
+          "items": { "type": "string" },
+          "minItems": 1,
+          "description": "Absolute paths of the rendered versions"
+        }
+      }
+    },
+    "vod_done": {
+      "required": ["clips", "out_dir"],
+      "properties": {
+        "clips": { "$ref": "#/$defs/count" },
+        "out_dir": { "type": "string" }
+      }
+    },
+    "error": {
+      "required": ["code", "msg", "retryable"],
+      "properties": {
+        "code": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+        "msg": { "type": "string" },
+        "retryable": { "type": "boolean" }
+      }
+    },
+    "done": {
+      "required": ["exit_code", "summary"],
+      "properties": {
+        "exit_code": { "type": "integer" },
+        "summary": { "type": "string" }
+      }
+    }
+  }
+}

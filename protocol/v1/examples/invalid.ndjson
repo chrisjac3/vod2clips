@@ -1,0 +1,12 @@
+{"v":2,"type":"log","ts":"2026-12-09T14:00:00Z","level":"info","msg":"wrong major"}
+{"v":1,"type":"teleport","ts":"2026-12-09T14:00:00Z"}
+{"v":1,"type":"stage","ts":"2026-12-09T14:00:00Z","name":"download"}
+{"v":1,"type":"stage","ts":"2026-12-09T14:00:00Z","name":"upload","state":"start"}
+{"v":1,"type":"progress","ts":"2026-12-09T14:00:00Z","stage":"render","pct":140}
+{"v":1,"type":"log","ts":"yesterday","level":"info","msg":"bad timestamp"}
+{"v":1,"type":"log","ts":"2026-12-09T14:00:00Z","level":"loud","msg":"bad level"}
+{"v":1,"type":"usage","ts":"2026-12-09T14:00:00Z","model":"sonnet","input":-1,"cache_write":0,"cache_read":0,"output":0,"cost_usd":0,"duration_s":0}
+{"v":1,"type":"clip_done","ts":"2026-12-09T14:00:00Z","index":1,"title":"t","hook":"h","caption":"c","start":1,"end":2,"files":[]}
+{"v":1,"type":"error","ts":"2026-12-09T14:00:00Z","code":"Bad Code","msg":"m","retryable":false}
+{"v":1,"type":"hello","ts":"2026-12-09T14:00:00Z","protocol_version":"2.0","core_version":"0.1.0","python":"3.12","cuda":false}
+{"v":1,"ts":"2026-12-09T14:00:00Z","msg":"type missing"}
