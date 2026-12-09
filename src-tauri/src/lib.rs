@@ -1,11 +1,15 @@
 //! VOD2Clips desktop backend.
 
 pub mod claude;
+mod commands;
 pub mod config;
 pub mod db;
 pub mod platform;
 pub mod protocol;
 pub mod sidecar;
+#[cfg(test)]
+mod test_util;
+pub mod twitch;
 
 use tracing_subscriber::EnvFilter;
 
@@ -22,23 +26,6 @@ fn init_tracing() {
     let _ = tracing_subscriber::fmt().with_env_filter(filter).try_init();
 }
 
-/// Claude Code location, version and login state for the settings card and the setup wizard.
-#[tauri::command]
-async fn claude_status() -> claude::ClaudeStatus {
-    claude::status(claude::find_installed(), platform::current().as_ref()).await
-}
-
-/// Open a terminal with `claude auth login`; resolves with the new status once it is closed.
-#[tauri::command]
-async fn claude_login() -> Result<claude::ClaudeStatus, String> {
-    let platform = platform::current();
-    let bin = claude::find_installed().ok_or("Claude Code is not installed")?;
-    let mut terminal = claude::open_login(&bin, platform.as_ref())
-        .map_err(|e| format!("could not open a terminal: {e}"))?;
-    let _ = terminal.wait().await;
-    Ok(claude::status(Some(bin), platform.as_ref()).await)
-}
-
 /// Starts the Tauri application.
 ///
 /// # Panics
@@ -47,7 +34,15 @@ pub fn run() {
     init_tracing();
     tracing::info!(version = env!("CARGO_PKG_VERSION"), "starting {APP_NAME}");
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![claude_status, claude_login])
+        .manage(commands::TwitchState::new())
+        .invoke_handler(tauri::generate_handler![
+            commands::claude_status,
+            commands::claude_login,
+            commands::twitch_login_start,
+            commands::twitch_login_wait,
+            commands::twitch_status,
+            commands::twitch_logout,
+        ])
         .run(tauri::generate_context!())
         .expect("error while running the Tauri application");
 }

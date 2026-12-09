@@ -1,8 +1,6 @@
-use std::io::Write;
-use std::sync::{Arc, Mutex};
-
 use super::*;
 use crate::platform;
+use crate::test_util::logged;
 
 /// Account details a real `auth status` prints; they must never leave `parse_auth`.
 const EMAIL: &str = "streamer@example.com";
@@ -36,32 +34,6 @@ fn fake_claude(dir: &Path, version: &str, auth_json: &str, auth_exit: i32) -> Pa
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
     }
     path
-}
-
-/// Collects everything logged while `f` runs, at every level.
-async fn logged<F: std::future::Future<Output = ClaudeStatus>>(f: F) -> (ClaudeStatus, String) {
-    #[derive(Clone, Default)]
-    struct Buf(Arc<Mutex<Vec<u8>>>);
-    impl Write for Buf {
-        fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
-            self.0.lock().unwrap().extend_from_slice(data);
-            Ok(data.len())
-        }
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
-    let buf = Buf::default();
-    let writer = buf.clone();
-    let subscriber = tracing_subscriber::fmt()
-        .with_max_level(tracing::Level::TRACE)
-        .with_writer(move || writer.clone())
-        .finish();
-    let guard = tracing::subscriber::set_default(subscriber);
-    let status = f.await;
-    drop(guard);
-    let text = String::from_utf8(buf.0.lock().unwrap().clone()).unwrap();
-    (status, text)
 }
 
 fn assert_no_account_details(status: &ClaudeStatus, log: &str) {
