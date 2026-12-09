@@ -4,6 +4,7 @@ pub mod claude;
 mod commands;
 pub mod config;
 pub mod db;
+pub mod importer;
 pub mod platform;
 pub mod protocol;
 pub mod runtime;
