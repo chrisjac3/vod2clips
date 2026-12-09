@@ -1,0 +1,534 @@
+"""Hochformat-Render (1080x1920): Layout pro Abschnitt, Titel, Untertitel, Musik, Soundeffekte."""
+
+import re
+import shutil
+from functools import lru_cache
+from pathlib import Path
+
+from . import paths
+from .util import ffmpeg, log, run
+
+W, H = 1080, 1920
+
+
+def fonts_dir() -> Path:
+    return paths.current().fonts
+
+
+@lru_cache(maxsize=1)
+def video_codec(pref: str) -> tuple[str, ...]:
+    if pref in ("auto", "nvenc"):
+        try:
+            run(
+                [
+                    ffmpeg(),
+                    "-v",
+                    "error",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    "color=black:s=256x256:d=0.2",
+                    "-c:v",
+                    "h264_nvenc",
+                    "-f",
+                    "null",
+                    "-",
+                ]
+            )
+            log.info("Encoder: h264_nvenc")
+            return ("-c:v", "h264_nvenc", "-preset", "p5", "-rc", "vbr", "-cq", "21", "-b:v", "0")
+        except RuntimeError:
+            if pref == "nvenc":
+                raise
+    log.info("Encoder: libx264")
+    return ("-c:v", "libx264", "-preset", "medium", "-crf", "20")
+
+
+def _ass_time(t: float) -> str:
+    t = max(0.0, t)
+    cs = int(round(t * 100))
+    return f"{cs // 360000}:{cs // 6000 % 60:02d}:{cs // 100 % 60:02d}.{cs % 100:02d}"
+
+
+def _bgr(ass_color: str) -> str:
+    return "&H" + ass_color.strip("&Hh")[-6:] + "&"
+
+
+def _clean(word: str, upper: bool) -> str:
+    w = re.sub(r"[{}\\]", "", word.strip())
+    return w.upper() if upper else w
+
+
+def _font(name: str) -> str:
+    """Mitgelieferte Schrift nutzen, sonst Impact (auf jedem Windows vorhanden)."""
+    if any(name.lower().replace(" ", "") in f.stem.lower() for f in fonts_dir().glob("*.[ot]tf")):
+        return name
+    return "Impact"
+
+
+def make_title_png(text: str, cfg: dict, path: Path) -> bool:
+    """Titel als PNG mit abgerundetem Kasten. False, wenn Pillow fehlt (dann ASS-Titel ohne Rundung)."""
+    try:
+        from PIL import Image, ImageDraw, ImageFont
+    except ImportError:
+        log.warning("Pillow fehlt, Titel ohne abgerundete Ecken (pip install pillow)")
+        return False
+    tcfg = cfg.get("title_overlay", {})
+    ss = 2  # doppelt gross zeichnen und verkleinern, damit die Rundung glatt wird
+    fonts = sorted(fonts_dir().glob("*.[ot]tf")) or [Path("C:/Windows/Fonts/impact.ttf")]
+    font = ImageFont.truetype(str(fonts[0]), tcfg.get("size", 110) * ss)
+    pad_x, pad_y = tcfg.get("pad_x", 30) * ss, tcfg.get("pad_y", 14) * ss
+    radius = tcfg.get("radius", 26) * ss
+    max_w = (W - 80) * ss - 2 * pad_x
+    probe = ImageDraw.Draw(Image.new("RGBA", (1, 1)))
+
+    def bbox(t):
+        bb = probe.multiline_textbbox((0, 0), t, font=font, align="center", spacing=8 * ss)
+        return tuple(int(round(v)) for v in bb)
+
+    # Lange Titel erst etwas kleiner setzen, erst dann umbrechen (wie "ER KANN DIE UHR NICHT LESEN")
+    base = tcfg.get("size", 110) * ss
+    for size in range(base, int(base * 0.62), -4):
+        font = ImageFont.truetype(str(fonts[0]), size)
+        b = bbox(text)
+        if b[2] - b[0] <= max_w:
+            break
+    if b[2] - b[0] > max_w and " " in text:
+        font = ImageFont.truetype(str(fonts[0]), int(base * 0.8))
+        words = text.split()
+        best = min(
+            range(1, len(words)), key=lambda i: abs(len(" ".join(words[:i])) - len(" ".join(words[i:])))
+        )
+        text = " ".join(words[:best]) + "\n" + " ".join(words[best:])
+        b = bbox(text)
+    tw, th = b[2] - b[0], b[3] - b[1]
+    stroke = 6 * ss if tcfg.get("style", "box") != "box" else 0
+    img = Image.new("RGBA", (tw + 2 * pad_x + 2 * stroke, th + 2 * pad_y + 2 * stroke), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    if tcfg.get("style", "box") == "box":
+        d.rounded_rectangle((0, 0, img.width - 1, img.height - 1), radius=radius, fill=(255, 255, 255, 255))
+        fill, stroke_fill = (0, 0, 0, 255), None
+    else:
+        fill, stroke_fill = (255, 255, 255, 255), (0, 0, 0, 255)
+    d.multiline_text(
+        (pad_x + stroke - b[0], pad_y + stroke - b[1]),
+        text,
+        font=font,
+        fill=fill,
+        align="center",
+        spacing=8 * ss,
+        stroke_width=stroke,
+        stroke_fill=stroke_fill,
+    )
+    img.resize((img.width // ss, img.height // ss), Image.LANCZOS).save(path)
+    return True
+
+
+RNNOISE = "rnnoise-cb.rnnn"
+
+
+def denoise_filter(cfg: dict, workdir: Path) -> str:
+    """Filterkette gegen Luefter- und Grundrauschen, angewendet nur auf den Original-Ton.
+
+    light:  FFT-Rauschunterdrueckung, lernt gleichbleibendes Rauschen (Luefter) laufend mit.
+    strong: zusaetzlich RNNoise-Modell fuer allgemeine Signale, das Spiel- und Stimmgeraeusche erhaelt.
+    """
+    dcfg = cfg.get("denoise", {})
+    mode = dcfg.get("mode", "light")
+    if mode == "off":
+        return ""
+    fft = f"afftdn=nr={dcfg.get('light_nr', 12)}:nf=-40:tn=1"
+    rnnoise = paths.current().models / RNNOISE
+    if mode == "strong" and rnnoise.exists():
+        # Relativer Modellpfad im Arbeitsordner umgeht die Laufwerksbuchstaben-Escapes unter Windows
+        shutil.copy2(rnnoise, workdir / "denoise.rnnn")
+        return f",arnndn=m=denoise.rnnn:mix={dcfg.get('strong_mix', 0.85)},{fft}"
+    return "," + fft
+
+
+def seam_y(layout: str, cfg: dict) -> int:
+    """Hoehe der Linie zwischen Kamera und Spiel (bzw. der entsprechenden Stelle ohne Spiel)."""
+    if layout == "blur":
+        fg_h = int(W * cfg.get("blur_fg_zoom", 1.0) * 9 / 16)
+        return (H - fg_h) // 2
+    return cfg.get("split_cam_height", 620)
+
+
+@lru_cache(maxsize=2)
+def brand_band(path: str) -> tuple[int, int, int] | None:
+    """(linie, oben, unten) des Overlay-Inhalts im 1080x1920-Bild. Die Linie ist die Zeile,
+    die links vom Schriftzug am staerksten gefuellt ist."""
+    try:
+        import numpy as np
+        from PIL import Image
+    except ImportError:
+        return None
+    alpha = np.asarray(Image.open(path).convert("RGBA"))[:, :, 3]
+    rows = np.where(alpha.max(axis=1) > 0)[0]
+    if len(rows) == 0:
+        return None
+    left = (alpha[:, : alpha.shape[1] // 3] > 128).sum(axis=1)
+    line = int(np.argmax(left)) if left.max() > 0 else int((rows[0] + rows[-1]) // 2)
+    return line, int(rows[0]), int(rows[-1])
+
+
+def _brand(cfg: dict) -> tuple[Path, tuple[int, int, int]] | None:
+    ocfg = cfg.get("overlay", {})
+    if not ocfg.get("enabled", True) or not ocfg.get("file"):
+        return None
+    path = paths.current().asset(ocfg["file"])
+    if not path.exists():
+        return None
+    band = brand_band(str(path))
+    return (path, band) if band else None
+
+
+def _title_y(layout: str, cfg: dict) -> int:
+    """Mittelpunkt fuer den ASS-Rueckfall-Titel."""
+    return seam_y(layout, cfg)
+
+
+def build_ass(words: list[dict], clip: dict, segments: list[dict], cfg: dict, ass_title: bool = True) -> str:
+    sub, tcfg = cfg["subtitles"], cfg.get("title_overlay", {})
+    font = _font(sub["font"])
+    size, out = sub["size"], sub["outline"]
+    tsize = tcfg.get("size", 72)
+    if tcfg.get("style", "box") == "box":
+        title_style = (
+            f"Style: Title,{font},{tsize},&H00000000,&H000000FF,&H00FFFFFF,&H00FFFFFF,"
+            f"0,0,0,0,100,100,0,0,3,20,0,5,40,40,0,1"
+        )
+    else:
+        title_style = (
+            f"Style: Title,{font},{tsize},&H00FFFFFF,&H000000FF,&H00000000,&H64000000,"
+            f"0,0,0,0,100,100,0,0,1,6,0,5,40,40,0,1"
+        )
+    header = f"""[Script Info]
+ScriptType: v4.00+
+PlayResX: {W}
+PlayResY: {H}
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Sub,{font},{size},{sub["color"]},&H000000FF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,{out},2,5,60,60,0,1
+{title_style}
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+"""
+    lines = []
+    title = _clean(clip.get("overlay") or clip.get("hook") or "", False).upper()
+    if title and tcfg.get("enabled", True) and ass_title:
+        # Titel steht den ganzen Clip ueber, an der Naht zwischen Kamera und Spiel
+        for seg in segments:
+            y = _title_y(seg["layout"], cfg)
+            lines.append(
+                f"Dialogue: 1,{_ass_time(seg['start'])},{_ass_time(seg['end'])},Title,,0,0,0,,"
+                f"{{\\pos({W // 2},{y})}}{title}"
+            )
+    if sub.get("enabled", True):
+        clip_start, clip_end = clip["start"], clip["end"]
+        ws = [w for w in words if w["end"] > clip_start and w["start"] < clip_end and w["word"].strip()]
+        chunks, cur = [], []
+        for w in ws:
+            if cur and (len(cur) >= sub["words_per_chunk"] or w["start"] - cur[-1]["end"] > 0.6):
+                chunks.append(cur)
+                cur = []
+            cur.append(w)
+        if cur:
+            chunks.append(cur)
+        hl, y = _bgr(sub["highlight_color"]), sub["y"]
+        upper = sub.get("uppercase", True)
+        events = []
+        for chunk in chunks:
+            for i, w in enumerate(chunk):
+                s = w["start"] - clip_start
+                e = (chunk[i + 1]["start"] if i + 1 < len(chunk) else w["end"] + 0.15) - clip_start
+                text = " ".join(
+                    (f"{{\\c{hl}}}{_clean(x['word'], upper)}{{\\r}}" if j == i else _clean(x["word"], upper))
+                    for j, x in enumerate(chunk)
+                )
+                events.append([s, e, text])
+        # Ueberlappende Einblendungen wuerden von libass uebereinander gestapelt
+        for k in range(len(events) - 1):
+            events[k][1] = min(events[k][1], events[k + 1][0])
+        for s, e, text in events:
+            lines.append(
+                f"Dialogue: 0,{_ass_time(s)},{_ass_time(max(e, s + 0.05))},Sub,,0,0,0,,"
+                f"{{\\pos({W // 2},{y})}}{text}"
+            )
+    return header + "\n".join(lines) + "\n"
+
+
+def _chain(layout: str, params: dict, cfg: dict, inp: str, out: str, k: int) -> str:
+    """Filterkette fuer ein Layout von Label inp nach Label out."""
+    if layout == "crop":
+        cx = cfg.get("crop_center_x", 0.5)
+        return f"[{inp}]scale=-2:{H},crop={W}:{H}:'min(max(iw*{cx}-{W}/2,0),iw-{W})':0,setsar=1[{out}]"
+    if layout == "fullcam":
+        return f"[{inp}]crop={params['w']}:ih:{params['x']}:0,scale={W}:{H},setsar=1[{out}]"
+    if layout == "split":
+        fc, ch = params or cfg["facecam"], cfg.get("split_cam_height", 640)
+        gh = H - ch
+        return (
+            f"[{inp}]split=2[a{k}][b{k}];"
+            f"[a{k}]crop={fc['w']}:{fc['h']}:{fc['x']}:{fc['y']},"
+            f"scale={W}:{ch}:force_original_aspect_ratio=increase,crop={W}:{ch}[cam{k}];"
+            f"[b{k}]scale=-2:{gh},crop={W}:{gh}[game{k}];"
+            f"[cam{k}][game{k}]vstack,setsar=1[{out}]"
+        )
+    zoom = cfg.get("blur_fg_zoom", 1.0)
+    fw = int(W * zoom) // 2 * 2
+    return (
+        f"[{inp}]split=2[bg{k}][fg{k}];"
+        f"[bg{k}]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
+        f"gblur=sigma=30,eq=brightness=-0.1[bgb{k}];"
+        f"[fg{k}]scale={fw}:-2,crop='min(iw,{W})':ih[fgs{k}];"
+        f"[bgb{k}][fgs{k}]overlay=(W-w)/2:(H-h)/2,setsar=1[{out}]"
+    )
+
+
+def build_video_filter(
+    segments: list[dict],
+    cfg: dict,
+    title_input: int | None = None,
+    brand_input: int | None = None,
+    brand_band_: tuple | None = None,
+) -> str:
+    """Ein Filtergraph: Layout pro Abschnitt, Namens-Overlay auf der Naht, Titel daneben, Untertitel."""
+    n = len(segments)
+    if n == 1:
+        s = segments[0]
+        parts = [_chain(s["layout"], s["params"], cfg, "0:v", "base", 0)]
+    else:
+        parts = [f"[0:v]split={n}" + "".join(f"[in{k}]" for k in range(n))]
+        for k, s in enumerate(segments):
+            parts.append(f"[in{k}]trim=start={s['start']:.3f}:end={s['end']:.3f},setpts=PTS-STARTPTS[t{k}]")
+            parts.append(_chain(s["layout"], s["params"], cfg, f"t{k}", f"s{k}", k))
+        parts.append("".join(f"[s{k}]" for k in range(n)) + f"concat=n={n}:v=1:a=0[base]")
+    cur = "base"
+
+    def overlay_per_segment(inp: int, prefix: str, y_expr, only=None) -> None:
+        nonlocal cur
+        segs = [(k, s) for k, s in enumerate(segments) if only is None or only(s)]
+        if not segs:
+            return
+        if len(segs) > 1:
+            parts.append(f"[{inp}:v]split={len(segs)}" + "".join(f"[{prefix}i{k}]" for k, _ in segs))
+        for k, s in segs:
+            src = f"[{prefix}i{k}]" if len(segs) > 1 else f"[{inp}:v]"
+            parts.append(
+                f"[{cur}]{src}overlay=x=(W-w)/2:y={y_expr(s)}:"
+                f"enable='between(t,{s['start']:.3f},{s['end']:.3f})'[{prefix}{k}]"
+            )
+            cur = f"{prefix}{k}"
+
+    # Namens-Overlay nur, wo Kamera und Spiel/Bildschirm zusammen zu sehen sind
+    with_brand = (lambda s: s["layout"] == "split") if brand_input is not None else (lambda s: False)
+    line, top, bottom = brand_band_ or (0, 0, 0)
+    if brand_input is not None:
+        # Overlay ist ein volles 1080x1920-Bild: so verschieben, dass seine Linie auf der Naht liegt
+        overlay_per_segment(brand_input, "br", lambda s: seam_y(s["layout"], cfg) - line, with_brand)
+    if title_input is not None:
+        tcfg = cfg.get("title_overlay", {})
+        gap = tcfg.get("gap", 18)
+        if tcfg.get("position", "above") == "below":
+            overlay_per_segment(
+                title_input,
+                "tt",
+                lambda s: seam_y(s["layout"], cfg) + gap + ((bottom - line) if with_brand(s) else 0),
+            )
+        else:
+            overlay_per_segment(
+                title_input,
+                "tt",
+                lambda s: f"{seam_y(s['layout'], cfg) - gap - ((line - top) if with_brand(s) else 0)}-h",
+            )
+    parts.append(f"[{cur}]subtitles=subs.ass[v]")
+    return ";".join(parts)
+
+
+def plan_layout(video: Path, clip: dict, cfg: dict) -> list[dict]:
+    layout = cfg.get("layout", "auto")
+    dur = clip["end"] - clip["start"]
+    if layout == "auto":
+        from .facecam import plan_segments
+
+        try:
+            return plan_segments(
+                video, clip["start"], clip["end"], cfg, W, H, cfg.get("split_cam_height", 640)
+            )
+        except Exception as e:  # noqa: BLE001
+            log.warning("Kameraerkennung fehlgeschlagen (%s), nutze blur", str(e)[:200])
+            layout = "blur"
+    return [{"start": 0.0, "end": dur, "layout": layout, "params": {}}]
+
+
+FMT = "aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo"
+
+
+def render_clip(
+    video: Path,
+    clip: dict,
+    words: list[dict],
+    out: Path,
+    workdir: Path,
+    cfg: dict,
+    segments: list[dict] | None = None,
+) -> list[dict]:
+    """Rendert den Clip mit Original-Ton (entrauscht, normalisiert), ohne Musik und Effekte.
+
+    Gibt die Layout-Abschnitte zurueck, damit ein zweiter Render (Resolve-Paket) sie wiederverwenden kann.
+    """
+    workdir.mkdir(parents=True, exist_ok=True)
+    start, end = clip["start"], clip["end"]
+    segments = segments if segments is not None else plan_layout(video, clip, cfg)
+    title = _clean(clip.get("overlay") or clip.get("hook") or "", False).upper()
+    png = workdir / "title.png"
+    use_png = (
+        bool(title) and cfg.get("title_overlay", {}).get("enabled", True) and make_title_png(title, cfg, png)
+    )
+    (workdir / "subs.ass").write_text(
+        build_ass(words, clip, segments, cfg, ass_title=not use_png), encoding="utf-8"
+    )
+    # Schriften neben die ASS-Datei kopieren: relative Pfade umgehen Laufwerksbuchstaben-Escapes
+    fdir = workdir / "fonts"
+    fdir.mkdir(exist_ok=True)
+    for f in fonts_dir().glob("*.[ot]tf"):
+        shutil.copy2(f, fdir / f.name)
+
+    inputs = ["-ss", f"{start:.2f}", "-to", f"{end:.2f}", "-i", video.resolve()]
+    idx = 1
+    title_in = brand_in = None
+    if use_png:
+        inputs += ["-i", png.resolve()]
+        title_in, idx = idx, idx + 1
+    brand = _brand(cfg)
+    if brand:
+        inputs += ["-i", brand[0].resolve()]
+        brand_in, idx = idx, idx + 1
+    vf = build_video_filter(segments, cfg, title_in, brand_in, brand[1] if brand else None).replace(
+        "subtitles=subs.ass", "subtitles=subs.ass:fontsdir=fonts"
+    )
+
+    loud = "loudnorm=I=-14:TP=-1.5:LRA=11" if cfg.get("loudnorm", True) else "anull"
+    graph = vf + f";[0:a:0]{FMT}{denoise_filter(cfg, workdir)},{loud},alimiter=limit=0.95[aclip]"
+    vmap, amap = "[v]", "[aclip]"
+    endcard = paths.current().asset(cfg["endcard"]) if cfg.get("endcard") else None
+    if endcard and endcard.exists():
+        inputs += ["-i", endcard.resolve()]
+        graph += (
+            f";[v]fps=60,format=yuv420p[vc];[{idx}:v:0]scale={W}:{H},setsar=1,fps=60,format=yuv420p[ev];"
+            f"[{idx}:a:0]{FMT}[ea];[vc][aclip][ev][ea]concat=n=2:v=1:a=1[vo][ao]"
+        )
+        vmap, amap = "[vo]", "[ao]"
+
+    tmp = out.with_name(out.stem + ".part.mp4")
+    run(
+        [
+            ffmpeg(),
+            "-y",
+            "-v",
+            "error",
+            *inputs,
+            "-filter_complex",
+            graph,
+            "-map",
+            vmap,
+            "-map",
+            amap,
+            # Kapitel des VODs (Laenge: ganzer Stream) wuerden sonst die Clip-Dauer im Player verfaelschen
+            "-map_chapters",
+            "-1",
+            "-map_metadata",
+            "-1",
+            "-dn",
+            *video_codec(cfg.get("encoder", "auto")),
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "160k",
+            "-movflags",
+            "+faststart",
+            tmp.resolve(),
+        ],
+        cwd=workdir,
+    )
+    tmp.replace(out)
+    return segments
+
+
+def add_music(clean: Path, clip: dict, out: Path, cfg: dict) -> bool:
+    """Legt Musik und Soundeffekte unter den fertigen Clip. Das Bild wird nur kopiert, nicht neu kodiert.
+
+    Die Musik wird zusaetzlich abgesenkt, solange gesprochen wird (Sidechain-Ducking).
+    """
+    acfg = cfg.get("audio", {})
+    music = clip.get("music_path") if acfg.get("music", True) else None
+    sfx = clip.get("sfx_paths", []) if acfg.get("sfx", True) else []
+    if not music and not sfx:
+        return False
+    dur = clip["end"] - clip["start"]
+    inputs = ["-i", clean.resolve()]
+    af = [f"[0:a:0]{FMT},asplit=2[orig][key]"]
+    mix = ["[orig]"]
+    idx = 1
+    if music:
+        inputs += ["-stream_loop", "-1", "-i", Path(music).resolve()]
+        fade = max(0.0, dur - 1.5)
+        # Jeder Track wird erst auf dieselbe Lautheit gebracht, damit "dezent" nicht vom Mastering abhaengt
+        af.append(
+            f"[{idx}:a:0]{FMT},atrim=0:{dur:.2f},"
+            f"loudnorm=I={acfg.get('music_lufs', -30)}:TP=-8:LRA=11,{FMT},"
+            f"afade=t=in:d=0.4,afade=t=out:st={fade:.2f}:d=1.5[mraw]"
+        )
+        if acfg.get("ducking", True):
+            af.append("[mraw][key]sidechaincompress=threshold=0.03:ratio=3:attack=40:release=600[mus]")
+        else:
+            af.append("[key]anullsink;[mraw]anull[mus]")
+        mix.append("[mus]")
+        idx += 1
+    else:
+        af.append("[key]anullsink")
+    for k, fx in enumerate(sfx):
+        inputs += ["-i", Path(fx["path"]).resolve()]
+        ms = int(max(0.0, fx["at"]) * 1000)
+        af.append(f"[{idx}:a:0]{FMT},volume={acfg.get('sfx_volume', 0.8)},adelay={ms}:all=1[fx{k}]")
+        mix.append(f"[fx{k}]")
+        idx += 1
+    af.append("".join(mix) + f"amix=inputs={len(mix)}:duration=first:normalize=0,alimiter=limit=0.95[a]")
+    tmp = out.with_name(out.stem + ".part.mp4")
+    run(
+        [
+            ffmpeg(),
+            "-y",
+            "-v",
+            "error",
+            *inputs,
+            "-filter_complex",
+            ";".join(af),
+            "-map",
+            "0:v:0",
+            "-map",
+            "[a]",
+            "-c:v",
+            "copy",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "160k",
+            "-map_chapters",
+            "-1",
+            "-map_metadata",
+            "-1",
+            "-movflags",
+            "+faststart",
+            tmp.resolve(),
+        ]
+    )
+    tmp.replace(out)
+    return True

@@ -1,0 +1,235 @@
+"""Paket pro Clip fuer DaVinci Resolve: Video ohne Text, Musik und Effekte als eigene Dateien,
+Hook und Untertitel als Daten fuer das Import-Skript (legt daraus Text+-Titel an).
+
+Struktur:  output/<datum>_<vod>/resolve/<NN_titel>/{video.mp4, musik.wav, sfx_01.wav, clip.lua}
+           output/<datum>_<vod>/resolve/index.lua     Liste der Clip-Pakete dieses VODs
+           output/resolve_latest.lua                  zeigt auf den zuletzt erzeugten index.lua
+"""
+
+import copy
+import json
+import shutil
+from pathlib import Path
+
+from . import paths, platform, render
+from .util import ffmpeg, ffprobe, log, run
+
+# Own file name, so the original pipeline's "TikTok Clips importieren.lua" is never overwritten.
+SCRIPT_TEMPLATE = Path(__file__).parent / "resolve" / "VOD2Clips Import.lua"
+
+
+def _lua_str(value: str) -> str:
+    s = str(value)
+    level = "=="
+    while f"]{level}]" in s:
+        level += "="
+    return f"[{level}[{s}]{level}]"
+
+
+def _lua(value, indent: int = 0) -> str:
+    pad = "  " * indent
+    if value is None:
+        return "nil"
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (int, float)):
+        return repr(round(float(value), 3)) if isinstance(value, float) else str(value)
+    if isinstance(value, (str, Path)):
+        return _lua_str(str(value))
+    if isinstance(value, list):
+        inner = ",\n".join(pad + "  " + _lua(v, indent + 1) for v in value)
+        return "{\n" + inner + ("\n" if value else "") + pad + "}"
+    if isinstance(value, dict):
+        inner = ",\n".join(f'{pad}  ["{k}"] = {_lua(v, indent + 1)}' for k, v in value.items())
+        return "{\n" + inner + "\n" + pad + "}"
+    raise TypeError(type(value))
+
+
+def _probe(path: Path) -> tuple[float, float]:
+    res = run(
+        [
+            ffprobe(),
+            "-v",
+            "error",
+            "-select_streams",
+            "v:0",
+            "-show_entries",
+            "stream=r_frame_rate:format=duration",
+            "-of",
+            "json",
+            path,
+        ]
+    )
+    data = json.loads(res.stdout)
+    num, den = data["streams"][0]["r_frame_rate"].split("/")
+    fps = round(int(num) / int(den), 3)
+    return (int(fps) if fps == int(fps) else fps), float(data["format"]["duration"])
+
+
+def _audio_duration(path: Path) -> float:
+    res = run([ffprobe(), "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path])
+    return float(res.stdout.strip() or 0)
+
+
+def _subtitle_chunks(words: list[dict], clip: dict, cfg: dict) -> list[dict]:
+    sub = cfg["subtitles"]
+    start, end = clip["start"], clip["end"]
+    ws = [w for w in words if w["end"] > start and w["start"] < end and w["word"].strip()]
+    chunks, cur = [], []
+    for w in ws:
+        if cur and (len(cur) >= sub["words_per_chunk"] or w["start"] - cur[-1]["end"] > 0.6):
+            chunks.append(cur)
+            cur = []
+        cur.append(w)
+    if cur:
+        chunks.append(cur)
+    out = []
+    for c in chunks:
+        text = " ".join(render._clean(w["word"], sub.get("uppercase", True)) for w in c)
+        out.append(
+            {
+                "start": max(0.0, c[0]["start"] - start),
+                "end": min(end, c[-1]["end"] + 0.15) - start,
+                "text": text,
+            }
+        )
+    for a, b in zip(out, out[1:]):
+        a["end"] = min(a["end"], b["start"])
+    return [c for c in out if c["end"] - c["start"] > 0.05]
+
+
+def _hook_items(clip: dict, segments: list[dict], cfg: dict) -> list[dict]:
+    text = render._clean(clip.get("overlay") or clip.get("hook") or "", False).upper()
+    if not text:
+        return []
+    tcfg = cfg.get("title_overlay", {})
+    brand = render._brand(cfg)
+    line, top, bottom = brand[1] if brand else (0, 0, 0)
+    gap, half_h = tcfg.get("gap", 18), tcfg.get("size", 80) * 0.75
+    items = []
+    for s in segments:
+        seam = render.seam_y(s["layout"], cfg)
+        offset = (
+            (line - top if tcfg.get("position", "above") != "below" else bottom - line)
+            if brand and s["layout"] == "split"
+            else 0
+        )
+        if tcfg.get("position", "above") == "below":
+            center = seam + offset + gap + half_h
+        else:
+            center = seam - offset - gap - half_h
+        # Fusion-Koordinaten: 0 = unten, 1 = oben
+        items.append({"start": s["start"], "end": s["end"], "text": text, "y": 1 - center / render.H})
+    return items
+
+
+def export_clip(
+    video: Path, clip: dict, words: list[dict], segments: list[dict], pkg: Path, workdir: Path, cfg: dict
+) -> Path:
+    pkg.mkdir(parents=True, exist_ok=True)
+    dur = clip["end"] - clip["start"]
+
+    # Video ohne Titel und Untertitel, Layout und Namens-Overlay wie im fertigen Clip
+    base_cfg = copy.deepcopy(cfg)
+    base_cfg["subtitles"]["enabled"] = False
+    base_cfg.setdefault("title_overlay", {})["enabled"] = False
+    render.render_clip(video, clip, [], pkg / "video.mp4", workdir, base_cfg, segments=segments)
+    fps, vdur = _probe(pkg / "video.mp4")
+
+    acfg = cfg.get("audio", {})
+    music = None
+    if clip.get("music_path") and acfg.get("music", True):
+        fade = max(0.0, dur - 1.5)
+        run(
+            [
+                ffmpeg(),
+                "-y",
+                "-v",
+                "error",
+                "-stream_loop",
+                "-1",
+                "-i",
+                Path(clip["music_path"]).resolve(),
+                "-t",
+                f"{dur:.2f}",
+                "-af",
+                f"loudnorm=I={acfg.get('music_lufs', -30)}:TP=-8:LRA=11,"
+                f"afade=t=in:d=0.4,afade=t=out:st={fade:.2f}:d=1.5",
+                "-ar",
+                "48000",
+                "-ac",
+                "2",
+                (pkg / "musik.wav").resolve(),
+            ]
+        )
+        music = {"file": (pkg / "musik.wav").resolve(), "duration": dur, "name": clip.get("music", "")}
+
+    sfx = []
+    if acfg.get("sfx", True):
+        for i, fx in enumerate(clip.get("sfx_paths", []), 1):
+            dst = pkg / f"sfx_{i:02d}.wav"
+            run(
+                [
+                    ffmpeg(),
+                    "-y",
+                    "-v",
+                    "error",
+                    "-i",
+                    Path(fx["path"]).resolve(),
+                    "-af",
+                    f"volume={acfg.get('sfx_volume', 0.8)}",
+                    "-ar",
+                    "48000",
+                    "-ac",
+                    "2",
+                    dst.resolve(),
+                ]
+            )
+            sfx.append(
+                {"file": dst.resolve(), "at": fx["at"], "duration": _audio_duration(dst), "name": fx["file"]}
+            )
+
+    data = {
+        "name": pkg.name,
+        "fps": fps,
+        "video": (pkg / "video.mp4").resolve(),
+        "video_duration": vdur,
+        "clip_duration": dur,
+        "music": music,
+        "sfx": sfx,
+        "hook": _hook_items(clip, segments, cfg),
+        "subs": _subtitle_chunks(words, clip, cfg) if cfg["subtitles"].get("enabled", True) else [],
+    }
+    (pkg / "clip.lua").write_text("return " + _lua(data) + "\n", encoding="utf-8")
+    return pkg
+
+
+def write_index(resolve_dir: Path, vod_id: str, packages: list[Path]) -> None:
+    index = resolve_dir / "index.lua"
+    index.write_text(
+        "return " + _lua({"vod": vod_id, "clips": [p.resolve() for p in packages]}) + "\n", encoding="utf-8"
+    )
+    (paths.current().output / "resolve_latest.lua").write_text(
+        f"return {_lua_str(str(index.resolve()))}\n", encoding="utf-8"
+    )
+
+
+def install_script() -> None:
+    """Legt das Import-Skript in Resolves Skriptordner (Workspace > Scripts), falls Resolve da ist."""
+    if not SCRIPT_TEMPLATE.exists():
+        return
+    target = paths.current().resolve_scripts or platform.resolve_scripts_dir()
+    if target is None:
+        return
+    target.mkdir(parents=True, exist_ok=True)
+    text = SCRIPT_TEMPLATE.read_text(encoding="utf-8").replace(
+        "__OUTPUT_ROOT__", str(paths.current().output.resolve())
+    )
+    dst = target / SCRIPT_TEMPLATE.name
+    if not dst.exists() or dst.read_text(encoding="utf-8") != text:
+        dst.write_text(text, encoding="utf-8")
+        log.info("Resolve-Skript installiert: %s", dst)
+
+
+def cleanup_workdir(workdir: Path) -> None:
+    shutil.rmtree(workdir, ignore_errors=True)
