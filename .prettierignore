@@ -1,0 +1,9 @@
+dist/
+node_modules/
+pnpm-lock.yaml
+src-tauri/
+core/
+docs/
+.github/
+*.md
+.local-fixtures/
