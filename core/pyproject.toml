@@ -1,0 +1,51 @@
+[project]
+name = "vod2clips-core"
+version = "0.1.0"
+description = "Pipeline core of VOD2Clips: Twitch VOD download, transcription, highlight selection and vertical clip rendering"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "yt-dlp>=2025.1.1",
+    "faster-whisper>=1.1.0",
+    "numpy>=1.26",
+    "opencv-python-headless>=4.8,<5",
+    "pillow>=10",
+]
+
+[project.optional-dependencies]
+# CUDA libraries for faster-whisper on NVIDIA GPUs (no macOS wheels)
+cuda = [
+    "nvidia-cublas-cu12; sys_platform != 'darwin'",
+    "nvidia-cudnn-cu12>=9,<10; sys_platform != 'darwin'",
+]
+
+[project.scripts]
+vod2clips-core = "vod2clips_core.__main__:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "ruff>=0.8",
+]
+
+[build-system]
+requires = ["uv_build>=0.13,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv]
+default-groups = ["dev"]
+# The lock must contain wheels for Windows x64 (the only shipped platform for now),
+# otherwise uv may pick CUDA library versions that exist only for Linux.
+required-environments = ["sys_platform == 'win32' and platform_machine == 'AMD64'"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "BLE", "SIM"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
