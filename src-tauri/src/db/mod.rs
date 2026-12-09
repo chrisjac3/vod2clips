@@ -1,0 +1,337 @@
+//! State database (ADR 0004): `%LOCALAPPDATA%\VOD2Clips\state.db`, SQLite in WAL mode, schema
+//! migrations via `PRAGMA user_version`. Times are stored as UTC milliseconds since the epoch.
+
+mod usage;
+
+use std::path::Path;
+
+use rusqlite::{Connection, OptionalExtension, params};
+use serde::Serialize;
+
+pub use usage::{TimeRange, UsageRow, UsageTotals};
+
+/// Schema steps; index `i` upgrades from `user_version` i to i + 1.
+const MIGRATIONS: &[&str] = &[
+    // 0 → 1
+    "CREATE TABLE vods (
+        id          TEXT PRIMARY KEY,
+        channel     TEXT NOT NULL,
+        title       TEXT NOT NULL DEFAULT '',
+        created_at  INTEGER,
+        duration_s  INTEGER,
+        status      TEXT NOT NULL DEFAULT 'open'
+                    CHECK (status IN ('open', 'queued', 'running', 'done', 'error')),
+        error       TEXT,
+        out_dir     TEXT,
+        updated_at  INTEGER NOT NULL
+    );
+    CREATE INDEX vods_channel_created ON vods (channel, created_at DESC);
+    CREATE TABLE runs (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        started_at  INTEGER NOT NULL,
+        finished_at INTEGER,
+        exit_code   INTEGER,
+        summary     TEXT
+    );
+    CREATE TABLE usage (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        run_id      INTEGER REFERENCES runs (id) ON DELETE SET NULL,
+        vod_id      TEXT,
+        at          INTEGER NOT NULL,
+        model       TEXT NOT NULL,
+        input       INTEGER NOT NULL DEFAULT 0,
+        cache_write INTEGER NOT NULL DEFAULT 0,
+        cache_read  INTEGER NOT NULL DEFAULT 0,
+        output      INTEGER NOT NULL DEFAULT 0,
+        cost_usd    REAL NOT NULL DEFAULT 0,
+        duration_s  REAL NOT NULL DEFAULT 0
+    );
+    CREATE INDEX usage_at ON usage (at);
+    CREATE INDEX usage_run ON usage (run_id);",
+];
+
+/// Current schema version.
+pub const SCHEMA_VERSION: u32 = 1;
+
+#[derive(Debug, thiserror::Error)]
+pub enum DbError {
+    #[error("state database: {0}")]
+    Sqlite(#[from] rusqlite::Error),
+    #[error("state database was created by a newer version (schema {0})")]
+    TooNew(u32),
+}
+
+pub type Result<T> = std::result::Result<T, DbError>;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum VodStatus {
+    Open,
+    Queued,
+    Running,
+    Done,
+    Error,
+}
+
+impl VodStatus {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Open => "open",
+            Self::Queued => "queued",
+            Self::Running => "running",
+            Self::Done => "done",
+            Self::Error => "error",
+        }
+    }
+
+    fn parse(value: &str) -> Self {
+        match value {
+            "queued" => Self::Queued,
+            "running" => Self::Running,
+            "done" => Self::Done,
+            "error" => Self::Error,
+            _ => Self::Open,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Vod {
+    pub id: String,
+    pub channel: String,
+    pub title: String,
+    /// Stream start, UTC milliseconds.
+    pub created_at: Option<i64>,
+    pub duration_s: Option<i64>,
+    pub status: VodStatus,
+    pub error: Option<String>,
+    pub out_dir: Option<String>,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Run {
+    pub id: i64,
+    pub started_at: i64,
+    pub finished_at: Option<i64>,
+    pub exit_code: Option<i32>,
+    pub summary: Option<String>,
+}
+
+pub struct Db {
+    conn: Connection,
+}
+
+impl Db {
+    /// Open (or create) the database and bring its schema up to date.
+    ///
+    /// # Errors
+    /// SQLite errors, or [`DbError::TooNew`] for a database from a newer app.
+    pub fn open(path: &Path) -> Result<Self> {
+        Self::init(Connection::open(path)?)
+    }
+
+    /// In-memory database (tests, previews).
+    ///
+    /// # Errors
+    /// SQLite errors.
+    pub fn open_in_memory() -> Result<Self> {
+        Self::init(Connection::open_in_memory()?)
+    }
+
+    fn init(conn: Connection) -> Result<Self> {
+        conn.pragma_update(None, "journal_mode", "WAL")?;
+        conn.pragma_update(None, "foreign_keys", true)?;
+        conn.busy_timeout(std::time::Duration::from_secs(5))?;
+        let mut db = Self { conn };
+        db.migrate()?;
+        Ok(db)
+    }
+
+    fn migrate(&mut self) -> Result<()> {
+        let version: u32 = self
+            .conn
+            .pragma_query_value(None, "user_version", |r| r.get(0))?;
+        if version > SCHEMA_VERSION {
+            return Err(DbError::TooNew(version));
+        }
+        for (to, sql) in (1..).zip(MIGRATIONS).skip(version as usize) {
+            let tx = self.conn.transaction()?;
+            tx.execute_batch(sql)?;
+            tx.pragma_update(None, "user_version", to)?;
+            tx.commit()?;
+            tracing::info!(to, "state database migrated");
+        }
+        Ok(())
+    }
+
+    /// Schema version stored in the database.
+    ///
+    /// # Errors
+    /// SQLite errors.
+    pub fn schema_version(&self) -> Result<u32> {
+        Ok(self
+            .conn
+            .pragma_query_value(None, "user_version", |r| r.get(0))?)
+    }
+
+    /// Insert a VOD or update its metadata; status, error and output folder are kept.
+    ///
+    /// # Errors
+    /// SQLite errors.
+    pub fn upsert_vod(
+        &self,
+        id: &str,
+        channel: &str,
+        title: &str,
+        created_at: Option<i64>,
+        duration_s: Option<i64>,
+        now: i64,
+    ) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO vods (id, channel, title, created_at, duration_s, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+             ON CONFLICT (id) DO UPDATE SET channel = ?2, title = ?3, created_at = ?4,
+                 duration_s = ?5, updated_at = ?6",
+            params![id, channel, title, created_at, duration_s, now],
+        )?;
+        Ok(())
+    }
+
+    /// Set the processing status; `error` and `out_dir` replace the previous values.
+    ///
+    /// # Errors
+    /// SQLite errors. Returns `false` if the VOD is unknown.
+    pub fn set_vod_status(
+        &self,
+        id: &str,
+        status: VodStatus,
+        error: Option<&str>,
+        out_dir: Option<&str>,
+        now: i64,
+    ) -> Result<bool> {
+        let changed = self.conn.execute(
+            "UPDATE vods SET status = ?2, error = ?3, out_dir = COALESCE(?4, out_dir), updated_at = ?5
+             WHERE id = ?1",
+            params![id, status.as_str(), error, out_dir, now],
+        )?;
+        Ok(changed == 1)
+    }
+
+    /// # Errors
+    /// SQLite errors.
+    pub fn vod(&self, id: &str) -> Result<Option<Vod>> {
+        Ok(self
+            .conn
+            .query_row(&format!("{VOD_SELECT} WHERE id = ?1"), [id], vod_from_row)
+            .optional()?)
+    }
+
+    /// VODs of a channel, newest stream first.
+    ///
+    /// # Errors
+    /// SQLite errors.
+    pub fn vods(&self, channel: &str) -> Result<Vec<Vod>> {
+        let mut stmt = self.conn.prepare(&format!(
+            "{VOD_SELECT} WHERE channel = ?1 ORDER BY created_at DESC, id DESC"
+        ))?;
+        let rows = stmt.query_map([channel], vod_from_row)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// VODs that a queue still has to process (`open` or `error`), oldest first.
+    ///
+    /// # Errors
+    /// SQLite errors.
+    pub fn pending_vods(&self, channel: &str) -> Result<Vec<Vod>> {
+        let mut stmt = self.conn.prepare(&format!(
+            "{VOD_SELECT} WHERE channel = ?1 AND status IN ('open', 'error') ORDER BY created_at, id"
+        ))?;
+        let rows = stmt.query_map([channel], vod_from_row)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// # Errors
+    /// SQLite errors.
+    pub fn start_run(&self, now: i64) -> Result<i64> {
+        self.conn
+            .execute("INSERT INTO runs (started_at) VALUES (?1)", [now])?;
+        Ok(self.conn.last_insert_rowid())
+    }
+
+    /// # Errors
+    /// SQLite errors.
+    pub fn finish_run(
+        &self,
+        id: i64,
+        now: i64,
+        exit_code: Option<i32>,
+        summary: &str,
+    ) -> Result<()> {
+        self.conn.execute(
+            "UPDATE runs SET finished_at = ?2, exit_code = ?3, summary = ?4 WHERE id = ?1",
+            params![id, now, exit_code, summary],
+        )?;
+        Ok(())
+    }
+
+    /// # Errors
+    /// SQLite errors.
+    pub fn run(&self, id: i64) -> Result<Option<Run>> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT id, started_at, finished_at, exit_code, summary FROM runs WHERE id = ?1",
+                [id],
+                |r| {
+                    Ok(Run {
+                        id: r.get(0)?,
+                        started_at: r.get(1)?,
+                        finished_at: r.get(2)?,
+                        exit_code: r.get(3)?,
+                        summary: r.get(4)?,
+                    })
+                },
+            )
+            .optional()?)
+    }
+
+    /// Most recent runs first.
+    ///
+    /// # Errors
+    /// SQLite errors.
+    pub fn recent_runs(&self, limit: u32) -> Result<Vec<Run>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, started_at, finished_at, exit_code, summary FROM runs ORDER BY id DESC LIMIT ?1",
+        )?;
+        let rows = stmt.query_map([limit], |r| {
+            Ok(Run {
+                id: r.get(0)?,
+                started_at: r.get(1)?,
+                finished_at: r.get(2)?,
+                exit_code: r.get(3)?,
+                summary: r.get(4)?,
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+}
+
+const VOD_SELECT: &str = "SELECT id, channel, title, created_at, duration_s, status, error, out_dir, updated_at FROM vods";
+
+fn vod_from_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Vod> {
+    Ok(Vod {
+        id: r.get(0)?,
+        channel: r.get(1)?,
+        title: r.get(2)?,
+        created_at: r.get(3)?,
+        duration_s: r.get(4)?,
+        status: VodStatus::parse(&r.get::<_, String>(5)?),
+        error: r.get(6)?,
+        out_dir: r.get(7)?,
+        updated_at: r.get(8)?,
+    })
+}
+
+#[cfg(test)]
+mod tests;
