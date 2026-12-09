@@ -1,0 +1,3 @@
+# Throwaway canary for #4: fake credentials, never merged.
+aws_access_key_id = AKIAZ7Q3VX2LM4PW9TRB
+aws_secret_access_key = k3Jd8Qw1Zr7Lp0Xv5Tn2Bm9Hc4Fy6Gs1Ae8Ru3Wi
