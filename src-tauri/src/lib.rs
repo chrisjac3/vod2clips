@@ -1,5 +1,6 @@
 //! VOD2Clips desktop backend.
 
+pub mod config;
 pub mod platform;
 pub mod protocol;
 pub mod sidecar;

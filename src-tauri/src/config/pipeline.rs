@@ -1,0 +1,314 @@
+//! Pipeline settings with the key names of the original `config.json` (ADR 0004), so importing an
+//! existing installation is a copy. Defaults are the original pipeline's values. Every struct keeps
+//! unknown keys in `extra` and writes them back unchanged.
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+type Extra = Map<String, Value>;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct Pipeline {
+    /// Twitch channel login name.
+    pub channel: String,
+    pub max_vods_per_run: u32,
+    pub look_back_vods: u32,
+    /// `1080p60`, `720p60`, … as offered by `TwitchDownloaderCLI`.
+    pub quality: String,
+    pub download_threads: u32,
+    pub keep_vod: bool,
+    pub clips_per_vod: u32,
+    pub clips_max_per_vod: u32,
+    pub clip_min_seconds: u32,
+    pub clip_max_seconds: u32,
+    pub candidate_count: u32,
+    pub candidate_window_seconds: u32,
+    /// Regular expressions for chat reactions that count as hype.
+    pub chat_reactions: Vec<String>,
+    /// `auto`, `full` or `candidates`.
+    pub transcribe_mode: String,
+    pub whisper_model: String,
+    pub whisper_model_cpu: String,
+    /// `auto`, `cuda` or `cpu`.
+    pub whisper_device: String,
+    /// Language of the stream (Whisper code, e.g. `de`).
+    pub language: String,
+    pub claude_model: String,
+    pub claude_timeout_seconds: u32,
+    /// `auto`, `split`, `blur` or `crop`.
+    pub layout: String,
+    pub blur_fg_zoom: f64,
+    pub crop_center_x: f64,
+    pub facecam: Rect,
+    pub split_cam_height: u32,
+    pub facecam_detect: FacecamDetect,
+    /// `auto`, `nvenc` or `libx264`.
+    pub encoder: String,
+    pub loudnorm: bool,
+    pub subtitles: Subtitles,
+    pub title_overlay: TitleOverlay,
+    pub audio: Audio,
+    /// Path to an end card video, relative to the assets folder; empty for none.
+    pub endcard: String,
+    pub denoise: Denoise,
+    pub overlay: Overlay,
+    pub resolve_export: Toggle,
+    /// Channel style for the highlight prompt (#8).
+    pub prompt: PromptStyle,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+impl Default for Pipeline {
+    fn default() -> Self {
+        Self {
+            channel: String::new(),
+            max_vods_per_run: 1,
+            look_back_vods: 3,
+            quality: "1080p60".into(),
+            download_threads: 6,
+            keep_vod: false,
+            clips_per_vod: 10,
+            clips_max_per_vod: 20,
+            clip_min_seconds: 15,
+            clip_max_seconds: 45,
+            candidate_count: 30,
+            candidate_window_seconds: 150,
+            chat_reactions: Vec::new(),
+            transcribe_mode: "auto".into(),
+            whisper_model: "large-v3-turbo".into(),
+            whisper_model_cpu: "small".into(),
+            whisper_device: "auto".into(),
+            language: "de".into(),
+            claude_model: "sonnet".into(),
+            claude_timeout_seconds: 900,
+            layout: "auto".into(),
+            blur_fg_zoom: 1.25,
+            crop_center_x: 0.5,
+            facecam: Rect {
+                x: 1440,
+                y: 0,
+                w: 480,
+                h: 270,
+                extra: Extra::new(),
+            },
+            split_cam_height: 620,
+            facecam_detect: FacecamDetect::default(),
+            encoder: "auto".into(),
+            loudnorm: true,
+            subtitles: Subtitles::default(),
+            title_overlay: TitleOverlay::default(),
+            audio: Audio::default(),
+            endcard: String::new(),
+            denoise: Denoise::default(),
+            overlay: Overlay::default(),
+            resolve_export: Toggle {
+                enabled: true,
+                extra: Extra::new(),
+            },
+            prompt: PromptStyle::default(),
+            extra: Extra::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct Rect {
+    pub x: u32,
+    pub y: u32,
+    pub w: u32,
+    pub h: u32,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct FacecamDetect {
+    pub sample_fps: u32,
+    pub min_score: f64,
+    pub fullcam_face_height: f64,
+    pub cam_zoom: f64,
+    pub min_segment_seconds: u32,
+    pub max_gap_seconds: u32,
+    pub inset: f64,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+impl Default for FacecamDetect {
+    fn default() -> Self {
+        Self {
+            sample_fps: 2,
+            min_score: 0.7,
+            fullcam_face_height: 0.2,
+            cam_zoom: 5.0,
+            min_segment_seconds: 3,
+            max_gap_seconds: 8,
+            inset: 0.03,
+            extra: Extra::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct Subtitles {
+    pub enabled: bool,
+    pub font: String,
+    pub size: u32,
+    pub words_per_chunk: u32,
+    pub uppercase: bool,
+    pub y: u32,
+    /// ASS colour `&HAABBGGRR`.
+    pub color: String,
+    pub highlight_color: String,
+    pub outline: u32,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+impl Default for Subtitles {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            font: "Anton".into(),
+            size: 140,
+            words_per_chunk: 2,
+            uppercase: true,
+            y: 1150,
+            color: "&H00FFFFFF".into(),
+            highlight_color: "&H00D84FFF".into(),
+            outline: 7,
+            extra: Extra::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct TitleOverlay {
+    pub enabled: bool,
+    pub style: String,
+    pub size: u32,
+    pub radius: u32,
+    pub pad_x: u32,
+    pub pad_y: u32,
+    pub position: String,
+    pub gap: u32,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+impl Default for TitleOverlay {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            style: "box".into(),
+            size: 80,
+            radius: 26,
+            pad_x: 30,
+            pad_y: 14,
+            position: "above".into(),
+            gap: 14,
+            extra: Extra::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+#[allow(clippy::struct_excessive_bools)] // the original config's switches, kept as they are
+pub struct Audio {
+    pub music: bool,
+    pub sfx: bool,
+    pub sfx_volume: f64,
+    pub max_sfx: u32,
+    pub music_always: bool,
+    pub ducking: bool,
+    pub both_versions: bool,
+    /// Music loudness in LUFS (original: −30).
+    pub music_lufs: i32,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+impl Default for Audio {
+    fn default() -> Self {
+        Self {
+            music: true,
+            sfx: true,
+            sfx_volume: 0.8,
+            max_sfx: 3,
+            music_always: true,
+            ducking: true,
+            both_versions: true,
+            music_lufs: -30,
+            extra: Extra::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct Denoise {
+    /// `off`, `light` or `strong`.
+    pub mode: String,
+    pub light_nr: u32,
+    pub strong_mix: f64,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+impl Default for Denoise {
+    fn default() -> Self {
+        Self {
+            mode: "light".into(),
+            light_nr: 12,
+            strong_mix: 0.85,
+            extra: Extra::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct Overlay {
+    pub enabled: bool,
+    /// Image shown in the split layout, relative to the assets folder.
+    pub file: String,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+impl Default for Overlay {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            file: "overlay/Overlay.png".into(),
+            extra: Extra::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct Toggle {
+    pub enabled: bool,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct PromptStyle {
+    /// Display name in the prompt; empty means the channel login.
+    pub channel_name: String,
+    pub title_examples: Vec<String>,
+    pub chat_hints: Vec<String>,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
