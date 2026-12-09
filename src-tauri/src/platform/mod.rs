@@ -2,7 +2,7 @@
 //! other targets compile with minimal fallbacks.
 
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 // Built on every target so that Windows CI type-checks the fallback too.
@@ -36,6 +36,10 @@ pub trait Platform: Send + Sync {
     /// # Errors
     /// If no terminal can be opened (or the OS has no implementation yet).
     fn open_terminal(&self, program: &Path, args: &[&str]) -> io::Result<tokio::process::Child>;
+
+    /// Per-user folder for large local data (runtime, VOD working data, models), e.g.
+    /// `%LOCALAPPDATA%\VOD2Clips` (ADR 0004). `None` if the OS does not say where.
+    fn local_data_dir(&self) -> Option<PathBuf>;
 
     /// Whether an NVIDIA GPU is present (decides the CUDA extra of the Python runtime, ADR 0003).
     fn has_nvidia_gpu(&self) -> bool;

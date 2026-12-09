@@ -36,6 +36,7 @@ pub fn run() {
     tracing::info!(version = env!("CARGO_PKG_VERSION"), "starting {APP_NAME}");
     tauri::Builder::default()
         .manage(commands::TwitchState::new())
+        .manage(commands::RuntimeLock::default())
         .invoke_handler(tauri::generate_handler![
             commands::claude_status,
             commands::claude_login,
@@ -43,6 +44,8 @@ pub fn run() {
             commands::twitch_login_wait,
             commands::twitch_status,
             commands::twitch_logout,
+            commands::runtime_status,
+            commands::runtime_install,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the Tauri application");

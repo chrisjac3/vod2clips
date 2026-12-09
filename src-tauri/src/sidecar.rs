@@ -456,6 +456,9 @@ mod tests {
             fn has_nvidia_gpu(&self) -> bool {
                 false
             }
+            fn local_data_dir(&self) -> Option<std::path::PathBuf> {
+                platform::current().local_data_dir()
+            }
             fn hide_console(&self, cmd: &mut Command) {
                 platform::current().hide_console(cmd);
             }
