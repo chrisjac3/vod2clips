@@ -1,11 +1,26 @@
 @import 'tailwindcss';
 
-/* Full design tokens arrive with the app shell (#12). */
+/* Design tokens (BRIEF §5). Text pairs are checked for WCAG AA in theme.test.ts. */
+@theme {
+  --color-canvas: #0e0f13;
+  --color-surface: #16181d;
+  --color-surface-2: #1d2026;
+  --color-line: #2a2e36;
+  --color-fg: #e6e8ec;
+  --color-fg-muted: #9aa1ad;
+  --color-accent: #7c3aed; /* the one accent (violet near #8b5cf6, darkened for white text on it) */
+  --color-accent-fg: #ffffff; /* text on accent fills */
+  --color-accent-text: #a78bfa; /* accent as text on dark surfaces */
+  --color-success: #4ade80;
+  --color-warning: #fbbf24;
+  --color-danger: #f87171;
+  --radius-card: 12px;
+  --font-sans: 'Segoe UI Variable Text', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
+  --default-transition-duration: 120ms;
+}
+
 :root {
   color-scheme: dark;
-  --color-bg: #0e0f13;
-  --color-text: #e6e8ec;
-  font-family: 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
 }
 
 html,
@@ -13,6 +28,21 @@ body,
 #app {
   margin: 0;
   height: 100%;
-  background: var(--color-bg);
-  color: var(--color-text);
+  background: var(--color-canvas);
+  color: var(--color-fg);
+  font-family: var(--font-sans);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-accent-text);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0ms !important;
+    animation-duration: 0ms !important;
+  }
 }

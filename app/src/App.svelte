@@ -1,10 +1,54 @@
 <script lang="ts">
-  import { Clapperboard } from '@lucide/svelte';
+  import {
+    Clapperboard,
+    FolderOpen,
+    LayoutDashboard,
+    ListVideo,
+    ScrollText,
+    Settings,
+  } from '@lucide/svelte';
 
-  import { appTitle } from './lib/app-info';
+  import EmptyState from './lib/components/EmptyState.svelte';
+  import Sidebar from './lib/components/Sidebar.svelte';
+  import StatusBar from './lib/components/StatusBar.svelte';
+  import { t } from './lib/i18n/index.svelte';
+  import type { MessageKey } from './lib/i18n/messages';
+  import { nav, type View } from './lib/nav.svelte';
+
+  // Empty states until the views get content; each names the next step.
+  const views: Record<View, { icon: typeof Settings; next?: View }> = {
+    dashboard: { icon: LayoutDashboard, next: 'settings' },
+    vods: { icon: ListVideo, next: 'settings' },
+    clips: { icon: Clapperboard, next: 'vods' },
+    assets: { icon: FolderOpen },
+    settings: { icon: Settings },
+    logs: { icon: ScrollText, next: 'dashboard' },
+  };
+
+  const current = $derived(views[nav.view]);
+  const next = $derived(current.next);
 </script>
 
-<main class="flex h-full items-center justify-center gap-3">
-  <Clapperboard aria-hidden="true" size={28} />
-  <h1 class="text-2xl font-semibold">{appTitle()}</h1>
-</main>
+<a
+  href="#main"
+  class="bg-accent text-accent-fg sr-only rounded-lg px-3 py-2 focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50"
+>
+  {t('app.skip')}
+</a>
+<div class="flex h-full">
+  <Sidebar />
+  <div class="flex min-w-0 flex-1 flex-col">
+    <StatusBar />
+    <main id="main" tabindex="-1" class="flex-1 overflow-auto p-8 outline-none">
+      <h1 class="text-fg mb-6 text-xl font-semibold">{t(`nav.${nav.view}`)}</h1>
+      <EmptyState
+        icon={current.icon}
+        title={t(`view.${nav.view}.empty`)}
+        body={t(`view.${nav.view}.body`)}
+        action={next
+          ? { label: t(`view.${nav.view}.action` as MessageKey), run: () => nav.go(next) }
+          : undefined}
+      />
+    </main>
+  </div>
+</div>
