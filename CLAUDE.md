@@ -6,7 +6,7 @@ Windows desktop app (Tauri 2 + Rust + Svelte 5) around a Python pipeline (`core/
 1. `I:\T\TT\TikTok` (the original pipeline) is read-only. Never write, move, delete or rename anything there; never run `run.ps1`, `schneiden` or the pipeline there; never touch `TwitchTikTokPipeline.zip` or the scheduled task "TwitchTikTokClips". `.claude/settings.local.json` denies edits there.
 2. Never commit personal or copyrighted files: music/SFX, overlay, endcard, VOD data, transcripts, `output/`, logs, a `config.json` with a channel name, tokens, client secrets. Real test data goes to `.local-fixtures/` (git-ignored). Check `git status` and the diff before every push.
 3. Never commit or push to `main`. No force-push to `main`, no `--no-verify`. Every change: branch → PR.
-4. The maintainer merges PRs. Open the PR, wait for review, address comments. Meanwhile work on the next independent issue on a new branch from `main`. Do not stack PRs unless asked.
+4. Claude merges its own PRs (squash, delete branch) once CI is green and it has reviewed its own diff; the maintainer may still review or comment, and open comments are addressed before merging. Do not stack PRs unless asked. (Maintainer decision 2026-12-09; replaces "the maintainer merges PRs".)
 5. Ask first before: downloading a full VOD, calling `claude -p` for real, installing software system-wide or with admin rights, changing repo settings.
 6. Claude only via the user's local `claude` CLI. The app never reads, stores or sends Claude credentials. Login status: `claude auth status --json` (read only `loggedIn`, `authMethod`, `subscriptionType`). No Anthropic/Claude logos or naming.
 7. No telemetry. Network only to Twitch, GitHub Releases and dependency download sources.
