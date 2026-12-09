@@ -1,5 +1,7 @@
 //! VOD2Clips desktop backend.
 
+pub mod protocol;
+
 use tracing_subscriber::EnvFilter;
 
 /// Name shown in window titles and logs.

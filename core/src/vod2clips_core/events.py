@@ -1,0 +1,150 @@
+"""Structured events for the app (protocol v1, ADR 0002, ``protocol/v1/events.schema.json``).
+
+With ``--json`` the core writes one JSON object per line to stdout and nothing else. Without it,
+the emitter is disabled and the CLI logs for humans as before.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+import threading
+import time
+from datetime import UTC, datetime
+from typing import Any, Literal, TextIO
+
+from . import __version__
+
+PROTOCOL_MAJOR = 1
+PROTOCOL_VERSION = f"{PROTOCOL_MAJOR}.0"
+PROGRESS_INTERVAL_S = 0.25  # at most 4 progress events per second and stage
+
+Stage = Literal[
+    "list", "download", "audio", "transcribe", "select", "facecam", "render", "resolve", "cleanup"
+]
+
+
+class Emitter:
+    def __init__(self, stream: TextIO | None = None, *, enabled: bool = True, clock=time.monotonic) -> None:
+        self.stream = stream
+        self.enabled = enabled
+        self.vod: str | None = None  # added to every event while set
+        self._clock = clock
+        self._last_progress: dict[str, float] = {}
+        self._lock = threading.Lock()
+
+    def emit(self, type_: str, **fields: Any) -> None:
+        if not self.enabled:
+            return
+        event: dict[str, Any] = {
+            "v": PROTOCOL_MAJOR,
+            "type": type_,
+            "ts": datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
+        }
+        vod = fields.pop("vod", None) or self.vod
+        if vod:
+            event["vod"] = str(vod)
+        event.update(fields)
+        line = json.dumps(event, ensure_ascii=False, separators=(",", ":"))
+        with self._lock:
+            stream = self.stream or sys.stdout
+            stream.write(line + "\n")
+            stream.flush()
+
+    def hello(self, *, cuda: bool) -> None:
+        self.emit(
+            "hello",
+            protocol_version=PROTOCOL_VERSION,
+            core_version=__version__,
+            python=".".join(map(str, sys.version_info[:3])),
+            cuda=cuda,
+        )
+
+    def stage(self, name: Stage, state: Literal["start", "end", "skip"]) -> None:
+        self._last_progress.pop(name, None)
+        self.emit("stage", name=name, state=state)
+
+    def progress(
+        self,
+        stage: Stage,
+        pct: float,
+        *,
+        eta_s: float | None = None,
+        speed: float | None = None,
+        unit: str | None = None,
+    ) -> None:
+        """Throttled to PROGRESS_INTERVAL_S per stage; 0 % and 100 % always go through."""
+        pct = min(100.0, max(0.0, float(pct)))
+        now = self._clock()
+        last = self._last_progress.get(stage)
+        if last is not None and now - last < PROGRESS_INTERVAL_S and 0.0 < pct < 100.0:
+            return
+        self._last_progress[stage] = now
+        self.emit(
+            "progress",
+            stage=stage,
+            pct=round(pct, 2),
+            eta_s=None if eta_s is None else max(0.0, round(eta_s, 1)),
+            speed=None if speed is None else max(0.0, round(speed, 3)),
+            unit=unit,
+        )
+
+    def log(self, level: Literal["debug", "info", "warning", "error"], msg: str) -> None:
+        self.emit("log", level=level, msg=msg)
+
+    def usage(
+        self,
+        *,
+        model: str,
+        input: int,  # noqa: A002 - protocol field name
+        cache_write: int,
+        cache_read: int,
+        output: int,
+        cost_usd: float,
+        duration_s: float,
+    ) -> None:
+        self.emit(
+            "usage",
+            model=model,
+            input=input,
+            cache_write=cache_write,
+            cache_read=cache_read,
+            output=output,
+            cost_usd=cost_usd,
+            duration_s=duration_s,
+        )
+
+    def clip_done(
+        self, *, index: int, title: str, hook: str, caption: str, start: float, end: float, files: list[str]
+    ) -> None:
+        self.emit(
+            "clip_done",
+            index=index,
+            title=title,
+            hook=hook,
+            caption=caption,
+            start=start,
+            end=end,
+            files=[str(f) for f in files],
+        )
+
+    def vod_done(self, *, clips: int, out_dir: str) -> None:
+        self.emit("vod_done", clips=clips, out_dir=str(out_dir))
+
+    def error(self, code: str, msg: str, *, retryable: bool = False) -> None:
+        self.emit("error", code=code, msg=msg, retryable=retryable)
+
+    def done(self, exit_code: int, summary: str) -> None:
+        self.emit("done", exit_code=exit_code, summary=summary)
+
+
+_current = Emitter(enabled=False)
+
+
+def use(emitter: Emitter) -> None:
+    global _current
+    _current = emitter
+
+
+def current() -> Emitter:
+    return _current
