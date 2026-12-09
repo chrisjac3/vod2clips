@@ -25,8 +25,13 @@ def test_absolute_paths_and_overrides(tmp_path):
 
 
 def test_missing_required_key(tmp_path):
-    with pytest.raises(KeyError, match="paths.prompt"):
-        paths.Paths.from_dict({k: v for k, v in REQUIRED.items() if k != "prompt"}, tmp_path)
+    with pytest.raises(KeyError, match="paths.models"):
+        paths.Paths.from_dict({k: v for k, v in REQUIRED.items() if k != "models"}, tmp_path)
+
+
+def test_prompt_is_optional(tmp_path):
+    p = paths.Paths.from_dict({k: v for k, v in REQUIRED.items() if k != "prompt"}, tmp_path)
+    assert p.prompt is None
 
 
 def test_ffprobe_defaults_to_sibling_of_ffmpeg(tmp_path):
