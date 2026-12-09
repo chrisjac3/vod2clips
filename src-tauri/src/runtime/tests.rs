@@ -199,11 +199,12 @@ fn calls(uv: &Path) -> Vec<Vec<String>> {
         .unwrap()
         .lines()
         // Each line ends with `|` so cmd does not read a trailing digit as `1>>` (a redirect).
+        // Quotes are dropped: Rust quotes .cmd arguments with characters like `~` (`RUNNER~1`).
         .map(|l| {
             l.trim_end()
                 .trim_end_matches('|')
                 .split('|')
-                .map(|p| p.trim().to_owned())
+                .map(|p| p.trim().replace('"', ""))
                 .collect()
         })
         .collect()
