@@ -7,6 +7,9 @@ use tokio::sync::Mutex;
 
 use crate::{claude, platform, runtime, twitch};
 
+mod tools;
+pub use tools::*;
+
 /// Claude Code location, version and login state for the settings card and the setup wizard.
 #[tauri::command]
 pub async fn claude_status() -> claude::ClaudeStatus {

@@ -304,7 +304,7 @@ async fn the_update_check_compares_the_latest_tag() {
 }
 
 /// Run with `cargo test real_tools -- --ignored --nocapture`: downloads every pinned asset (about
-/// 170 MB) and checks that the downloaded ffmpeg has the required filters.
+/// 160 MB) and checks that the downloaded ffmpeg has the required filters.
 #[tokio::test]
 #[ignore = "downloads from GitHub"]
 async fn real_tools_download() {
