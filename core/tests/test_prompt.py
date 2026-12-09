@@ -102,6 +102,7 @@ def test_claude_instruction_follows_the_language(cfg, monkeypatch, lang, start):
         seen["cmd"] = cmd
         raise RuntimeError("stop")
 
+    monkeypatch.setattr(highlights, "claude_cli", lambda: "claude")
     monkeypatch.setattr(highlights.subprocess, "run", run)
     with pytest.raises(RuntimeError, match="stop"):
         highlights.ask_claude(dict(cfg, language=lang), "input")
