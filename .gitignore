@@ -1,0 +1,54 @@
+# --- Rust / Tauri
+/target/
+src-tauri/target/
+src-tauri/gen/schemas/
+**/*.rs.bk
+
+# --- Node / Vite
+node_modules/
+dist/
+.svelte-kit/
+.vite/
+*.tsbuildinfo
+coverage/
+
+# --- Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+build/
+
+# --- Local / personal data: never commit
+.local-fixtures/
+/data/
+/output/
+/logs/
+*.log
+assets/musik/
+assets/music/
+assets/sfx/
+assets/overlay/
+assets/endcard.*
+config.local.json
+/config.json
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+tauri-signing*.key
+
+# --- Editor / OS / tooling
+.claude/settings.local.json
+BRIEF.md
+.vscode/*
+!.vscode/extensions.json
+.idea/
+Thumbs.db
+Desktop.ini
+.DS_Store
