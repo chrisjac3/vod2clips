@@ -214,17 +214,7 @@ async fn zips_unpack_only_the_named_files_flat() {
 fn pinned_assets_are_complete() {
     let assets = pinned();
     let ids: Vec<_> = assets.iter().map(|a| a.id).collect();
-    assert_eq!(
-        ids,
-        [
-            "ffmpeg",
-            "twitch-downloader",
-            "yunet",
-            "res10-model",
-            "res10-config",
-            "rnnoise"
-        ]
-    );
+    assert_eq!(ids, ["ffmpeg", "twitch-downloader", "yunet", "rnnoise"]);
     for a in &assets {
         assert!(a.url.starts_with("https://"), "{}", a.id);
         assert_eq!(a.sha256.len(), 64, "{}", a.id);
