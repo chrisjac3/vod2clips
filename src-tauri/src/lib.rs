@@ -1,6 +1,8 @@
 //! VOD2Clips desktop backend.
 
+pub mod platform;
 pub mod protocol;
+pub mod sidecar;
 
 use tracing_subscriber::EnvFilter;
 

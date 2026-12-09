@@ -1,0 +1,135 @@
+//! Windows: Job Objects for the core's process tree, `SetThreadExecutionState` for keep-awake.
+#![allow(unsafe_code)] // Win32 FFI; every call is wrapped and documented below.
+
+use std::io;
+use std::sync::mpsc;
+
+use windows::Win32::Foundation::{CloseHandle, HANDLE};
+use windows::Win32::System::Diagnostics::ToolHelp::{
+    CreateToolhelp32Snapshot, TH32CS_SNAPTHREAD, THREADENTRY32, Thread32First, Thread32Next,
+};
+use windows::Win32::System::JobObjects::{
+    AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
+    SetInformationJobObject, TerminateJobObject,
+};
+use windows::Win32::System::Power::{ES_CONTINUOUS, ES_SYSTEM_REQUIRED, SetThreadExecutionState};
+use windows::Win32::System::Threading::{OpenThread, ResumeThread, THREAD_SUSPEND_RESUME};
+
+use super::{Guard, Platform, ProcessGroup};
+
+const CREATE_SUSPENDED: u32 = 0x0000_0004;
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+pub struct Windows;
+
+/// Owned Job Object handle with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`.
+struct Job(HANDLE);
+
+// SAFETY: a Job Object handle may be used and closed from any thread.
+unsafe impl Send for Job {}
+// SAFETY: TerminateJobObject on a shared handle is thread-safe.
+unsafe impl Sync for Job {}
+
+impl Job {
+    fn new() -> io::Result<Self> {
+        // SAFETY: no security attributes, unnamed job; the handle is owned by `Job` from here on.
+        let job = Self(unsafe { CreateJobObjectW(None, None) }.map_err(io::Error::other)?);
+        let mut info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+        info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        // SAFETY: `info` lives for the call and the size matches the information class.
+        unsafe {
+            SetInformationJobObject(
+                job.0,
+                JobObjectExtendedLimitInformation,
+                std::ptr::from_ref(&info).cast(),
+                u32::try_from(size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>())
+                    .expect("small struct"),
+            )
+        }
+        .map_err(io::Error::other)?;
+        Ok(job)
+    }
+}
+
+impl ProcessGroup for Job {
+    fn terminate(&self) -> io::Result<()> {
+        // SAFETY: valid job handle owned by self.
+        unsafe { TerminateJobObject(self.0, 1) }.map_err(io::Error::other)
+    }
+}
+
+impl Drop for Job {
+    fn drop(&mut self) {
+        // SAFETY: closing our own handle once; KILL_ON_JOB_CLOSE then ends every process in the job.
+        let _ = unsafe { CloseHandle(self.0) };
+    }
+}
+
+/// Resume all threads of a process that was created with `CREATE_SUSPENDED`.
+fn resume_process(pid: u32) -> io::Result<()> {
+    // SAFETY: snapshot handle is closed below; THREADENTRY32 is initialised with its size.
+    unsafe {
+        let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0).map_err(io::Error::other)?;
+        let mut entry = THREADENTRY32 {
+            dwSize: u32::try_from(size_of::<THREADENTRY32>()).expect("small struct"),
+            ..Default::default()
+        };
+        let mut resumed = 0;
+        let mut more = Thread32First(snapshot, &raw mut entry).is_ok();
+        while more {
+            if entry.th32OwnerProcessID == pid
+                && let Ok(thread) = OpenThread(THREAD_SUSPEND_RESUME, false, entry.th32ThreadID)
+            {
+                ResumeThread(thread);
+                let _ = CloseHandle(thread);
+                resumed += 1;
+            }
+            more = Thread32Next(snapshot, &raw mut entry).is_ok();
+        }
+        let _ = CloseHandle(snapshot);
+        if resumed == 0 {
+            return Err(io::Error::other(format!(
+                "no thread of process {pid} to resume"
+            )));
+        }
+    }
+    Ok(())
+}
+
+impl Platform for Windows {
+    fn prepare(&self, cmd: &mut tokio::process::Command) {
+        // Suspended, so the process is in the job before it can start ffmpeg & co.
+        cmd.creation_flags(CREATE_SUSPENDED | CREATE_NO_WINDOW);
+    }
+
+    fn contain(&self, child: &tokio::process::Child) -> io::Result<Box<dyn ProcessGroup>> {
+        let pid = child
+            .id()
+            .ok_or_else(|| io::Error::other("child already exited"))?;
+        let handle = child
+            .raw_handle()
+            .ok_or_else(|| io::Error::other("child already exited"))?;
+        let job = Job::new()?;
+        // SAFETY: both handles are valid; the process handle stays owned by tokio's Child.
+        unsafe { AssignProcessToJobObject(job.0, HANDLE(handle)) }.map_err(io::Error::other)?;
+        resume_process(pid)?;
+        Ok(Box::new(job))
+    }
+
+    fn keep_awake(&self) -> Guard {
+        // The execution state belongs to a thread, so a dedicated thread holds it until the guard drops.
+        let (tx, rx) = mpsc::channel::<()>();
+        std::thread::Builder::new()
+            .name("keep-awake".into())
+            .spawn(move || {
+                // SAFETY: plain flag call; it is reset when this thread ends.
+                unsafe { SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED) };
+                let _ = rx.recv(); // returns when the guard (sender) is dropped
+                // SAFETY: as above.
+                unsafe { SetThreadExecutionState(ES_CONTINUOUS) };
+            })
+            .expect("spawn keep-awake thread");
+        Box::new(tx)
+    }
+}
