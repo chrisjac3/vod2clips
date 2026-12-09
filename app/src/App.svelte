@@ -14,6 +14,8 @@
   import { t } from './lib/i18n/index.svelte';
   import type { MessageKey } from './lib/i18n/messages';
   import { nav, type View } from './lib/nav.svelte';
+  import Wizard from './lib/wizard/Wizard.svelte';
+  import { wizard } from './lib/wizard/state.svelte';
 
   // Empty states until the views get content; each names the next step.
   const views: Record<View, { icon: typeof Settings; next?: View }> = {
@@ -27,28 +29,37 @@
 
   const current = $derived(views[nav.view]);
   const next = $derived(current.next);
+  const action = $derived(
+    next
+      ? { label: t(`view.${nav.view}.action` as MessageKey), run: () => nav.go(next) }
+      : nav.view === 'settings'
+        ? { label: t('view.settings.wizard'), run: () => wizard.restart() }
+        : undefined,
+  );
 </script>
 
-<a
-  href="#main"
-  class="bg-accent text-accent-fg sr-only rounded-lg px-3 py-2 focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50"
->
-  {t('app.skip')}
-</a>
-<div class="flex h-full">
-  <Sidebar />
-  <div class="flex min-w-0 flex-1 flex-col">
-    <StatusBar />
-    <main id="main" tabindex="-1" class="flex-1 overflow-auto p-8 outline-none">
-      <h1 class="text-fg mb-6 text-xl font-semibold">{t(`nav.${nav.view}`)}</h1>
-      <EmptyState
-        icon={current.icon}
-        title={t(`view.${nav.view}.empty`)}
-        body={t(`view.${nav.view}.body`)}
-        action={next
-          ? { label: t(`view.${nav.view}.action` as MessageKey), run: () => nav.go(next) }
-          : undefined}
-      />
-    </main>
+{#if !wizard.finished}
+  <Wizard />
+{:else}
+  <a
+    href="#main"
+    class="bg-accent text-accent-fg sr-only rounded-lg px-3 py-2 focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50"
+  >
+    {t('app.skip')}
+  </a>
+  <div class="flex h-full">
+    <Sidebar />
+    <div class="flex min-w-0 flex-1 flex-col">
+      <StatusBar />
+      <main id="main" tabindex="-1" class="flex-1 overflow-auto p-8 outline-none">
+        <h1 class="text-fg mb-6 text-xl font-semibold">{t(`nav.${nav.view}`)}</h1>
+        <EmptyState
+          icon={current.icon}
+          title={t(`view.${nav.view}.empty`)}
+          body={t(`view.${nav.view}.body`)}
+          {action}
+        />
+      </main>
+    </div>
   </div>
-</div>
+{/if}

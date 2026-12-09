@@ -1,0 +1,108 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+
+  import { api, errorText, onToolProgress, type ToolProgress, type ToolsStatus } from '../api';
+  import { formatBytes } from '../format';
+  import { i18n, t } from '../i18n/index.svelte';
+  import type { MessageKey } from '../i18n/messages';
+  import Check from './Check.svelte';
+  import Progress from './Progress.svelte';
+
+  let { ready = $bindable(false), busy = $bindable(false) }: { ready?: boolean; busy?: boolean } =
+    $props();
+
+  let status = $state<ToolsStatus | null>(null);
+  let useSystem = $state(true);
+  let progress = $state<ToolProgress | null>(null);
+  let error = $state('');
+
+  const systemFfmpeg = $derived(
+    status && 'Ok' in status.system_ffmpeg ? status.system_ffmpeg.Ok : null,
+  );
+  const needed = $derived(
+    (status?.tools ?? []).filter((tool) => !(tool.id === 'ffmpeg' && systemFfmpeg && useSystem)),
+  );
+  const missing = $derived(needed.filter((tool) => !tool.installed));
+  const download = $derived(missing.reduce((sum, tool) => sum + tool.size, 0));
+
+  $effect(() => {
+    ready = status != null && missing.length === 0;
+  });
+
+  async function refresh() {
+    error = '';
+    try {
+      status = await api.toolsStatus();
+    } catch (e) {
+      error = errorText(e);
+    }
+  }
+
+  async function install() {
+    busy = true;
+    error = '';
+    const stop = await onToolProgress((p) => (progress = p));
+    try {
+      const after = await api.toolsInstall(Boolean(systemFfmpeg && useSystem));
+      // The install reports only the tools it handled; keep the others from before.
+      status = {
+        ...after,
+        tools: (status?.tools ?? []).map(
+          (tool) => after.tools.find((a) => a.id === tool.id) ?? tool,
+        ),
+      };
+    } catch (e) {
+      error = errorText(e);
+    } finally {
+      stop();
+      busy = false;
+      progress = null;
+    }
+  }
+
+  function name(id: string): string {
+    return t(`wizard.tools.name.${id}` as MessageKey);
+  }
+
+  onMount(refresh);
+</script>
+
+<p class="text-fg-muted mb-4 text-sm">{t('wizard.tools.intro')}</p>
+{#if status}
+  <ul class="mb-4 flex flex-col gap-2">
+    {#each status.tools as tool (tool.id)}
+      {#if !(tool.id === 'ffmpeg' && systemFfmpeg && useSystem)}
+        <Check
+          ok={tool.installed}
+          label={`${name(tool.id)} ${tool.version}`}
+          detail={tool.installed
+            ? t('wizard.tools.installed')
+            : formatBytes(tool.size, i18n.locale)}
+        />
+      {/if}
+    {/each}
+  </ul>
+  {#if systemFfmpeg}
+    <label class="text-fg mb-4 flex items-center gap-2 text-sm">
+      <input type="checkbox" bind:checked={useSystem} disabled={busy} class="accent-accent" />
+      {t('wizard.tools.system_ffmpeg', { version: systemFfmpeg })}
+    </label>
+  {/if}
+{/if}
+{#if busy}
+  <Progress
+    label={progress ? name(progress.id) : t('wizard.starting')}
+    pct={progress?.pct ?? null}
+  />
+{:else}
+  {#if error}
+    <p role="alert" class="text-danger mb-3 text-sm break-words">{error}</p>
+  {/if}
+  {#if status && missing.length > 0}
+    <button type="button" class="btn-primary" onclick={install}>
+      {t('wizard.tools.install', { size: formatBytes(download, i18n.locale) })}
+    </button>
+  {:else if !status && error}
+    <button type="button" class="btn-secondary" onclick={refresh}>{t('wizard.retry')}</button>
+  {/if}
+{/if}

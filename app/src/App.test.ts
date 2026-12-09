@@ -1,11 +1,14 @@
 import { render, screen } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import App from './App.svelte';
 import StatusBar from './lib/components/StatusBar.svelte';
 import { i18n } from './lib/i18n/index.svelte';
 import { nav } from './lib/nav.svelte';
+import { wizard } from './lib/wizard/state.svelte';
+
+beforeEach(() => wizard.dismiss());
 
 afterEach(() => {
   i18n.locale = 'en';
