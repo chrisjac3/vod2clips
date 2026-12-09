@@ -43,11 +43,45 @@ STYLE_LINES = {
     },
 }
 
+# Text around the template: section headers of the prompt input, empty-list placeholders and the
+# short `claude -p` instruction, per template language. "de" is the original pipeline's text.
+INPUT_TEXT = {
+    "de": {
+        "music": "\n## Musik-Dateien\n",
+        "no_music": "(keine, Feld leer lassen)",
+        "sfx": "\n## Soundeffekt-Dateien\n",
+        "no_sfx": "(keine, Liste leer lassen)",
+        "heat": "\n## Auffaellige Minuten\n",
+        "no_heat": "(keine Daten)",
+        "transcript": "\n## Transkript\n",
+        "excerpt": "\n=== Ausschnitt {} bis {} ===",
+        "instruction": "Die vollstaendige Aufgabe und alle Daten stehen in der Eingabe. "
+        "Antworte nur mit dem geforderten JSON-Array.",
+    },
+    "en": {
+        "music": "\n## Music files\n",
+        "no_music": "(none, leave the field empty)",
+        "sfx": "\n## Sound effect files\n",
+        "no_sfx": "(none, leave the list empty)",
+        "heat": "\n## Notable minutes\n",
+        "no_heat": "(no data)",
+        "transcript": "\n## Transcript\n",
+        "excerpt": "\n=== Excerpt {} to {} ===",
+        "instruction": "The complete task and all data are in the input. "
+        "Answer only with the requested JSON array.",
+    },
+}
+
+
+def template_language(cfg: dict) -> str:
+    """``de`` for German streams, else ``en``."""
+    return "de" if str(cfg.get("language", "")).lower().startswith("de") else "en"
+
 
 def prompt_template(cfg: dict) -> tuple[str, str]:
     """Template text and its language: the configured file, else the packaged default."""
     own = paths.current().prompt
-    lang = "de" if str(cfg.get("language", "")).lower().startswith("de") else "en"
+    lang = template_language(cfg)
     if own:
         return own.read_text(encoding="utf-8"), lang
     return (PROMPTS / f"highlights.{lang}.md").read_text(encoding="utf-8"), lang
@@ -70,6 +104,7 @@ def style_fields(cfg: dict, lang: str) -> dict:
 
 def build_input(cfg: dict, segments: list[dict], heat: list[str], cands: list[dict], full: bool) -> str:
     tmpl, lang = prompt_template(cfg)
+    text = INPUT_TEXT[lang]
     acfg = cfg.get("audio", {})
     head = tmpl.format(
         **style_fields(cfg, lang),
@@ -84,19 +119,19 @@ def build_input(cfg: dict, segments: list[dict], heat: list[str], cands: list[di
     fx = list(assets.sfx()) if acfg.get("sfx", True) else []
     parts = [
         head,
-        "\n## Musik-Dateien\n",
-        "\n".join(mus) or "(keine, Feld leer lassen)",
-        "\n## Soundeffekt-Dateien\n",
-        "\n".join(fx) or "(keine, Liste leer lassen)",
-        "\n## Auffaellige Minuten\n",
-        "\n".join(heat) or "(keine Daten)",
-        "\n## Transkript\n",
+        text["music"],
+        "\n".join(mus) or text["no_music"],
+        text["sfx"],
+        "\n".join(fx) or text["no_sfx"],
+        text["heat"],
+        "\n".join(heat) or text["no_heat"],
+        text["transcript"],
     ]
     if full:
         parts += [f"[{hms(s['start'])}] {s['text']}" for s in segments]
     else:
         for c in cands:
-            parts.append(f"\n=== Ausschnitt {hms(c['start'])} bis {hms(c['end'])} ===")
+            parts.append(text["excerpt"].format(hms(c["start"]), hms(c["end"])))
             parts += [
                 f"[{hms(s['start'])}] {s['text']}" for s in segments if c["start"] <= s["start"] < c["end"]
             ]
@@ -167,8 +202,7 @@ def ask_claude(cfg: dict, prompt_input: str, vod_id: str = "") -> list[dict]:
     cmd = [
         claude_cli(),
         "-p",
-        "Die vollstaendige Aufgabe und alle Daten stehen in der Eingabe. "
-        "Antworte nur mit dem geforderten JSON-Array.",
+        INPUT_TEXT[template_language(cfg)]["instruction"],
         "--output-format",
         "json",
         "--tools",

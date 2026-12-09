@@ -54,3 +54,55 @@ def test_with_style_settings(cfg, default_prompt):
 def test_own_template_still_wins(cfg, tmp_paths):
     out = highlights.build_input(cfg, [], [], [], full=True)
     assert out.startswith("Kanal examplechannel:")
+
+
+SEGS = [{"start": 65.0, "end": 70.0, "text": "hello"}]
+CANDS = [{"start": 60.0, "end": 120.0}]
+
+
+@pytest.mark.parametrize("full", [True, False])
+def test_german_input_keeps_the_original_text(cfg, default_prompt, full):
+    out = highlights.build_input(
+        dict(cfg, language="de", audio={"music": False, "sfx": False}), SEGS, [], CANDS, full
+    )
+    body = out[out.index("\n## Musik-Dateien\n") :]
+    expected = (
+        "\n## Musik-Dateien\n\n(keine, Feld leer lassen)"
+        "\n\n## Soundeffekt-Dateien\n\n(keine, Liste leer lassen)"
+        "\n\n## Auffaellige Minuten\n\n(keine Daten)\n\n## Transkript\n\n"
+    )
+    excerpt = "" if full else "\n=== Ausschnitt 00:01:00 bis 00:02:00 ===\n"
+    assert body == expected + excerpt + "[00:01:05] hello"
+
+
+@pytest.mark.parametrize("full", [True, False])
+def test_english_input_is_english_throughout(cfg, default_prompt, full):
+    out = highlights.build_input(
+        dict(cfg, language="en", audio={"music": False, "sfx": False}), SEGS, [], CANDS, full
+    )
+    body = out[out.index("\n## Music files\n") :]
+    expected = (
+        "\n## Music files\n\n(none, leave the field empty)"
+        "\n\n## Sound effect files\n\n(none, leave the list empty)"
+        "\n\n## Notable minutes\n\n(no data)\n\n## Transcript\n\n"
+    )
+    excerpt = "" if full else "\n=== Excerpt 00:01:00 to 00:02:00 ===\n"
+    assert body == expected + excerpt + "[00:01:05] hello"
+    for german in ("Musik", "keine", "Auffaellige", "Transkript", "Ausschnitt", " bis "):
+        assert german not in body
+
+
+@pytest.mark.parametrize(
+    ("lang", "start"), [("de", "Die vollstaendige Aufgabe"), ("en", "The complete task")]
+)
+def test_claude_instruction_follows_the_language(cfg, monkeypatch, lang, start):
+    seen = {}
+
+    def run(cmd, **kwargs):
+        seen["cmd"] = cmd
+        raise RuntimeError("stop")
+
+    monkeypatch.setattr(highlights.subprocess, "run", run)
+    with pytest.raises(RuntimeError, match="stop"):
+        highlights.ask_claude(dict(cfg, language=lang), "input")
+    assert seen["cmd"][seen["cmd"].index("-p") + 1].startswith(start)
