@@ -9,7 +9,7 @@ dependencies = [
     "yt-dlp>=2025.1.1",
     "faster-whisper>=1.1.0",
     "numpy>=1.26",
-    "opencv-python-headless>=4.8,<5",
+    "opencv-python-headless>=4.8,<6",
     "pillow>=10",
 ]
 
