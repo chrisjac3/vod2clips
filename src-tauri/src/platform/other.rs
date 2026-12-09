@@ -1,0 +1,49 @@
+//! Fallback for non-Windows targets: compiles, but without process groups or keep-awake.
+//! The sidecar manager still kills its direct child; grandchildren are not tracked yet.
+
+use std::io;
+
+use super::{Guard, Platform, ProcessGroup};
+
+pub struct Other;
+
+struct NoGroup;
+
+impl ProcessGroup for NoGroup {
+    fn terminate(&self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+impl Platform for Other {
+    fn prepare(&self, _cmd: &mut tokio::process::Command) {}
+
+    fn contain(&self, _child: &tokio::process::Child) -> io::Result<Box<dyn ProcessGroup>> {
+        tracing::warn!("process groups are not implemented on this OS");
+        Ok(Box::new(NoGroup))
+    }
+
+    fn keep_awake(&self) -> Guard {
+        Box::new(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn fallback_runs_a_child_without_a_group() {
+        let platform = Other;
+        let mut cmd = tokio::process::Command::new(if cfg!(windows) { "cmd" } else { "true" });
+        if cfg!(windows) {
+            cmd.args(["/C", "exit 0"]);
+        }
+        platform.prepare(&mut cmd);
+        let mut child = cmd.spawn().expect("spawn");
+        let group = platform.contain(&child).expect("contain");
+        assert!(child.wait().await.expect("wait").success());
+        group.terminate().expect("terminate is a no-op");
+        drop(platform.keep_awake());
+    }
+}

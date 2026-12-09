@@ -1,0 +1,46 @@
+//! Everything OS-specific lives behind [`Platform`] (ADR 0007). Windows is implemented first;
+//! other targets compile with minimal fallbacks.
+
+use std::io;
+use std::sync::Arc;
+
+// Built on every target so that Windows CI type-checks the fallback too.
+#[cfg_attr(windows, allow(dead_code))]
+mod other;
+#[cfg(windows)]
+mod windows;
+
+/// Held while a job runs; dropping it ends the effect (e.g. the system may sleep again).
+pub type Guard = Box<dyn Send>;
+
+pub trait Platform: Send + Sync {
+    /// Configure a command before spawning (e.g. start suspended, no console window).
+    fn prepare(&self, cmd: &mut tokio::process::Command);
+
+    /// Put a freshly spawned child into a group that contains all its descendants, then let it run.
+    ///
+    /// # Errors
+    /// If the OS refuses to create or assign the group.
+    fn contain(&self, child: &tokio::process::Child) -> io::Result<Box<dyn ProcessGroup>>;
+
+    /// Keep the system awake (the display may still turn off) until the guard is dropped.
+    fn keep_awake(&self) -> Guard;
+}
+
+/// A process and all of its descendants. Dropping it terminates whatever is still running.
+pub trait ProcessGroup: Send + Sync {
+    /// Terminate every process in the group.
+    ///
+    /// # Errors
+    /// If the OS refuses; already exited processes are not an error.
+    fn terminate(&self) -> io::Result<()>;
+}
+
+/// The implementation for the running OS.
+#[must_use]
+pub fn current() -> Arc<dyn Platform> {
+    #[cfg(windows)]
+    return Arc::new(windows::Windows);
+    #[cfg(not(windows))]
+    return Arc::new(other::Other);
+}
