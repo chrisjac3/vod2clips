@@ -38,6 +38,8 @@ pub fn run() {
     init_tracing();
     tracing::info!(version = env!("CARGO_PKG_VERSION"), "starting {APP_NAME}");
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
         .manage(commands::TwitchState::new())
         .manage(commands::RuntimeLock::default())
         .manage(commands::ToolsLock::default())
@@ -59,6 +61,9 @@ pub fn run() {
             commands::system_check,
             commands::settings_load,
             commands::settings_save,
+            commands::pick_folder,
+            commands::twitch_open_activation,
+            commands::import_installation,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the Tauri application");

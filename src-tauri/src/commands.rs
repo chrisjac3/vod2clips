@@ -10,7 +10,9 @@ use crate::{claude, db, platform, runtime, twitch};
 mod tools;
 pub use tools::*;
 mod setup;
+mod wizard;
 pub use setup::*;
+pub use wizard::*;
 
 /// Claude Code location, version and login state for the settings card and the setup wizard.
 #[tauri::command]
