@@ -14,8 +14,15 @@ uv run pytest
 ## Running the pipeline
 
 ```powershell
-uv run vod2clips-core run --config path\to\config.json [--vod ID] [--reselect] [--all] [--dry-run] [--keep-awake]
+uv run vod2clips-core run --config path\to\config.json [--vod ID] [--reselect] [--all] [--dry-run] [--keep-awake] [--json]
 ```
+
+With `--json` (used by the app), stdout carries only protocol events
+(`protocol/v1/events.schema.json`, one JSON object per line). Logs become `log` events, stray library
+output goes to stderr, and a line `cancel` on stdin stops the run between steps, keeping finished
+clips and the cached download, transcript and selection for the next run. Exit codes: `0` ok,
+`1` a VOD failed, `2` VOD list unavailable, `130` cancelled. Error codes in `error` events:
+`channel_not_found`, `claude_unavailable`, `vod_failed`.
 
 The config file holds the pipeline settings with the same keys as the original pipeline's
 `config.json`, plus a `paths` object. Relative paths are resolved against the config file's folder.
