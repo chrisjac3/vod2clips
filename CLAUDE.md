@@ -20,8 +20,10 @@ Windows desktop app (Tauri 2 + Rust + Svelte 5) around a Python pipeline (`core/
 - Tests never call `claude -p`, never download VODs. Use fixtures from `.local-fixtures/` (copied from `I:\T\TT\TikTok\data\<id>\`) and short ffmpeg `lavfi` test videos.
 
 ## Commands
-Filled in as the scaffolding lands (#2, #3, #4):
-- Frontend: `pnpm install`, `pnpm dev`, `pnpm lint`, `pnpm check` (svelte-check), `pnpm test` (vitest)
-- App: `pnpm tauri dev`, `pnpm tauri build`
-- Rust: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` (in `src-tauri/`)
-- Core: `uv sync`, `uv run ruff check`, `uv run ruff format --check`, `uv run pytest` (in `core/`)
+Toolchain: Node LTS + pnpm, Rust stable (MSVC) + VS Build Tools C++, uv.
+- Frontend (repo root; sources in `app/`): `pnpm install`, `pnpm dev`, `pnpm lint` (eslint + prettier), `pnpm format`, `pnpm check` (svelte-check, fails on warnings), `pnpm test` (vitest, jsdom)
+- App: `pnpm tauri dev`, `pnpm tauri build` (NSIS installer)
+- Rust (in `src-tauri/`): `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`
+- Core (in `core/`): `uv sync --frozen`, `uv run ruff check`, `uv run ruff format --check`, `uv run pytest`
+- TypeScript stays on 6.x until svelte-check and typescript-eslint support 7.
+- App icon: edit `src-tauri/icons/icon-source.png`, then `pnpm tauri icon src-tauri/icons/icon-source.png` and delete the generated android/ios/Store files.
