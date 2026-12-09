@@ -197,6 +197,7 @@ def _download_with_progress(vod_id: str, cmd: list, tmp_dir) -> None:
     threading.Thread(target=measure_speed, daemon=True).start()
     proc = subprocess.Popen(
         [str(c) for c in cmd],
+        stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
