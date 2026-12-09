@@ -459,6 +459,9 @@ mod tests {
             fn local_data_dir(&self) -> Option<std::path::PathBuf> {
                 platform::current().local_data_dir()
             }
+            fn scheduled_task_exists(&self, _name: &str) -> bool {
+                false
+            }
             fn hide_console(&self, cmd: &mut Command) {
                 platform::current().hide_console(cmd);
             }

@@ -41,6 +41,10 @@ impl Platform for Other {
         Some(base.join(crate::APP_NAME))
     }
 
+    fn scheduled_task_exists(&self, _name: &str) -> bool {
+        false
+    }
+
     fn open_terminal(&self, _program: &Path, _args: &[&str]) -> io::Result<tokio::process::Child> {
         Err(io::Error::new(
             io::ErrorKind::Unsupported,
