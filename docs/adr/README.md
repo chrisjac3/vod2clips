@@ -1,0 +1,15 @@
+# Architecture Decision Records
+
+Format: short MADR. One decision per file, numbered, never rewritten after acceptance.
+A changed decision gets a new ADR that supersedes the old one.
+
+| # | Title | Status |
+|---|---|---|
+| [0001](0001-app-stack.md) | App stack: Tauri 2, Rust, Svelte 5 | Accepted |
+| [0002](0002-sidecar-protocol.md) | Sidecar protocol: NDJSON events on stdout | Accepted |
+| [0003](0003-python-runtime-uv.md) | Python runtime installed by uv on first start | Accepted |
+| [0004](0004-data-storage.md) | Data storage: config file, SQLite state, folders | Accepted |
+| [0005](0005-claude-integration.md) | Claude only through the user's local Claude Code CLI | Accepted |
+| [0006](0006-twitch-auth.md) | Twitch login via Device Code Flow, public client | Accepted |
+| [0007](0007-process-control-platform.md) | Process control and the platform abstraction | Accepted |
+| [0008](0008-external-tools-licensing.md) | External tools are downloaded, not bundled | Accepted |

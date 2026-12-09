@@ -1,0 +1,81 @@
+# VOD2Clips architecture
+
+VOD2Clips is a Windows desktop app that drives a Python pipeline. The pipeline turns
+Twitch past broadcasts into vertical short clips. This document is the overview. Decisions
+and their reasons live in [`docs/adr/`](adr/).
+
+## Components
+
+```
+┌───────────────────────────── VOD2Clips.exe (Tauri 2) ─────────────────────────────┐
+│                                                                                    │
+│  WebView2 (Svelte 5 + TS)          Rust backend (tokio)                            │
+│  ┌──────────────────────┐  IPC     ┌──────────────────────────────────────────┐    │
+│  │ Dashboard · VODs ·   │◄────────►│ commands  ─ config (schema + migrations) │    │
+│  │ Clips · Assets ·     │  events  │           ─ state DB (rusqlite)          │    │
+│  │ Settings · Logs ·    │ (≤10/s)  │           ─ twitch (device flow, keyring)│    │
+│  │ Wizard               │          │           ─ claude CLI status            │    │
+│  └──────────────────────┘          │           ─ runtime/tools installer      │    │
+│                                    │ sidecar   ─ spawn · Job Object · NDJSON  │    │
+│                                    │ platform  ─ trait: kill tree, keep awake,│    │
+│                                    │             credentials, schedule, paths │    │
+│                                    └──────────────┬───────────────────────────┘    │
+└───────────────────────────────────────────────────┼────────────────────────────────┘
+                                                    │ stdin: job JSON / config path
+                                                    │ stdout: NDJSON events (protocol v1)
+                                     ┌──────────────▼──────────────┐
+                                     │ python -m vod2clips_core    │  %LOCALAPPDATA%\VOD2Clips\runtime
+                                     │  twitch · analyze ·         │  (uv-managed Python 3.12)
+                                     │  transcribe · highlights ·  │
+                                     │  facecam · render · resolve │
+                                     └──┬──────┬──────┬──────┬─────┘
+                                        │      │      │      │   child processes (same Job Object)
+                                  TwitchDownloaderCLI ffmpeg claude -p  yt-dlp (in-process)
+```
+
+## Repository layout (target)
+
+| Path | Content |
+|---|---|
+| `app/` | Svelte 5 frontend (Vite, TS strict, Tailwind 4, Lucide, i18n de/en) |
+| `src-tauri/` | Rust backend, Tauri config, capabilities |
+| `core/` | Python package `vod2clips_core`, `pyproject.toml`, `uv.lock`, tests |
+| `protocol/` | JSON Schema of the sidecar protocol, shared fixtures |
+| `docs/` | this file, ADRs, research notes |
+| `.github/` | CI, release, dependabot, issue forms, PR template |
+| `.local-fixtures/` | git-ignored real data for local testing |
+
+## Pipeline stages (unchanged from the existing pipeline)
+
+1. List VODs: yt-dlp, `filter=archives` only; skip VODs that are still live or ended < 30 min ago.
+2. Download chat and video: TwitchDownloaderCLI; resumable via `vod.part.mp4` and the complete-leftover check.
+3. Audio extraction (16 kHz mono WAV, memory-mapped), loudness per second, chat score (regex reactions, 6 s chat delay), candidate windows, "heat" minutes.
+4. Transcription: faster-whisper `large-v3-turbo` on CUDA (full VOD) or `small` int8 on CPU (candidates only), word timestamps.
+5. Selection: `claude -p --output-format json --tools "" --no-session-persistence --max-turns 1`; normalization to word boundaries; fill-up from signal peaks; if Claude fails, the VOD stays open and no further VODs start.
+6. Facecam: YuNet → res10 SSD → Haar fallback chain, activity map for overlay edges, inset fix, fullcam / split / blur segments.
+7. Render: ffmpeg 1080×1920, ASS subtitles (word highlight), rounded hook PNG, brand overlay in split layout only, denoise, loudnorm −14 LUFS; second pass adds music (−30 LUFS, sidechain ducking) and SFX. Both versions per clip.
+8. Resolve package per clip plus import script; per-VOD lock; delete video and WAV at the end when `keep_vod` is false.
+
+The port into `core/` changes configuration and output plumbing only. Behaviour changes need
+their own issue and are called out in the PR.
+
+## Data locations
+
+| What | Where |
+|---|---|
+| Settings | `%APPDATA%\VOD2Clips\config.json` (versioned, validated, migrated) |
+| Working data (VODs, transcripts, selections, locks) | `%LOCALAPPDATA%\VOD2Clips\data` |
+| Python runtime, tools, models | `%LOCALAPPDATA%\VOD2Clips\runtime`, `…\tools`, `…\models` |
+| User assets (music, SFX, overlay, fonts, endcard) | `%LOCALAPPDATA%\VOD2Clips\assets` |
+| VOD status, token usage | `%LOCALAPPDATA%\VOD2Clips\state.db` (SQLite) |
+| Logs | `%LOCALAPPDATA%\VOD2Clips\logs` |
+| Clips | `%USERPROFILE%\Videos\VOD2Clips` (configurable) |
+| Twitch token | Windows Credential Manager, never a file |
+
+## Cross-cutting rules
+
+- No telemetry. Network: Twitch, GitHub Releases, and the download sources of dependencies (PyPI, python-build-standalone, Hugging Face for Whisper models, model hosts).
+- Claude only through the user's own `claude` CLI. The app never reads, stores or sends Claude credentials.
+- Platform-specific code sits behind the `platform` trait in Rust and `vod2clips_core.platform` in Python.
+- Tauri: minimal capabilities, strict CSP, no remote content, process spawning limited to the sidecar and known tools.
+- Budgets: installer < 15 MB, start < 1.5 s, idle RAM < 150 MB, UI events throttled to ~10/s.
