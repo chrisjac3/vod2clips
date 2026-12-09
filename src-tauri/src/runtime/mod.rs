@@ -422,7 +422,7 @@ fn extract_binaries(zip_bytes: &[u8], dir: &Path) -> Result<(), RuntimeError> {
     Ok(())
 }
 
-fn hex(bytes: &[u8]) -> String {
+pub(crate) fn hex(bytes: &[u8]) -> String {
     use std::fmt::Write;
     bytes
         .iter()

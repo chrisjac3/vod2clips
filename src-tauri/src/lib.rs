@@ -10,6 +10,7 @@ pub mod runtime;
 pub mod sidecar;
 #[cfg(test)]
 mod test_util;
+pub mod tools;
 pub mod twitch;
 
 use tracing_subscriber::EnvFilter;
