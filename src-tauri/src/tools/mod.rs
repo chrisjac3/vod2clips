@@ -71,7 +71,7 @@ pub fn pinned() -> Vec<Asset> {
         file(
             "yunet",
             "2023mar",
-            "https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx",
+            "https://media.githubusercontent.com/media/opencv/opencv_zoo/48b10fa505aeb51fbd127fc60a5c660040e823b7/models/face_detection_yunet/face_detection_yunet_2023mar.onnx",
             "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
             232_589,
             "face_detection_yunet_2023mar.onnx",
@@ -87,7 +87,7 @@ pub fn pinned() -> Vec<Asset> {
         file(
             "res10-config",
             "20170830",
-            "https://raw.githubusercontent.com/opencv/opencv/4.x/samples/dnn/face_detector/deploy.prototxt",
+            "https://raw.githubusercontent.com/opencv/opencv/4.13.0/samples/dnn/face_detector/deploy.prototxt",
             "dcd661dc48fc9de0a341db1f666a2164ea63a67265c7f779bc12d6b3f2fa67e9",
             28_104,
             "deploy.prototxt",
@@ -95,7 +95,7 @@ pub fn pinned() -> Vec<Asset> {
         file(
             "rnnoise",
             "cb-2018-08-28",
-            "https://raw.githubusercontent.com/GregorR/rnnoise-models/master/conjoined-burgers-2018-08-28/cb.rnnn",
+            "https://raw.githubusercontent.com/GregorR/rnnoise-models/3eee541a283fd3b8f81b85b1748e3b9ccbefa04d/conjoined-burgers-2018-08-28/cb.rnnn",
             "f1357c4e5be9dee8467bead486dfced2d75b640c26ad0b594fa7f102322371d9",
             299_741,
             "rnnoise-cb.rnnn",
