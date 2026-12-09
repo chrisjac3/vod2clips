@@ -75,6 +75,35 @@ jobs:
       - run: uv run ruff format --check
       - run: uv run pytest
 
+  e2e:
+    name: E2E (synthetic VOD)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: pnpm
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: core/uv.lock
+      - name: Install ffmpeg
+        run: choco install ffmpeg --yes --no-progress
+      # tauri::generate_context! embeds the built frontend, so dist/ must exist.
+      - run: pnpm install --frozen-lockfile && pnpm build
+      - run: uv sync --frozen
+        working-directory: core
+      - name: Run the core on a synthetic lavfi VOD through the sidecar manager
+        run: cargo test --test e2e --locked -- --ignored --nocapture
+        working-directory: src-tauri
+
   secrets:
     name: Secret scan (gitleaks)
     runs-on: ubuntu-latest
