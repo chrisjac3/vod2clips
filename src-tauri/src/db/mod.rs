@@ -2,6 +2,7 @@
 //! migrations via `PRAGMA user_version`. Times are stored as UTC milliseconds since the epoch.
 
 mod usage;
+mod usage_import;
 
 use std::path::Path;
 
@@ -9,6 +10,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 
 pub use usage::{TimeRange, UsageRow, UsageTotals};
+pub use usage_import::{ImportReport, UsageSummary};
 
 /// Schema steps; index `i` upgrades from `user_version` i to i + 1.
 const MIGRATIONS: &[&str] = &[
