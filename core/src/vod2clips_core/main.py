@@ -1,6 +1,6 @@
-"""Twitch-VOD -> TikTok-Clips.
+"""Twitch VOD -> vertical clips.
 
-Aufruf: vod2clips-core run --config <datei> [--vod ID] [--reselect] [--dry-run] [--all] [--json]
+Usage: vod2clips-core run --config <file> [--vod ID] [--reselect] [--dry-run] [--all] [--json]
 
 With ``--json`` stdout carries only protocol events (ADR 0002) and ``cancel`` on stdin stops the
 run at the next safe point.
@@ -22,7 +22,7 @@ def state_file() -> Path:
 
 
 class ClaudeUnavailable(RuntimeError):
-    """Claude hat keine Auswahl geliefert (z. B. Nutzungslimit oder abgemeldet)."""
+    """Claude returned no selection (e.g. usage limit or logged out)."""
 
 
 def slug(text: str) -> str:
@@ -53,9 +53,7 @@ def process_vod(vod_id: str, cfg: dict, reselect: bool = False) -> int:
         score = analyze.score_timeline(loud, chat, len(msgs))
         cands = analyze.pick_candidates(score, cfg["candidate_count"], cfg["candidate_window_seconds"])
         heat = analyze.heat_lines(analyze.loud_score(loud), chat, msgs)
-    log.info(
-        "VOD %s: %s lang, %d Chat-Nachrichten, %d Kandidaten", vod_id, hms(duration), len(msgs), len(cands)
-    )
+    log.info("VOD %s: %s long, %d chat messages, %d candidates", vod_id, hms(duration), len(msgs), len(cands))
 
     tr_file = d / "transcript.json"
     tr = read_json(tr_file)
@@ -90,11 +88,11 @@ def process_vod(vod_id: str, cfg: dict, reselect: bool = False) -> int:
             raw = highlights.ask_claude(cfg, prompt_input, vod_id)
             clips = highlights.normalize(raw, cfg, words, duration, spans)
         except Exception as e:  # noqa: BLE001
-            # Lieber spaeter mit Claude als jetzt nur mit Signal-Spitzen: VOD und Transkript bleiben liegen
+            # Better later with Claude than now with signal peaks only: VOD and transcript are kept
             raise ClaudeUnavailable(str(e)[:500]) from e
         missing = cfg["clips_per_vod"] - len(clips)
         if missing > 0:
-            log.warning("Nur %d Clips von Claude, fuelle %d aus Signal-Spitzen auf", len(clips), missing)
+            log.warning("Only %d clips from Claude, filling %d from signal peaks", len(clips), missing)
             clips += highlights.fallback(cands, cfg, duration, taken=clips, count=missing)
         write_json(sel_file, clips)
         em.stage("select", "end")
@@ -135,8 +133,8 @@ def process_vod(vod_id: str, cfg: dict, reselect: bool = False) -> int:
                         cfg,
                     )
                 )
-            except Exception:  # noqa: BLE001  (fertige MP4s sind wichtiger als das Resolve-Paket)
-                log.exception("Resolve-Paket fuer %s fehlgeschlagen", name)
+            except Exception:  # noqa: BLE001  (finished MP4s matter more than the Resolve package)
+                log.exception("Resolve package for %s failed", name)
         notes.append(
             f"## {name}\n- Zeit im VOD: {hms(c['start'])} bis {hms(c['end'])}\n"
             f"- Titel: {c.get('overlay', '')}\n- Caption: {c.get('caption', '')}\n"
@@ -158,25 +156,25 @@ def process_vod(vod_id: str, cfg: dict, reselect: bool = False) -> int:
         with em.stage_span("resolve"):
             resolve_export.write_index(out_dir / "resolve", vod_id, packages)
     if not any(music_dir.iterdir()):
-        music_dir.rmdir()  # keine Musik- oder Effektdateien vorhanden
+        music_dir.rmdir()  # no music or effect files present
     (out_dir / "captions.md").write_text("\n".join(notes), encoding="utf-8")
     em.stage("cleanup", "start")
     shutil.rmtree(d / "work", ignore_errors=True)
     if not cfg.get("keep_vod", True):
-        del samples  # Memory-Map schliessen, sonst sperrt Windows die WAV-Datei
+        del samples  # close the memory map, otherwise Windows locks the WAV file
         freed = sum(f.stat().st_size for f in (video, wav) if f.exists())
         for f in (video, wav):
             f.unlink(missing_ok=True)
         shutil.rmtree(d / "tmp", ignore_errors=True)
-        log.info("VOD-Video und Audio geloescht (%.1f GB frei), Transkript und Auswahl bleiben", freed / 1e9)
+        log.info("VOD video and audio deleted (%.1f GB freed), transcript and selection kept", freed / 1e9)
     em.stage("cleanup", "end")
-    log.info("Fertig: %d Clips in %s", len(clips), out_dir)
+    log.info("Done: %d clips in %s", len(clips), out_dir)
     em.vod_done(clips=len(clips), out_dir=str(out_dir.resolve()))
     return len(clips)
 
 
 def acquire_lock(vod_id: str):
-    """Sperre pro VOD: verschiedene VODs duerfen parallel laufen, dasselbe VOD nicht doppelt."""
+    """Lock per VOD: different VODs may run in parallel, the same VOD not twice."""
     return platform.try_lock(paths.current().data / vod_id / "run.lock")
 
 
@@ -186,16 +184,16 @@ EXIT_CANCELLED = 130
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="vod2clips-core run")
     ap.add_argument("--config", required=True, type=Path, help="Einstellungen inkl. paths (JSON)")
-    ap.add_argument("--vod", help="bestimmte VOD-ID verarbeiten (auch erneut)")
-    ap.add_argument("--reselect", action="store_true", help="Claude-Auswahl neu erzeugen")
-    ap.add_argument("--dry-run", action="store_true", help="nur anzeigen, welche VODs dran waeren")
+    ap.add_argument("--vod", help="process this VOD ID (again, if already done)")
+    ap.add_argument("--reselect", action="store_true", help="ask Claude for a new selection")
+    ap.add_argument("--dry-run", action="store_true", help="only show which VODs would be processed")
     ap.add_argument(
         "--all",
         action="store_true",
-        help="alle noch nicht verarbeiteten VODs des Kanals abarbeiten, aelteste zuerst",
+        help="process all unprocessed VODs of the channel, oldest first",
     )
-    ap.add_argument("--keep-awake", action="store_true", help="Standby verhindern (macht sonst die App)")
-    ap.add_argument("--json", action="store_true", help="nur Protokoll-Events (NDJSON) auf stdout")
+    ap.add_argument("--keep-awake", action="store_true", help="prevent standby (otherwise the app does this)")
+    ap.add_argument("--json", action="store_true", help="only protocol events (NDJSON) on stdout")
     args = ap.parse_args(argv)
 
     cfg = load_config(args.config)
@@ -227,7 +225,7 @@ def _run(args: argparse.Namespace, cfg: dict) -> tuple[int, str]:
     try:
         resolve_export.install_script()
     except Exception as e:  # noqa: BLE001
-        log.warning("Resolve-Skript nicht installiert: %s", e)
+        log.warning("Resolve script not installed: %s", e)
     state = read_json(state_file(), {"done": []})
 
     if args.vod:
@@ -241,26 +239,26 @@ def _run(args: argparse.Namespace, cfg: dict) -> tuple[int, str]:
                     if vid in state["done"]:
                         continue
                     if not twitch.is_finished(twitch.vod_info(vid)):
-                        log.info("VOD %s laeuft noch, uebersprungen", vid)
+                        log.info("VOD %s is still live, skipped", vid)
                         continue
                     todo.append(vid)
         except Exception as e:  # noqa: BLE001
             log.error(
-                "VOD-Liste fuer '%s' nicht ladbar. Kanalname in config.json pruefen.\n%s",
+                "Could not load the VOD list for '%s'. Check the channel name in config.json.\n%s",
                 cfg["channel"],
                 str(e)[-500:],
             )
             em.error("channel_not_found", f"VOD list for '{cfg['channel']}' could not be loaded")
             return 2, "VOD list unavailable"
         if args.all:
-            todo.reverse()  # aelteste zuerst, die verschwinden als Erstes von Twitch
+            todo.reverse()  # oldest first, they disappear from Twitch first
         else:
             todo = todo[: cfg["max_vods_per_run"]]
 
     if not todo:
-        log.info("Keine neuen VODs.")
+        log.info("No new VODs.")
         return 0, "no new VODs"
-    log.info("Zu verarbeiten: %s", ", ".join(todo))
+    log.info("To process: %s", ", ".join(todo))
     if args.dry_run:
         return 0, f"dry run: {len(todo)} VOD(s) to process"
 
@@ -272,7 +270,7 @@ def _run(args: argparse.Namespace, cfg: dict) -> tuple[int, str]:
             break
         lock = acquire_lock(vid)
         if lock is None:
-            log.warning("VOD %s wird gerade von einem anderen Durchgang verarbeitet, uebersprungen", vid)
+            log.warning("VOD %s is being processed by another run, skipped", vid)
             continue
         try:
             clip_count += process_vod(vid, cfg, reselect=args.reselect)
@@ -281,13 +279,13 @@ def _run(args: argparse.Namespace, cfg: dict) -> tuple[int, str]:
                 state["done"].append(vid)
                 write_json(state_file(), state)
         except events.Cancelled:
-            log.info("Abgebrochen. VOD %s bleibt offen, fertige Schritte werden wiederverwendet.", vid)
+            log.info("Cancelled. VOD %s stays open, finished steps will be reused.", vid)
             cancelled = True
             break
         except ClaudeUnavailable as e:
             log.error(
-                "Claude nicht erreichbar (%s). VOD %s bleibt liegen, weitere VODs werden "
-                "nicht angefangen. Spaeter einfach erneut starten.",
+                "Claude not reachable (%s). VOD %s is kept, no further VODs are "
+                "started. Just run again later.",
                 e,
                 vid,
             )
@@ -295,7 +293,7 @@ def _run(args: argparse.Namespace, cfg: dict) -> tuple[int, str]:
             failed += 1
             break
         except Exception as e:  # noqa: BLE001
-            log.exception("VOD %s fehlgeschlagen", vid)
+            log.exception("VOD %s failed", vid)
             em.error("vod_failed", str(e)[:500], retryable=True)
             failed += 1
         finally:

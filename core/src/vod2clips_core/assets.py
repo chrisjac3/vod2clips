@@ -1,4 +1,4 @@
-"""Musik und Soundeffekte aus assets/ fuer die Auswahl durch Claude."""
+"""Music and sound effects from assets/ for Claude to choose from."""
 
 from pathlib import Path
 
@@ -12,7 +12,7 @@ def _scan(folder: Path) -> dict[str, Path]:
     if not folder.is_dir():
         return found
     for f in sorted(folder.rglob("*")):
-        # "._datei" sind macOS-Metadaten, keine Audiodateien
+        # "._file" entries are macOS metadata, not audio files
         if f.is_file() and f.suffix.lower() in AUDIO_EXT and not f.name.startswith("._"):
             found[f.relative_to(folder).as_posix()] = f
     return found

@@ -1,4 +1,4 @@
-"""Transkription mit faster-whisper, Wort-Zeitstempel absolut zum VOD-Start."""
+"""Transcription with faster-whisper, word timestamps absolute to the VOD start."""
 
 import os
 import sys
@@ -13,7 +13,7 @@ from .util import log
 
 
 def _add_nvidia_dll_dirs() -> None:
-    """Unter Windows liegen cuBLAS/cuDNN aus den pip-Paketen nicht im DLL-Suchpfad."""
+    """On Windows, cuBLAS/cuDNN from the pip packages are not on the DLL search path."""
     if sys.platform != "win32":
         return
     for sp in map(Path, sys.path):
@@ -44,21 +44,21 @@ def load_model(cfg: dict):
         _add_nvidia_dll_dirs()
         try:
             model = WhisperModel(cfg["whisper_model"], device="cuda", compute_type="float16")
-            # Erst ein echter Lauf zeigt, ob die CUDA-Bibliotheken wirklich laden
+            # Only a real run shows whether the CUDA libraries actually load
             list(model.transcribe(np.zeros(SR, dtype=np.float32), language=cfg["language"])[0])
-            log.info("Whisper laeuft auf der GPU (%s)", cfg["whisper_model"])
+            log.info("Whisper runs on the GPU (%s)", cfg["whisper_model"])
             return model, "cuda"
         except Exception as e:  # noqa: BLE001
             if dev == "cuda":
                 raise
-            log.warning("GPU nicht nutzbar (%s), nehme CPU", str(e)[:200])
+            log.warning("GPU not usable (%s), using the CPU", str(e)[:200])
     name = cfg.get("whisper_model_cpu", "small")
-    log.info("Whisper laeuft auf der CPU (%s)", name)
+    log.info("Whisper runs on the CPU (%s)", name)
     return WhisperModel(name, device="cpu", compute_type="int8"), "cpu"
 
 
 def transcribe_spans(model, samples: np.ndarray, spans: list[tuple[int, int]], language: str) -> list[dict]:
-    """Gibt Segmente [{start, end, text, words:[{start,end,word}]}] mit absoluten Zeiten zurueck."""
+    """Returns segments [{start, end, text, words:[{start,end,word}]}] with absolute times."""
     segments = []
     em = events.current()
     total = sum(e - s for s, e in spans) or 1
@@ -73,8 +73,8 @@ def transcribe_spans(model, samples: np.ndarray, spans: list[tuple[int, int]], l
         )
 
     for i, (s, e) in enumerate(spans, 1):
-        log.info("Transkribiere %d/%d (%ds)", i, len(spans), e - s)
-        chunk_len = 1800  # 30-Minuten-Bloecke halten den RAM-Bedarf klein
+        log.info("Transcribing %d/%d (%ds)", i, len(spans), e - s)
+        chunk_len = 1800  # 30-minute blocks keep the memory footprint small
         for cs in range(s, e, chunk_len):
             ce = min(e, cs + chunk_len)
             audio = np.asarray(samples[cs * SR : ce * SR], dtype=np.float32) / 32768.0

@@ -1,4 +1,4 @@
-"""Hochformat-Render (1080x1920): Layout pro Abschnitt, Titel, Untertitel, Musik, Soundeffekte."""
+"""Portrait render (1080x1920): layout per segment, title, subtitles, music, sound effects."""
 
 import re
 import shutil
@@ -61,21 +61,21 @@ def _clean(word: str, upper: bool) -> str:
 
 
 def _font(name: str) -> str:
-    """Mitgelieferte Schrift nutzen, sonst Impact (auf jedem Windows vorhanden)."""
+    """Use the bundled font, otherwise Impact (present on every Windows)."""
     if any(name.lower().replace(" ", "") in f.stem.lower() for f in fonts_dir().glob("*.[ot]tf")):
         return name
     return "Impact"
 
 
 def make_title_png(text: str, cfg: dict, path: Path) -> bool:
-    """Titel als PNG mit abgerundetem Kasten. False, wenn Pillow fehlt (dann ASS-Titel ohne Rundung)."""
+    """Title as a PNG with a rounded box. False if Pillow is missing (then an ASS title without rounding)."""
     try:
         from PIL import Image, ImageDraw, ImageFont
     except ImportError:
-        log.warning("Pillow fehlt, Titel ohne abgerundete Ecken (pip install pillow)")
+        log.warning("Pillow missing, title without rounded corners (pip install pillow)")
         return False
     tcfg = cfg.get("title_overlay", {})
-    ss = 2  # doppelt gross zeichnen und verkleinern, damit die Rundung glatt wird
+    ss = 2  # draw at double size and scale down so the rounding is smooth
     fonts = sorted(fonts_dir().glob("*.[ot]tf")) or [Path("C:/Windows/Fonts/impact.ttf")]
     font = ImageFont.truetype(str(fonts[0]), tcfg.get("size", 110) * ss)
     pad_x, pad_y = tcfg.get("pad_x", 30) * ss, tcfg.get("pad_y", 14) * ss
@@ -87,7 +87,7 @@ def make_title_png(text: str, cfg: dict, path: Path) -> bool:
         bb = probe.multiline_textbbox((0, 0), t, font=font, align="center", spacing=8 * ss)
         return tuple(int(round(v)) for v in bb)
 
-    # Lange Titel erst etwas kleiner setzen, erst dann umbrechen (wie "ER KANN DIE UHR NICHT LESEN")
+    # Set long titles a bit smaller first, only then wrap (like "ER KANN DIE UHR NICHT LESEN")
     base = tcfg.get("size", 110) * ss
     for size in range(base, int(base * 0.62), -4):
         font = ImageFont.truetype(str(fonts[0]), size)
@@ -129,10 +129,10 @@ RNNOISE = "rnnoise-cb.rnnn"
 
 
 def denoise_filter(cfg: dict, workdir: Path) -> str:
-    """Filterkette gegen Luefter- und Grundrauschen, angewendet nur auf den Original-Ton.
+    """Filter chain against fan and background noise, applied to the original audio only.
 
-    light:  FFT-Rauschunterdrueckung, lernt gleichbleibendes Rauschen (Luefter) laufend mit.
-    strong: zusaetzlich RNNoise-Modell fuer allgemeine Signale, das Spiel- und Stimmgeraeusche erhaelt.
+    light:  FFT noise reduction, continuously learns steady noise (fans).
+    strong: additionally an RNNoise model for general signals, which keeps game and voice sounds.
     """
     dcfg = cfg.get("denoise", {})
     mode = dcfg.get("mode", "light")
@@ -141,14 +141,14 @@ def denoise_filter(cfg: dict, workdir: Path) -> str:
     fft = f"afftdn=nr={dcfg.get('light_nr', 12)}:nf=-40:tn=1"
     rnnoise = paths.current().models / RNNOISE
     if mode == "strong" and rnnoise.exists():
-        # Relativer Modellpfad im Arbeitsordner umgeht die Laufwerksbuchstaben-Escapes unter Windows
+        # A relative model path in the working folder avoids escaping drive letters on Windows
         shutil.copy2(rnnoise, workdir / "denoise.rnnn")
         return f",arnndn=m=denoise.rnnn:mix={dcfg.get('strong_mix', 0.85)},{fft}"
     return "," + fft
 
 
 def seam_y(layout: str, cfg: dict) -> int:
-    """Hoehe der Linie zwischen Kamera und Spiel (bzw. der entsprechenden Stelle ohne Spiel)."""
+    """Height of the line between camera and game (or the matching spot without a game)."""
     if layout == "blur":
         fg_h = int(W * cfg.get("blur_fg_zoom", 1.0) * 9 / 16)
         return (H - fg_h) // 2
@@ -157,8 +157,8 @@ def seam_y(layout: str, cfg: dict) -> int:
 
 @lru_cache(maxsize=2)
 def brand_band(path: str) -> tuple[int, int, int] | None:
-    """(linie, oben, unten) des Overlay-Inhalts im 1080x1920-Bild. Die Linie ist die Zeile,
-    die links vom Schriftzug am staerksten gefuellt ist."""
+    """(line, top, bottom) of the overlay content in the 1080x1920 frame. The line is the row
+    left of the lettering that is filled the most."""
     try:
         import numpy as np
         from PIL import Image
@@ -185,7 +185,7 @@ def _brand(cfg: dict) -> tuple[Path, tuple[int, int, int]] | None:
 
 
 def _title_y(layout: str, cfg: dict) -> int:
-    """Mittelpunkt fuer den ASS-Rueckfall-Titel."""
+    """Centre for the ASS fallback title."""
     return seam_y(layout, cfg)
 
 
@@ -222,7 +222,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     lines = []
     title = _clean(clip.get("overlay") or clip.get("hook") or "", False).upper()
     if title and tcfg.get("enabled", True) and ass_title:
-        # Titel steht den ganzen Clip ueber, an der Naht zwischen Kamera und Spiel
+        # The title stays for the whole clip, at the seam between camera and game
         for seg in segments:
             y = _title_y(seg["layout"], cfg)
             lines.append(
@@ -252,7 +252,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                     for j, x in enumerate(chunk)
                 )
                 events.append([s, e, text])
-        # Ueberlappende Einblendungen wuerden von libass uebereinander gestapelt
+        # libass would stack overlapping events on top of each other
         for k in range(len(events) - 1):
             events[k][1] = min(events[k][1], events[k + 1][0])
         for s, e, text in events:
@@ -264,7 +264,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 
 
 def _chain(layout: str, params: dict, cfg: dict, inp: str, out: str, k: int) -> str:
-    """Filterkette fuer ein Layout von Label inp nach Label out."""
+    """Filter chain for one layout from label inp to label out."""
     if layout == "crop":
         cx = cfg.get("crop_center_x", 0.5)
         return f"[{inp}]scale=-2:{H},crop={W}:{H}:'min(max(iw*{cx}-{W}/2,0),iw-{W})':0,setsar=1[{out}]"
@@ -298,7 +298,7 @@ def build_video_filter(
     brand_input: int | None = None,
     brand_band_: tuple | None = None,
 ) -> str:
-    """Ein Filtergraph: Layout pro Abschnitt, Namens-Overlay auf der Naht, Titel daneben, Untertitel."""
+    """One filter graph: layout per segment, name overlay on the seam, title next to it, subtitles."""
     n = len(segments)
     if n == 1:
         s = segments[0]
@@ -326,11 +326,11 @@ def build_video_filter(
             )
             cur = f"{prefix}{k}"
 
-    # Namens-Overlay nur, wo Kamera und Spiel/Bildschirm zusammen zu sehen sind
+    # Name overlay only where camera and game/screen are visible together
     with_brand = (lambda s: s["layout"] == "split") if brand_input is not None else (lambda s: False)
     line, top, bottom = brand_band_ or (0, 0, 0)
     if brand_input is not None:
-        # Overlay ist ein volles 1080x1920-Bild: so verschieben, dass seine Linie auf der Naht liegt
+        # The overlay is a full 1080x1920 image: shift it so its line sits on the seam
         overlay_per_segment(brand_input, "br", lambda s: seam_y(s["layout"], cfg) - line, with_brand)
     if title_input is not None:
         tcfg = cfg.get("title_overlay", {})
@@ -362,7 +362,7 @@ def plan_layout(video: Path, clip: dict, cfg: dict) -> list[dict]:
                 video, clip["start"], clip["end"], cfg, W, H, cfg.get("split_cam_height", 640)
             )
         except Exception as e:  # noqa: BLE001
-            log.warning("Kameraerkennung fehlgeschlagen (%s), nutze blur", str(e)[:200])
+            log.warning("Camera detection failed (%s), using blur", str(e)[:200])
             layout = "blur"
     return [{"start": 0.0, "end": dur, "layout": layout, "params": {}}]
 
@@ -381,9 +381,9 @@ def render_clip(
     *,
     progress: Callable[[float], None] | None = None,
 ) -> list[dict]:
-    """Rendert den Clip mit Original-Ton (entrauscht, normalisiert), ohne Musik und Effekte.
+    """Renders the clip with the original audio (denoised, normalized), without music and effects.
 
-    Gibt die Layout-Abschnitte zurueck, damit ein zweiter Render (Resolve-Paket) sie wiederverwenden kann.
+    Returns the layout segments so a second render (Resolve package) can reuse them.
     """
     workdir.mkdir(parents=True, exist_ok=True)
     start, end = clip["start"], clip["end"]
@@ -396,7 +396,7 @@ def render_clip(
     (workdir / "subs.ass").write_text(
         build_ass(words, clip, segments, cfg, ass_title=not use_png), encoding="utf-8"
     )
-    # Schriften neben die ASS-Datei kopieren: relative Pfade umgehen Laufwerksbuchstaben-Escapes
+    # Copy fonts next to the ASS file: relative paths avoid escaping drive letters
     fdir = workdir / "fonts"
     fdir.mkdir(exist_ok=True)
     for f in fonts_dir().glob("*.[ot]tf"):
@@ -441,7 +441,7 @@ def render_clip(
         vmap,
         "-map",
         amap,
-        # Kapitel des VODs (Laenge: ganzer Stream) wuerden sonst die Clip-Dauer im Player verfaelschen
+        # The VOD's chapters (length: whole stream) would otherwise skew the clip length in players
         "-map_chapters",
         "-1",
         "-map_metadata",
@@ -467,9 +467,9 @@ def render_clip(
 
 
 def add_music(clean: Path, clip: dict, out: Path, cfg: dict) -> bool:
-    """Legt Musik und Soundeffekte unter den fertigen Clip. Das Bild wird nur kopiert, nicht neu kodiert.
+    """Puts music and sound effects under the finished clip. The video is copied, not re-encoded.
 
-    Die Musik wird zusaetzlich abgesenkt, solange gesprochen wird (Sidechain-Ducking).
+    The music is also lowered while someone speaks (sidechain ducking).
     """
     acfg = cfg.get("audio", {})
     music = clip.get("music_path") if acfg.get("music", True) else None
@@ -484,7 +484,7 @@ def add_music(clean: Path, clip: dict, out: Path, cfg: dict) -> bool:
     if music:
         inputs += ["-stream_loop", "-1", "-i", Path(music).resolve()]
         fade = max(0.0, dur - 1.5)
-        # Jeder Track wird erst auf dieselbe Lautheit gebracht, damit "dezent" nicht vom Mastering abhaengt
+        # Each track is first brought to the same loudness so "subtle" does not depend on its mastering
         af.append(
             f"[{idx}:a:0]{FMT},atrim=0:{dur:.2f},"
             f"loudnorm=I={acfg.get('music_lufs', -30)}:TP=-8:LRA=11,{FMT},"
