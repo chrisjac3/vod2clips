@@ -31,6 +31,12 @@ impl Platform for Task {
     fn local_data_dir(&self) -> Option<PathBuf> {
         platform::current().local_data_dir()
     }
+    fn config_dir(&self) -> Option<PathBuf> {
+        platform::current().config_dir()
+    }
+    fn free_space(&self, path: &Path) -> Option<u64> {
+        platform::current().free_space(path)
+    }
     fn scheduled_task_exists(&self, name: &str) -> bool {
         assert_eq!(name, SCHEDULED_TASK);
         self.0

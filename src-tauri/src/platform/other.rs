@@ -34,6 +34,17 @@ impl Platform for Other {
         false
     }
 
+    fn config_dir(&self) -> Option<PathBuf> {
+        let home = PathBuf::from(std::env::var_os("HOME")?);
+        let base =
+            std::env::var_os("XDG_CONFIG_HOME").map_or_else(|| home.join(".config"), PathBuf::from);
+        Some(base.join(crate::APP_NAME))
+    }
+
+    fn free_space(&self, _path: &Path) -> Option<u64> {
+        None
+    }
+
     fn local_data_dir(&self) -> Option<PathBuf> {
         let home = PathBuf::from(std::env::var_os("HOME")?);
         let base = std::env::var_os("XDG_DATA_HOME")

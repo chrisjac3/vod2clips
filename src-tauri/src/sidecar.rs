@@ -462,6 +462,12 @@ mod tests {
             fn scheduled_task_exists(&self, _name: &str) -> bool {
                 false
             }
+            fn config_dir(&self) -> Option<std::path::PathBuf> {
+                platform::current().config_dir()
+            }
+            fn free_space(&self, path: &std::path::Path) -> Option<u64> {
+                platform::current().free_space(path)
+            }
             fn hide_console(&self, cmd: &mut Command) {
                 platform::current().hide_console(cmd);
             }

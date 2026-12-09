@@ -1,0 +1,199 @@
+//! Commands for the first-run wizard and the settings view: system check and settings file.
+
+use std::path::{Path, PathBuf};
+
+use serde::Serialize;
+
+use crate::config::{self, Config, ConfigError, ConfigStore, FieldError};
+use crate::platform::{self, Platform};
+
+const GB: u64 = 1 << 30;
+
+/// Rough disk needs, for the warning in the system check: Python runtime, tools, Whisper model and
+/// one VOD being processed (a few hours of 1080p plus audio and clips).
+const NEEDED_BASE: u64 = 15 * GB;
+/// The CUDA libraries for faster-whisper.
+const NEEDED_CUDA: u64 = 4 * GB;
+
+#[derive(Debug, Serialize)]
+pub struct SystemCheck {
+    nvidia_gpu: bool,
+    data_dir: PathBuf,
+    /// Free bytes on the data folder's drive; `None` if unknown.
+    free_bytes: Option<u64>,
+    needed_bytes: u64,
+    /// Installed `WebView2` runtime version; `None` if it could not be read.
+    webview2: Option<String>,
+}
+
+fn system_check_with(
+    platform: &dyn Platform,
+    webview2: Option<String>,
+) -> Result<SystemCheck, String> {
+    let data_dir = platform
+        .local_data_dir()
+        .ok_or("no folder for local app data on this system")?;
+    let nvidia_gpu = platform.has_nvidia_gpu();
+    Ok(SystemCheck {
+        nvidia_gpu,
+        free_bytes: platform.free_space(&data_dir),
+        needed_bytes: NEEDED_BASE + if nvidia_gpu { NEEDED_CUDA } else { 0 },
+        data_dir,
+        webview2,
+    })
+}
+
+/// GPU, free disk space and `WebView2` version for the wizard's first step.
+#[tauri::command]
+pub async fn system_check() -> Result<SystemCheck, String> {
+    system_check_with(platform::current().as_ref(), tauri::webview_version().ok())
+}
+
+/// The settings with what still needs attention.
+#[derive(Debug, Serialize)]
+pub struct Settings {
+    config: Config,
+    /// Values to fix before a run (empty when everything is valid).
+    problems: Vec<FieldError>,
+    /// Whether a settings file exists yet (false on first start).
+    exists: bool,
+    path: PathBuf,
+    /// Where clips go: `app.output_dir`, or the default when it is empty.
+    output_dir: Option<PathBuf>,
+}
+
+/// Why saving failed.
+#[derive(Debug, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum SaveError {
+    /// Field-level problems for the form.
+    Invalid {
+        problems: Vec<FieldError>,
+    },
+    Other {
+        message: String,
+    },
+}
+
+fn store(platform: &dyn Platform) -> Result<ConfigStore, String> {
+    Ok(ConfigStore::new(
+        platform
+            .config_dir()
+            .ok_or("no folder for settings on this system")?
+            .join("config.json"),
+    ))
+}
+
+fn load(store: &ConfigStore) -> Result<Settings, String> {
+    let config = store.load().map_err(|e| e.to_string())?;
+    let output_dir = if config.app.output_dir.trim().is_empty() {
+        default_output_dir(std::env::home_dir().as_deref())
+    } else {
+        Some(PathBuf::from(&config.app.output_dir))
+    };
+    Ok(Settings {
+        output_dir,
+        problems: config::validate(&config),
+        exists: store.path().is_file(),
+        path: store.path().to_owned(),
+        config,
+    })
+}
+
+fn save(store: &ConfigStore, config: &Config) -> Result<Settings, SaveError> {
+    store.save(config).map_err(|e| match e {
+        ConfigError::Invalid(problems) => SaveError::Invalid { problems },
+        other => SaveError::Other {
+            message: other.to_string(),
+        },
+    })?;
+    load(store).map_err(|message| SaveError::Other { message })
+}
+
+/// Load `%APPDATA%\VOD2Clips\config.json` (defaults on first start; older files are migrated).
+#[tauri::command]
+pub async fn settings_load() -> Result<Settings, String> {
+    load(&store(platform::current().as_ref())?)
+}
+
+/// Validate and save the settings.
+#[tauri::command]
+pub async fn settings_save(config: Config) -> Result<Settings, SaveError> {
+    let store =
+        store(platform::current().as_ref()).map_err(|message| SaveError::Other { message })?;
+    save(&store, &config)
+}
+
+/// The default output folder: `Videos\VOD2Clips` in the user's profile, if there is one.
+#[must_use]
+pub fn default_output_dir(home: Option<&Path>) -> Option<PathBuf> {
+    home.map(|h| h.join("Videos").join(crate::APP_NAME))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn system_check_reports_space_against_the_need() {
+        let check = system_check_with(platform::current().as_ref(), Some("140.0".into())).unwrap();
+        assert!(check.needed_bytes >= NEEDED_BASE);
+        assert!(
+            check.free_bytes.is_some_and(|b| b > 0),
+            "free space of the data drive"
+        );
+        let json = serde_json::to_value(&check).unwrap();
+        assert_eq!(json["webview2"], "140.0");
+    }
+
+    #[test]
+    fn settings_start_with_defaults_and_round_trip() {
+        let tmp = tempfile::tempdir().unwrap();
+        let store = ConfigStore::new(tmp.path().join("VOD2Clips").join("config.json"));
+        let first = load(&store).unwrap();
+        assert!(!first.exists);
+        assert!(first.output_dir.unwrap().ends_with("Videos/VOD2Clips"));
+        assert_eq!(first.config, Config::default());
+
+        let mut config = first.config;
+        config.pipeline.channel = "examplechannel".into();
+        let saved = save(&store, &config).unwrap();
+        assert!(saved.exists);
+        assert_eq!(saved.config.pipeline.channel, "examplechannel");
+        config.app.output_dir = "D:/Clips".into();
+        assert_eq!(
+            save(&store, &config).unwrap().output_dir,
+            Some(PathBuf::from("D:/Clips"))
+        );
+        assert_eq!(load(&store).unwrap().config, config);
+    }
+
+    #[test]
+    fn invalid_settings_come_back_per_field_and_are_not_written() {
+        let tmp = tempfile::tempdir().unwrap();
+        let store = ConfigStore::new(tmp.path().join("config.json"));
+        let mut config = Config::default();
+        config.pipeline.clip_min_seconds = 0;
+        let err = save(&store, &config).unwrap_err();
+        let json = serde_json::to_value(&err).unwrap();
+        assert_eq!(json["kind"], "invalid");
+        assert!(
+            json["problems"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|p| p["path"].as_str().unwrap().ends_with("clip_min_seconds")),
+            "{json}"
+        );
+        assert!(!store.path().exists());
+    }
+
+    #[test]
+    fn output_defaults_to_the_videos_folder() {
+        assert_eq!(
+            default_output_dir(Some(Path::new("C:/Users/x"))),
+            Some(PathBuf::from("C:/Users/x/Videos/VOD2Clips"))
+        );
+        assert_eq!(default_output_dir(None), None);
+    }
+}
