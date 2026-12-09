@@ -10,3 +10,38 @@ uv run ruff check
 uv run ruff format --check
 uv run pytest
 ```
+
+## Running the pipeline
+
+```powershell
+uv run vod2clips-core run --config path\to\config.json [--vod ID] [--reselect] [--all] [--dry-run] [--keep-awake]
+```
+
+The config file holds the pipeline settings with the same keys as the original pipeline's
+`config.json`, plus a `paths` object. Relative paths are resolved against the config file's folder.
+
+```json
+{
+  "channel": "examplechannel",
+  "clips_per_vod": 10,
+  "...": "all other pipeline keys",
+  "paths": {
+    "data": "data", "output": "output", "logs": "logs", "models": "models",
+    "assets": "assets",           "music": "assets/music (default)",
+    "sfx": "assets/sfx (default)", "fonts": "assets/fonts (default)",
+    "prompt": "prompts/highlights.md",
+    "ffmpeg": null, "ffprobe": null, "twitch_downloader": null, "claude": null,
+    "resolve_scripts": null
+  }
+}
+```
+
+Binaries left at `null` are searched on `PATH` (`claude` also in `~/.local/bin`); `ffprobe`
+defaults to the folder of a configured `ffmpeg`. `overlay.file` and `endcard` are resolved
+against `assets`. `resolve_scripts: null` means Resolve's default utility-script folder.
+
+## Tests against the original pipeline
+
+`tests/test_equivalence.py` imports the original modules from `.local-fixtures/original-pipeline/`
+and compares their output with the port on real cached data from `.local-fixtures/data/<vod>/`.
+It is skipped when those git-ignored fixtures are missing (e.g. in CI).
