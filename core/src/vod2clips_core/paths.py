@@ -22,12 +22,12 @@ class Paths:
     sfx: Path
     fonts: Path
     models: Path  # face detection and RNNoise models
-    prompt: Path  # highlight prompt template
     ffmpeg: str | None = None  # explicit binaries; None = search PATH
     ffprobe: str | None = None
     twitch_downloader: str | None = None
     claude: str | None = None
     resolve_scripts: Path | None = None  # Resolve "Scripts/Utility" folder; None = default location
+    prompt: Path | None = None  # own highlight prompt template; None = packaged default for the language
 
     @classmethod
     def from_dict(cls, raw: dict, base: Path) -> Paths:
@@ -61,8 +61,8 @@ class Paths:
             sfx=p("sfx", assets / "sfx"),
             fonts=p("fonts", assets / "fonts"),
             models=p("models"),
-            prompt=p("prompt"),
             resolve_scripts=p("resolve_scripts") if raw.get("resolve_scripts") else None,
+            prompt=p("prompt") if raw.get("prompt") else None,
             **binaries,
         )
 

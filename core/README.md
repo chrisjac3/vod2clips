@@ -29,7 +29,7 @@ The config file holds the pipeline settings with the same keys as the original p
     "data": "data", "output": "output", "logs": "logs", "models": "models",
     "assets": "assets",           "music": "assets/music (default)",
     "sfx": "assets/sfx (default)", "fonts": "assets/fonts (default)",
-    "prompt": "prompts/highlights.md",
+    "prompt": null,
     "ffmpeg": null, "ffprobe": null, "twitch_downloader": null, "claude": null,
     "resolve_scripts": null
   }
@@ -39,6 +39,22 @@ The config file holds the pipeline settings with the same keys as the original p
 Binaries left at `null` are searched on `PATH` (`claude` also in `~/.local/bin`); `ffprobe`
 defaults to the folder of a configured `ffmpeg`. `overlay.file` and `endcard` are resolved
 against `assets`. `resolve_scripts: null` means Resolve's default utility-script folder.
+
+## Highlight prompt
+
+`paths.prompt: null` uses the packaged, channel-neutral template for the configured `language`
+(`highlights.de.md` for `de*`, otherwise `highlights.en.md`). A path there uses an own template
+instead. Channel-specific style lives in the optional `prompt` settings, all of them optional:
+
+| Key | Type | Default | Effect |
+| --- | --- | --- | --- |
+| `prompt.channel_name` | string | `channel` | Display name of the channel in the prompt |
+| `prompt.title_examples` | list of strings | `[]` | Example title overlays in the channel's style |
+| `prompt.chat_hints` | list of strings | `[]` | Typical chat emotes and slang (plain words, unlike the regexes in `chat_reactions`) |
+
+Templates are Python format strings: `{channel_name}`, `{title_examples}`, `{chat_hints}`,
+`{channel}`, `{clips}`, `{clips_max}`, `{min}`, `{max}` and `{max_sfx}` are filled in, literal
+braces are written as `{{` and `}}`. These keys become part of the app's settings schema (ADR 0004).
 
 ## Tests against the original pipeline
 

@@ -5,6 +5,7 @@ import json
 import re
 import subprocess
 import time
+from pathlib import Path
 
 from . import assets, paths
 from .util import claude_cli, hms, log
@@ -28,10 +29,50 @@ def parse_ts(v) -> float:
     return int(m[1]) * 3600 + int(m[2]) * 60 + float(m[3])
 
 
+PROMPTS = Path(__file__).parent / "prompts"
+
+# Lines added to the packaged templates for the optional style settings, per template language.
+STYLE_LINES = {
+    "de": {
+        "title_examples": "- Beispiele fuer den Stil dieses Kanals: {}\n",
+        "chat_hints": " Typische Reaktionen in diesem Chat: {}.",
+    },
+    "en": {
+        "title_examples": "- Examples of this channel's style: {}\n",
+        "chat_hints": " Typical reactions in this chat: {}.",
+    },
+}
+
+
+def prompt_template(cfg: dict) -> tuple[str, str]:
+    """Template text and its language: the configured file, else the packaged default."""
+    own = paths.current().prompt
+    lang = "de" if str(cfg.get("language", "")).lower().startswith("de") else "en"
+    if own:
+        return own.read_text(encoding="utf-8"), lang
+    return (PROMPTS / f"highlights.{lang}.md").read_text(encoding="utf-8"), lang
+
+
+def style_fields(cfg: dict, lang: str) -> dict:
+    """Channel-specific prompt parts from the ``prompt`` settings; empty when not configured."""
+    pcfg = cfg.get("prompt", {})
+    lines = STYLE_LINES[lang]
+    examples = [str(e).strip() for e in pcfg.get("title_examples", []) if str(e).strip()]
+    hints = [str(h).strip() for h in pcfg.get("chat_hints", []) if str(h).strip()]
+    return {
+        "channel_name": pcfg.get("channel_name") or cfg["channel"],
+        "title_examples": lines["title_examples"].format(", ".join(f'"{e}"' for e in examples))
+        if examples
+        else "",
+        "chat_hints": lines["chat_hints"].format(", ".join(hints)) if hints else "",
+    }
+
+
 def build_input(cfg: dict, segments: list[dict], heat: list[str], cands: list[dict], full: bool) -> str:
-    tmpl = paths.current().prompt.read_text(encoding="utf-8")
+    tmpl, lang = prompt_template(cfg)
     acfg = cfg.get("audio", {})
     head = tmpl.format(
+        **style_fields(cfg, lang),
         channel=cfg["channel"],
         clips=cfg["clips_per_vod"],
         clips_max=cfg.get("clips_max_per_vod", cfg["clips_per_vod"]),
