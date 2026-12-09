@@ -1,0 +1,28 @@
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /src-tauri
+    schedule: { interval: weekly }
+    labels: [type:chore, area:backend]
+    groups:
+      cargo-minor: { update-types: [minor, patch] }
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly }
+    labels: [type:chore, area:ui]
+    groups:
+      npm-minor: { update-types: [minor, patch] }
+    ignore:
+      # svelte-check and typescript-eslint do not support TypeScript 7 yet (see CLAUDE.md).
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
+  - package-ecosystem: uv
+    directory: /core
+    schedule: { interval: weekly }
+    labels: [type:chore, area:core]
+    groups:
+      uv-minor: { update-types: [minor, patch] }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+    labels: [type:chore, area:ci]

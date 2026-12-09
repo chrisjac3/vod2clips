@@ -5,7 +5,7 @@ description = "Desktop app that turns Twitch VODs into vertical clips"
 authors = ["VOD2Clips contributors"]
 license = "MIT"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.92"
 publish = false
 
 [lib]
