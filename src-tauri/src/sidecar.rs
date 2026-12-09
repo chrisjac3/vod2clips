@@ -449,6 +449,12 @@ mod tests {
                 self.0.fetch_add(1, Ordering::SeqCst);
                 Box::new(CountGuard(Arc::clone(&self.0)))
             }
+            fn hide_console(&self, cmd: &mut Command) {
+                platform::current().hide_console(cmd);
+            }
+            fn open_terminal(&self, program: &std::path::Path, args: &[&str]) -> io::Result<Child> {
+                platform::current().open_terminal(program, args)
+            }
         }
 
         #[tokio::test(flavor = "multi_thread")]

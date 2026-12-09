@@ -2,6 +2,7 @@
 //! other targets compile with minimal fallbacks.
 
 use std::io;
+use std::path::Path;
 use std::sync::Arc;
 
 // Built on every target so that Windows CI type-checks the fallback too.
@@ -25,6 +26,16 @@ pub trait Platform: Send + Sync {
 
     /// Keep the system awake (the display may still turn off) until the guard is dropped.
     fn keep_awake(&self) -> Guard;
+
+    /// Configure a short helper command (version or status checks) so no console window flashes up.
+    fn hide_console(&self, cmd: &mut tokio::process::Command);
+
+    /// Run `program args…` in a new, visible terminal window for the user to interact with. The
+    /// returned child exits when the user closes the window.
+    ///
+    /// # Errors
+    /// If no terminal can be opened (or the OS has no implementation yet).
+    fn open_terminal(&self, program: &Path, args: &[&str]) -> io::Result<tokio::process::Child>;
 }
 
 /// A process and all of its descendants. Dropping it terminates whatever is still running.

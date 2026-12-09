@@ -2,6 +2,7 @@
 //! The sidecar manager still kills its direct child; grandchildren are not tracked yet.
 
 use std::io;
+use std::path::Path;
 
 use super::{Guard, Platform, ProcessGroup};
 
@@ -25,6 +26,15 @@ impl Platform for Other {
 
     fn keep_awake(&self) -> Guard {
         Box::new(())
+    }
+
+    fn hide_console(&self, _cmd: &mut tokio::process::Command) {}
+
+    fn open_terminal(&self, _program: &Path, _args: &[&str]) -> io::Result<tokio::process::Child> {
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "opening a terminal is not implemented on this OS",
+        ))
     }
 }
 

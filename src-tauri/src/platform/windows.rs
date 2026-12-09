@@ -2,6 +2,7 @@
 #![allow(unsafe_code)] // Win32 FFI; every call is wrapped and documented below.
 
 use std::io;
+use std::path::Path;
 use std::sync::mpsc;
 
 use windows::Win32::Foundation::{CloseHandle, HANDLE};
@@ -20,6 +21,7 @@ use super::{Guard, Platform, ProcessGroup};
 
 const CREATE_SUSPENDED: u32 = 0x0000_0004;
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+const CREATE_NEW_CONSOLE: u32 = 0x0000_0010;
 
 pub struct Windows;
 
@@ -115,6 +117,25 @@ impl Platform for Windows {
         unsafe { AssignProcessToJobObject(job.0, HANDLE(handle)) }.map_err(io::Error::other)?;
         resume_process(pid)?;
         Ok(Box::new(job))
+    }
+
+    fn hide_console(&self, cmd: &mut tokio::process::Command) {
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+
+    fn open_terminal(&self, program: &Path, args: &[&str]) -> io::Result<tokio::process::Child> {
+        // cmd /k keeps the window open after the command so the user can read the result.
+        // cmd strips the outer quotes of `/k "…"`, leaving `"program" args`.
+        let mut line = format!("/k \"\"{}\"", program.display());
+        for arg in args {
+            line.push(' ');
+            line.push_str(arg);
+        }
+        line.push('"');
+        tokio::process::Command::new("cmd.exe")
+            .raw_arg(line)
+            .creation_flags(CREATE_NEW_CONSOLE)
+            .spawn()
     }
 
     fn keep_awake(&self) -> Guard {
