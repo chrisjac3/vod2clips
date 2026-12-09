@@ -246,3 +246,19 @@ def test_ffmpeg_progress(tmp_path):
         util.run_ffmpeg(
             ["ffmpeg", "-v", "error", "-i", str(tmp_path / "missing.mp4"), "-f", "null", "-"], 1, seen.append
         )
+
+
+def test_children_do_not_inherit_stdin(monkeypatch):
+    """In --json mode stdin is the app's command pipe; ffmpeg blocked on it (found by the E2E test)."""
+    seen = {}
+
+    def fake_run(cmd, **kw):
+        seen.update(kw)
+        return __import__("subprocess").CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(util.subprocess, "run", fake_run)
+    util.run(["tool"])
+    assert seen["stdin"] is util.subprocess.DEVNULL
+    seen.clear()
+    util.run(["tool"], input="data")
+    assert "stdin" not in seen

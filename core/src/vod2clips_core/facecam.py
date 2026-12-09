@@ -100,7 +100,9 @@ def _frames(video: Path, start: float, end: float, fps: float):
         "-",
     ]
     size = DW * DH * 3
-    with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as p:
+    with subprocess.Popen(
+        cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
+    ) as p:
         i = 0
         while True:
             buf = p.stdout.read(size)

@@ -93,6 +93,9 @@ def claude_cli() -> str:
 
 def run(cmd: list, **kw) -> subprocess.CompletedProcess:
     log.debug("run: %s", " ".join(map(str, cmd)))
+    if "input" not in kw:
+        # Never inherit our stdin: in --json mode it is the app's command pipe, and ffmpeg blocks on it.
+        kw.setdefault("stdin", subprocess.DEVNULL)
     res = subprocess.run(
         [str(c) for c in cmd], capture_output=True, text=True, encoding="utf-8", errors="replace", **kw
     )
@@ -109,7 +112,14 @@ def run_ffmpeg(cmd: list, duration: float, on_pct: Callable[[float], None], **kw
     # stderr goes to a file: a full pipe would block ffmpeg while we read stdout.
     with tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace") as err:
         proc = subprocess.Popen(
-            full, stdout=subprocess.PIPE, stderr=err, text=True, encoding="utf-8", errors="replace", **kw
+            full,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=err,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            **kw,
         )
         assert proc.stdout is not None
         for line in proc.stdout:
