@@ -235,7 +235,7 @@ async fn install_runs_uv_inside_the_runtime_folder_and_writes_the_manifest() {
     assert_eq!(
         log[0],
         [
-            format!("python install {PYTHON_VERSION}"),
+            format!("python install {PYTHON_VERSION} --no-bin --no-registry"),
             python.clone(),
             venv.clone(),
             "1".into(),
@@ -324,6 +324,7 @@ async fn real_runtime_install() {
     let core = Path::new(env!("CARGO_MANIFEST_DIR")).join("../core");
     let platform = platform::current();
     let installer = Installer::new(layout.clone(), UvAsset::pinned(), platform.as_ref());
+    let before = system_python_traces();
     let start = std::time::Instant::now();
     let manifest = installer
         .install(&core, false, &|s, p| {
@@ -334,6 +335,11 @@ async fn real_runtime_install() {
         .await
         .unwrap();
     println!("installed in {:?}: {manifest:?}", start.elapsed());
+    assert_eq!(
+        system_python_traces(),
+        before,
+        "the install changed the user's bin folder or registry"
+    );
     assert_eq!(
         state(&layout, &lock_hash(&core).unwrap(), false),
         RuntimeState::Ready
@@ -355,4 +361,30 @@ async fn real_runtime_install() {
             .next()
             .unwrap_or_default()
     );
+}
+
+/// What other programs see of Python outside the runtime folder: the user's `~/.local/bin` and the
+/// PEP 514 registry entries.
+fn system_python_traces() -> (Vec<String>, String) {
+    let home =
+        std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from);
+    let mut bin: Vec<String> = home
+        .and_then(|h| std::fs::read_dir(h.join(".local").join("bin")).ok())
+        .map(|dir| {
+            dir.filter_map(Result::ok)
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .collect()
+        })
+        .unwrap_or_default();
+    bin.sort();
+    let registry = if cfg!(windows) {
+        let out = std::process::Command::new("reg")
+            .args(["query", r"HKCU\Software\Python", "/s"])
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    } else {
+        String::new()
+    };
+    (bin, registry)
 }

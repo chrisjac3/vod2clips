@@ -90,6 +90,11 @@ impl Layout {
                 "UV_PROJECT_ENVIRONMENT".into(),
                 self.venv().into_os_string(),
             ),
+            // Executables uv would link for the user (default `~/.local/bin`) stay inside, too.
+            (
+                "UV_PYTHON_BIN_DIR".into(),
+                self.root.join("python").join("bin").into_os_string(),
+            ),
             ("UV_PYTHON_PREFERENCE".into(), "only-managed".into()),
             ("UV_NO_MODIFY_PATH".into(), "1".into()),
         ];
@@ -250,8 +255,19 @@ impl<'a> Installer<'a> {
             self.download_uv(progress).await?;
         }
         progress(Step::InstallPython, None);
-        self.run_uv(Step::InstallPython, &["python", "install", PYTHON_VERSION])
-            .await?;
+        // No `python3.12.exe` in the user's bin folder and no PEP 514 registry entry: the runtime's
+        // Python must stay invisible to the rest of the system.
+        self.run_uv(
+            Step::InstallPython,
+            &[
+                "python",
+                "install",
+                PYTHON_VERSION,
+                "--no-bin",
+                "--no-registry",
+            ],
+        )
+        .await?;
         progress(Step::SyncPackages, None);
         let core = core_dir.as_os_str().to_owned();
         let mut sync: Vec<OsString> =
