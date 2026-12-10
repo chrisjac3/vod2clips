@@ -1,12 +1,14 @@
-//! Everything OS-specific lives behind [`Platform`] (ADR 0007). Windows is implemented first;
-//! other targets compile with minimal fallbacks.
+//! Everything OS-specific lives behind [`Platform`] (ADR 0007). Windows is implemented first,
+//! macOS follows (#37); other targets compile with minimal fallbacks.
 
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 // Built on every target so that Windows CI type-checks the fallback too.
-#[cfg_attr(windows, allow(dead_code))]
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg_attr(any(windows, target_os = "macos"), allow(dead_code))]
 mod other;
 #[cfg(windows)]
 mod windows;
@@ -165,6 +167,8 @@ pub trait ProcessGroup: Send + Sync {
 pub fn current() -> Arc<dyn Platform> {
     #[cfg(windows)]
     return Arc::new(windows::Windows);
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    return Arc::new(macos::MacOs);
+    #[cfg(not(any(windows, target_os = "macos")))]
     return Arc::new(other::Other);
 }
