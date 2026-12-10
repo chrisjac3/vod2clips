@@ -38,6 +38,11 @@ body,
   outline-offset: 2px;
 }
 
+/* Headings and regions that receive focus from code (tabindex=-1) are not controls. */
+[tabindex='-1']:focus-visible {
+  outline: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -45,4 +50,12 @@ body,
     transition-duration: 0ms !important;
     animation-duration: 0ms !important;
   }
+}
+
+@utility btn-primary {
+  @apply bg-accent text-accent-fg rounded-lg px-4 py-2 text-sm font-medium transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40;
+}
+
+@utility btn-secondary {
+  @apply border-line text-fg hover:bg-surface-2 rounded-lg border px-4 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40;
 }
