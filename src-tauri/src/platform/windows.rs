@@ -29,6 +29,18 @@ const NVIDIA: u32 = 0x10DE;
 
 pub struct Windows;
 
+/// Whether this executable runs from Cargo's `target\debug` or `target\release`.
+fn is_dev_build() -> bool {
+    std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(Path::to_path_buf))
+        .is_some_and(|dir| {
+            ["debug", "release"]
+                .iter()
+                .any(|p| dir.ends_with(Path::new("target").join(p)))
+        })
+}
+
 /// Owned Job Object handle with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`.
 struct Job(HANDLE);
 
@@ -158,6 +170,35 @@ impl Platform for Windows {
             .map_while(|i| unsafe { factory.EnumAdapters1(i) }.ok())
             .filter_map(|adapter| unsafe { adapter.GetDesc1() }.ok())
             .any(|desc| desc.VendorId == NVIDIA)
+    }
+
+    fn notify(
+        &self,
+        app_id: &str,
+        title: &str,
+        body: &str,
+        on_click: Box<dyn Fn() + Send>,
+    ) -> bool {
+        use tauri_winrt_notification::Toast;
+        // A build run from `target\…` has no Start menu shortcut and so no AppUserModelID of its
+        // own; PowerShell's lets the toast show anyway.
+        let id = if is_dev_build() {
+            Toast::POWERSHELL_APP_ID
+        } else {
+            app_id
+        };
+        let shown = Toast::new(id)
+            .title(title)
+            .text1(body)
+            .on_activated(move |_| {
+                on_click();
+                Ok(())
+            })
+            .show();
+        if let Err(e) = &shown {
+            tracing::warn!("could not show the notification: {e}");
+        }
+        shown.is_ok()
     }
 
     fn hide_console(&self, cmd: &mut tokio::process::Command) {

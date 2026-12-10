@@ -85,7 +85,7 @@ fn on_menu(app: &AppHandle, id: &str) {
     }
 }
 
-fn show_main(app: &AppHandle) {
+pub fn show_main(app: &AppHandle) {
     if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
         let _ = window.unminimize();
         let _ = window.show();
@@ -98,7 +98,7 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
     if let WindowEvent::CloseRequested { api, .. } = event
         && window.label() == MAIN_WINDOW
         && window.app_handle().tray_by_id(TRAY_ID).is_some()
-        && crate::commands::close_to_tray_enabled()
+        && crate::commands::app_settings().is_some_and(|a| a.close_to_tray)
     {
         api.prevent_close();
         let _ = window.hide();

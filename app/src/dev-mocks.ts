@@ -225,7 +225,13 @@ export function installDevMocks() {
           return {
             config: {
               schema_version: 1,
-              app: { locale: '', output_dir: '', data_dir: '', close_to_tray: false },
+              app: {
+                locale: '',
+                output_dir: '',
+                data_dir: '',
+                close_to_tray: false,
+                notifications: true,
+              },
               pipeline: { ...pipelineDefaults, channel: 'examplechannel' },
             },
             problems: [],
@@ -266,6 +272,8 @@ export function installDevMocks() {
           return vodList;
         case 'tray_update':
           return null;
+        case 'notify':
+          return false;
         case 'jobs_state':
           return params.get('state') === 'idle'
             ? { state: { state: 'idle' }, pending: [] }

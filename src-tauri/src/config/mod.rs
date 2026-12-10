@@ -38,7 +38,7 @@ impl Default for Config {
 }
 
 /// Settings of the app itself (not passed to the core).
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct App {
     /// UI language `de` or `en`; empty follows the OS.
@@ -50,8 +50,23 @@ pub struct App {
     pub data_dir: String,
     /// Closing the window hides it to the tray instead of quitting.
     pub close_to_tray: bool,
+    /// A desktop notification when a VOD is done or failed (while the window is not focused).
+    pub notifications: bool,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
+}
+
+impl Default for App {
+    fn default() -> Self {
+        Self {
+            locale: String::new(),
+            output_dir: String::new(),
+            data_dir: String::new(),
+            close_to_tray: false,
+            notifications: true,
+            extra: Map::new(),
+        }
+    }
 }
 
 /// One invalid setting: JSON path (e.g. `pipeline.audio.sfx_volume`) and what is wrong.
