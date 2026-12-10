@@ -35,6 +35,18 @@ const system = {
   needed_bytes: 19 * GB,
   webview2: '140.0.1',
 };
+let settings: { channel: string; output_dir: string; exists: boolean };
+const settingsResult = () => ({
+  config: {
+    schema_version: 1,
+    app: { locale: '', output_dir: settings.output_dir },
+    pipeline: { channel: settings.channel },
+  },
+  problems: [],
+  exists: settings.exists,
+  path: 'C:/cfg/config.json',
+  output_dir: settings.output_dir || 'C:/Users/x/Videos/VOD2Clips',
+});
 const tool = (id: string, installed: boolean, size = 1024 ** 2) => ({
   id,
   version: '1',
@@ -53,6 +65,24 @@ beforeEach(() => {
     tools: [tool('ffmpeg', true), tool('yunet', true)],
     system_ffmpeg: { Err: { reason: 'not_found' } },
   }));
+  settings = { channel: '', output_dir: '', exists: false };
+  commands.set('settings_load', () => settingsResult());
+  commands.set('settings_save', (args) => {
+    const config = (args as { config: ReturnType<typeof settingsResult>['config'] }).config;
+    settings = {
+      channel: config.pipeline.channel,
+      output_dir: config.app.output_dir,
+      exists: true,
+    };
+    return settingsResult();
+  });
+  commands.set('twitch_status', () => ({ login: 'examplechannel', user_id: '1' }));
+  commands.set('claude_status', () => ({
+    state: 'installed',
+    path: 'C:/claude.exe',
+    version: '2.1.0',
+    auth: { state: 'logged_in', method: 'claude.ai', subscription: 'max' },
+  }));
 });
 
 afterEach(() => wizard.dismiss());
@@ -68,6 +98,9 @@ describe('first-run wizard', () => {
 
     screen.getByRole('button', { name: 'Next' }).focus();
     await user.keyboard('{Enter}');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Import' })).toBeVisible();
+    screen.getByRole('button', { name: 'Skip for now' }).focus();
+    await user.keyboard('{Enter}');
     const runtimeHeading = await screen.findByRole('heading', { level: 1, name: 'Python runtime' });
     await waitFor(() => expect(runtimeHeading).toHaveFocus());
     expect(await screen.findByText('Not installed yet')).toBeInTheDocument();
@@ -79,16 +112,23 @@ describe('first-run wizard', () => {
     expect(screen.getByRole('button', { name: 'Skip for now' })).toHaveFocus();
     await user.keyboard('{Enter}');
 
-    expect(
-      await screen.findByRole('heading', { level: 1, name: 'Tools and models' }),
-    ).toBeVisible();
-    const finish = await screen.findByRole('button', { name: 'Finish' });
+    for (const name of ['Tools and models', 'Twitch', 'Claude Code']) {
+      expect(await screen.findByRole('heading', { level: 1, name })).toBeVisible();
+      const next = screen.getByRole('button', { name: 'Next' });
+      await waitFor(() => expect(next).toBeEnabled());
+      next.focus();
+      await user.keyboard('{Enter}');
+    }
+    expect(await screen.findByRole('heading', { level: 1, name: 'Output folder' })).toBeVisible();
+    const finish = screen.getByRole('button', { name: 'Finish' });
     await waitFor(() => expect(finish).toBeEnabled());
     finish.focus();
     await user.keyboard('{Enter}');
 
     expect(wizard.finished).toBe(true);
+    expect(settings.exists).toBe(true);
     expect(wizard.state('runtime')).toBe('skipped');
+    expect(wizard.state('import')).toBe('skipped');
     expect(wizard.state('tools')).toBe('done');
     expect(await screen.findByRole('navigation', { name: 'Main navigation' })).toBeVisible();
   });
@@ -157,12 +197,12 @@ describe('first-run wizard', () => {
     ).toBeChecked();
     expect(screen.queryByText(/^ffmpeg 1$/)).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Download (40 MB)' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Finish' })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled());
 
     // Unticking brings the ffmpeg download back.
     await user.click(screen.getByRole('checkbox'));
     expect(screen.getByRole('button', { name: 'Download (100 MB)' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Finish' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
   });
 
   it('resumes at the saved step and can be left for later', async () => {
@@ -189,5 +229,115 @@ describe('first-run wizard', () => {
     expect(await screen.findByText('120 GB frei')).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Systemcheck');
     expect(screen.getByRole('button', { name: 'Weiter' })).toBeInTheDocument();
+  });
+
+  it('imports an existing installation and warns about its scheduled task', async () => {
+    const user = userEvent.setup();
+    wizard.go('import');
+    commands.set('pick_folder', () => 'I:/old/TikTok');
+    commands.set('import_installation', (args) => {
+      expect(args).toEqual({ path: 'I:/old/TikTok' });
+      return {
+        settings: settingsResult(),
+        report: {
+          copied: ['a', 'b', 'c'],
+          unchanged: [],
+          conflicts: ['assets/sfx/boom.wav'],
+          skipped: [{ path: 'assets/musik/.x', reason: 'hidden file' }],
+          done_vods: ['1', '2'],
+          prompt: null,
+          config_problems: [],
+          scheduled_task: true,
+        },
+      };
+    });
+    render(App);
+    await user.click(await screen.findByRole('button', { name: 'Choose folder…' }));
+    expect(await screen.findByText('Files copied: 3')).toBeInTheDocument();
+    expect(screen.getByText('VODs marked as done: 2')).toBeInTheDocument();
+    expect(screen.getByText(/Files kept as they are here/)).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('TwitchTikTokClips');
+    expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled();
+  });
+
+  it('connects Twitch with a device code and stores the channel', async () => {
+    const user = userEvent.setup();
+    wizard.go('twitch');
+    commands.set('twitch_status', () => null);
+    let confirm: (v: unknown) => void = () => {};
+    commands.set('twitch_login_start', () => ({
+      user_code: 'ABCD-EFGH',
+      verification_uri: 'https://www.twitch.tv/activate',
+      expires_in_s: 1800,
+    }));
+    commands.set('twitch_open_activation', (args) => {
+      expect(args).toEqual({ url: 'https://www.twitch.tv/activate' });
+      return null;
+    });
+    commands.set('twitch_login_wait', () => new Promise((resolve) => (confirm = resolve)));
+    render(App);
+    await user.click(await screen.findByRole('button', { name: 'Connect with Twitch' }));
+    expect(await screen.findByText('ABCD-EFGH')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Skip for now' })).not.toBeInTheDocument();
+    confirm({ login: 'examplechannel', user_id: '7' });
+    expect(await screen.findByText('Connected as examplechannel')).toBeInTheDocument();
+    await waitFor(() => expect(settings.channel).toBe('examplechannel'));
+    expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled();
+  });
+
+  it('accepts a channel name without a Twitch login', async () => {
+    const user = userEvent.setup();
+    wizard.go('twitch');
+    commands.set('twitch_status', () => null);
+    render(App);
+    await user.type(await screen.findByLabelText('Or only the channel name'), ' ExampleChannel ');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(settings.channel).toBe('examplechannel'));
+    expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled();
+  });
+
+  it('opens the Claude Code login and rechecks afterwards', async () => {
+    const user = userEvent.setup();
+    wizard.go('claude');
+    const loggedOut = {
+      state: 'installed',
+      path: 'C:/claude.exe',
+      version: '2.1.0',
+      auth: { state: 'logged_out' },
+    };
+    commands.set('claude_status', () => loggedOut);
+    commands.set('claude_login', () => ({
+      ...loggedOut,
+      auth: { state: 'logged_in', method: 'claude.ai', subscription: 'pro' },
+    }));
+    render(App);
+    expect(await screen.findByText('Not logged in')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Log in' }));
+    expect(await screen.findByText('Logged in')).toBeInTheDocument();
+    expect(screen.getByText('claude.ai · pro')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled();
+  });
+
+  it('explains what happens without Claude Code', async () => {
+    wizard.go('claude');
+    commands.set('claude_status', () => ({ state: 'not_installed' }));
+    render(App);
+    expect(await screen.findByText('Claude Code is not installed')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Skip for now' })).toBeEnabled();
+  });
+
+  it('writes the settings at the output step and lets the folder be changed', async () => {
+    const user = userEvent.setup();
+    wizard.go('output');
+    commands.set('pick_folder', () => 'D:/Clips');
+    render(App);
+    expect(await screen.findByText('C:/Users/x/Videos/VOD2Clips')).toBeInTheDocument();
+    expect(settings.exists).toBe(true);
+    await user.click(screen.getByRole('button', { name: 'Choose folder…' }));
+    expect(await screen.findByText('D:/Clips')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Use the default' }));
+    expect(await screen.findByText('C:/Users/x/Videos/VOD2Clips')).toBeInTheDocument();
+    expect(settings.output_dir).toBe('');
   });
 });
