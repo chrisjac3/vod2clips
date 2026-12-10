@@ -138,6 +138,18 @@ pub async fn settings_save(config: Config) -> Result<Settings, SaveError> {
     save(&store, &config)
 }
 
+/// The default value of every pipeline setting (for "reset to defaults").
+#[tauri::command]
+pub async fn settings_defaults() -> crate::config::Pipeline {
+    crate::config::Pipeline::default()
+}
+
+/// Check settings without saving them; each problem names its field.
+#[tauri::command]
+pub async fn settings_validate(config: Config) -> Vec<FieldError> {
+    config::validate(&config)
+}
+
 /// The default output folder: `Videos\VOD2Clips` in the user's profile, if there is one.
 #[must_use]
 pub fn default_output_dir(home: Option<&Path>) -> Option<PathBuf> {

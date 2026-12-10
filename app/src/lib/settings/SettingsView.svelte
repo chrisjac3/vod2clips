@@ -1,0 +1,389 @@
+<script lang="ts">
+  import { onDestroy, onMount } from 'svelte';
+
+  import { errorText, setupApi, type Config, type FieldError, type SaveError } from '../api';
+  import { t as translate } from '../i18n/index.svelte';
+  import type { MessageKey } from '../i18n/messages';
+  import { wizard } from '../wizard/state.svelte';
+  import {
+    GROUPS,
+    assToHex,
+    belongsTo,
+    getPath,
+    hexToAss,
+    numberProblem,
+    setPath,
+    type Field,
+    type Group,
+  } from './fields';
+
+  /** Keys built from field paths; the test checks that every one exists. */
+  const t = (key: string, vars: Record<string, string | number> = {}) =>
+    translate(key as MessageKey, vars);
+
+  let draft = $state<Config | null>(null);
+  let baseline = $state('');
+  let defaults = $state<Config['pipeline'] | null>(null);
+  /** Text as typed in number and list fields, so half-typed values can be shown. */
+  let raw = $state<Record<string, string>>({});
+  /** Typed numbers that are not allowed (checked here, before the backend sees them). */
+  let local = $state<Record<string, { key: string; values?: Record<string, number> }>>({});
+  let problems = $state<FieldError[]>([]);
+  let error = $state('');
+  let notice = $state('');
+  let saving = $state(false);
+
+  const dirty = $derived(draft !== null && JSON.stringify(draft) !== baseline);
+  const localCount = $derived(Object.keys(local).length);
+  const allFields = GROUPS.flatMap((g) => g.fields);
+  /** Problems no field shows (e.g. the facecam rectangle as a whole). */
+  const loose = $derived(problems.filter((p) => !allFields.some((f) => belongsTo(p.path, f))));
+
+  function without<T>(record: Record<string, T>, key: string): Record<string, T> {
+    return Object.fromEntries(Object.entries(record).filter(([k]) => k !== key));
+  }
+
+  const id = (path: string) => `set-${path.replaceAll('.', '-')}`;
+  const value = (path: string) => (draft ? getPath(draft, path) : undefined);
+  const fieldProblem = (f: Field) => problems.find((p) => belongsTo(p.path, f))?.message ?? null;
+
+  function set(path: string, next: unknown) {
+    if (draft) setPath(draft as unknown as Record<string, unknown>, path, next);
+    notice = '';
+  }
+
+  async function load() {
+    try {
+      const [settings, defs] = await Promise.all([
+        setupApi.settingsLoad(),
+        setupApi.settingsDefaults(),
+      ]);
+      draft = settings.config;
+      baseline = JSON.stringify(settings.config);
+      defaults = defs;
+      problems = settings.problems;
+      raw = {};
+      local = {};
+      error = '';
+    } catch (e) {
+      error = errorText(e);
+    }
+  }
+
+  // Check the settings as they are typed (debounced); the backend knows the rules across fields.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let checked = 0;
+  $effect(() => {
+    if (!draft) return;
+    const snapshot = $state.snapshot(draft) as Config;
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      const ticket = ++checked;
+      try {
+        const found = await setupApi.settingsValidate(snapshot);
+        if (ticket === checked) problems = found;
+      } catch (e) {
+        if (ticket === checked) error = errorText(e);
+      }
+    }, 300);
+  });
+  onDestroy(() => clearTimeout(timer));
+
+  function onNumber(f: Field, text: string) {
+    raw[f.path] = text;
+    const problem = numberProblem(f, text);
+    if (problem) {
+      local[f.path] = problem;
+    } else {
+      local = without(local, f.path);
+      set(f.path, Number(text));
+    }
+  }
+
+  function onList(f: Field, text: string) {
+    raw[f.path] = text;
+    set(
+      f.path,
+      text
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean),
+    );
+  }
+
+  function forget(path: string) {
+    raw = without(raw, path);
+    local = without(local, path);
+  }
+
+  function resetGroup(group: Group) {
+    if (!defaults) return;
+    for (const f of group.fields) {
+      const fallback = f.path.startsWith('app.') ? '' : getPath({ pipeline: defaults }, f.path);
+      set(f.path, structuredClone(fallback));
+      forget(f.path);
+    }
+    notice = t('settings.reset_done', { group: t(`settings.group.${group.id}`) });
+  }
+
+  async function pickFolder(f: Field) {
+    try {
+      const folder = await setupApi.pickFolder();
+      if (folder) set(f.path, folder);
+    } catch (e) {
+      error = errorText(e);
+    }
+  }
+
+  async function save() {
+    if (!draft || localCount) return;
+    saving = true;
+    try {
+      const saved = await setupApi.settingsSave($state.snapshot(draft) as Config);
+      draft = saved.config;
+      baseline = JSON.stringify(saved.config);
+      problems = saved.problems;
+      raw = {};
+      error = '';
+      notice = t('settings.saved');
+    } catch (e) {
+      const failure = e as SaveError;
+      if (failure?.kind === 'invalid') {
+        problems = failure.problems;
+        error = t('settings.invalid');
+      } else {
+        error = failure?.kind === 'other' ? failure.message : errorText(e);
+      }
+    } finally {
+      saving = false;
+    }
+  }
+
+  function discard() {
+    draft = JSON.parse(baseline) as Config;
+    raw = {};
+    local = {};
+    notice = '';
+    error = '';
+  }
+
+  function jump(group: Group) {
+    const heading = document.getElementById(`group-${group.id}`);
+    heading?.scrollIntoView({ block: 'start' });
+    heading?.focus();
+  }
+
+  onMount(load);
+</script>
+
+{#snippet field(f: Field)}
+  {@const problem = local[f.path]
+    ? t(local[f.path]?.key ?? '', local[f.path]?.values ?? {})
+    : fieldProblem(f)}
+  {@const describedBy = `${id(f.path)}-help${problem ? ` ${id(f.path)}-err` : ''}`}
+  <div class="grid grid-cols-[minmax(0,16rem)_minmax(0,1fr)] items-start gap-x-6 gap-y-1 py-3">
+    {#if f.type === 'bool'}
+      <span class="text-fg pt-0.5 text-sm" id="{id(f.path)}-label">{t(`settings.${f.path}`)}</span>
+      <label class="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          id={id(f.path)}
+          class="accent-accent"
+          checked={value(f.path) === true}
+          aria-labelledby="{id(f.path)}-label"
+          aria-describedby={describedBy}
+          onchange={(e) => set(f.path, e.currentTarget.checked)}
+        />
+        <span class="text-fg-muted">
+          {value(f.path) === true ? t('settings.on') : t('settings.off')}
+        </span>
+      </label>
+    {:else}
+      <label class="text-fg pt-2 text-sm" for={id(f.path)}>{t(`settings.${f.path}`)}</label>
+      <div class="flex items-center gap-2">
+        {#if f.type === 'int' || f.type === 'float'}
+          <input
+            type="number"
+            id={id(f.path)}
+            class="input w-36"
+            value={raw[f.path] ?? String(value(f.path) ?? '')}
+            min={f.min}
+            max={f.max}
+            step={f.type === 'float' ? f.step : 1}
+            aria-invalid={problem ? true : undefined}
+            aria-describedby={describedBy}
+            oninput={(e) => onNumber(f, e.currentTarget.value)}
+          />
+          {#if f.unit}<span class="text-fg-muted text-sm">{f.unit}</span>{/if}
+        {:else if f.type === 'select'}
+          {@const current = String(value(f.path) ?? '')}
+          <select
+            id={id(f.path)}
+            class="input w-48"
+            value={current}
+            aria-invalid={problem ? true : undefined}
+            aria-describedby={describedBy}
+            onchange={(e) => set(f.path, e.currentTarget.value)}
+          >
+            {#each [...new Set([...f.options, current])].filter(Boolean) as option (option)}
+              <option value={option}>{option}</option>
+            {/each}
+          </select>
+        {:else if f.type === 'list'}
+          <textarea
+            id={id(f.path)}
+            class="input min-h-24 w-full font-mono text-xs"
+            value={raw[f.path] ?? ((value(f.path) as string[] | undefined) ?? []).join('\n')}
+            aria-invalid={problem ? true : undefined}
+            aria-describedby={describedBy}
+            oninput={(e) => onList(f, e.currentTarget.value)}></textarea>
+        {:else if f.type === 'color'}
+          {@const ass = String(value(f.path) ?? '&H00FFFFFF')}
+          <input
+            type="color"
+            id={id(f.path)}
+            class="h-9 w-14 cursor-pointer rounded border-0 bg-transparent"
+            value={assToHex(ass)}
+            aria-invalid={problem ? true : undefined}
+            aria-describedby={describedBy}
+            oninput={(e) => set(f.path, hexToAss(e.currentTarget.value, ass))}
+          />
+          <code class="text-fg-muted text-xs">{ass}</code>
+        {:else if f.type === 'folder'}
+          {@const folder = String(value(f.path) ?? '')}
+          <input
+            id={id(f.path)}
+            class="input w-full"
+            readonly
+            value={folder}
+            placeholder={t('settings.default_folder')}
+            aria-describedby={describedBy}
+          />
+          <button type="button" class="btn-secondary shrink-0" onclick={() => pickFolder(f)}>
+            {t('settings.choose')}
+          </button>
+          {#if folder}
+            <button type="button" class="btn-secondary shrink-0" onclick={() => set(f.path, '')}>
+              {t('settings.use_default')}
+            </button>
+          {/if}
+        {:else}
+          <input
+            id={id(f.path)}
+            class="input w-full max-w-md"
+            value={String(value(f.path) ?? '')}
+            aria-invalid={problem ? true : undefined}
+            aria-describedby={describedBy}
+            oninput={(e) => set(f.path, e.currentTarget.value)}
+          />
+        {/if}
+      </div>
+    {/if}
+    <p id="{id(f.path)}-help" class="text-fg-muted col-start-2 text-xs">
+      {t(`settings.${f.path}.help`)}
+    </p>
+    {#if problem}
+      <p id="{id(f.path)}-err" class="text-danger col-start-2 text-xs">{problem}</p>
+    {/if}
+  </div>
+{/snippet}
+
+<div class="-mt-14 mb-6 flex justify-end">
+  <button type="button" class="btn-secondary" onclick={() => wizard.restart()}>
+    {t('view.settings.wizard')}
+  </button>
+</div>
+
+{#if error}
+  <p role="alert" class="text-danger mb-4 text-sm break-words">{error}</p>
+{/if}
+
+{#if draft}
+  <div class="flex gap-8 pb-8">
+    <nav aria-label={t('settings.groups')} class="sticky top-0 w-44 shrink-0 self-start">
+      <ul class="flex flex-col gap-0.5 text-sm">
+        {#each GROUPS as group (group.id)}
+          {@const count =
+            problems.filter((p) => group.fields.some((f) => belongsTo(p.path, f))).length +
+            group.fields.filter((f) => local[f.path]).length}
+          <li>
+            <button
+              type="button"
+              class="text-fg-muted hover:text-fg hover:bg-surface-2 flex w-full justify-between rounded px-2 py-1 text-left"
+              onclick={() => jump(group)}
+            >
+              {t(`settings.group.${group.id}`)}
+              {#if count}
+                <span
+                  class="text-danger tabular-nums"
+                  aria-label={t('settings.problems', { n: count })}
+                >
+                  {count}
+                </span>
+              {/if}
+            </button>
+          </li>
+        {/each}
+      </ul>
+    </nav>
+
+    <div class="flex min-w-0 flex-1 flex-col gap-8">
+      {#if loose.length}
+        <ul class="text-danger text-sm">
+          {#each loose as p (p.path)}
+            <li>{p.path}: {p.message}</li>
+          {/each}
+        </ul>
+      {/if}
+      {#each GROUPS as group (group.id)}
+        <section aria-labelledby="group-{group.id}">
+          <div class="border-line flex items-center justify-between border-b pb-2">
+            <h2 id="group-{group.id}" tabindex="-1" class="text-fg text-base font-medium">
+              {t(`settings.group.${group.id}`)}
+            </h2>
+            <button
+              type="button"
+              class="text-fg-muted hover:text-fg text-xs underline-offset-2 hover:underline"
+              onclick={() => resetGroup(group)}
+            >
+              {t('settings.reset', { group: t(`settings.group.${group.id}`) })}
+            </button>
+          </div>
+          <p class="text-fg-muted mt-2 text-sm">{t(`settings.group.${group.id}.help`)}</p>
+          <div class="divide-line divide-y">
+            {#each group.fields as f (f.path)}
+              {@render field(f)}
+            {/each}
+          </div>
+        </section>
+      {/each}
+    </div>
+  </div>
+
+  <div
+    class="bg-surface border-line sticky -bottom-8 -mx-8 -mb-8 flex items-center justify-end gap-3 border-t px-8 py-3"
+  >
+    <p role="status" class="text-fg-muted mr-auto text-sm">
+      {#if localCount || problems.length}
+        <span class="text-danger">
+          {t('settings.problems', { n: localCount + problems.length })}
+        </span>
+      {:else if notice}
+        {notice}
+      {:else if dirty}
+        {t('settings.unsaved')}
+      {/if}
+    </p>
+    <button type="button" class="btn-secondary" disabled={!dirty || saving} onclick={discard}>
+      {t('settings.discard')}
+    </button>
+    <button
+      type="button"
+      class="btn-primary"
+      disabled={!dirty || saving || localCount > 0}
+      onclick={save}
+    >
+      {t('settings.save')}
+    </button>
+  </div>
+{/if}
