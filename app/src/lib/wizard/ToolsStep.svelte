@@ -110,7 +110,8 @@
     <div role="alert" class="text-danger mb-4 text-sm">
       <p>{problemText(ffmpegProblem)}</p>
       <p class="text-fg-muted mt-1">
-        {t('wizard.tools.ffmpeg.install')} <code class="whitespace-nowrap">brew install ffmpeg-full</code>
+        {t('wizard.tools.ffmpeg.install')}
+        <code class="whitespace-nowrap">brew install ffmpeg-full</code>
       </p>
     </div>
   {/if}
