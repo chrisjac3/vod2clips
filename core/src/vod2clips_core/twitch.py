@@ -30,6 +30,39 @@ def list_vods(channel: str, limit: int) -> list[str]:
     return ids
 
 
+def _started_from_thumbnail(url: str | None) -> int | None:
+    """Flat playlist entries have no timestamp, but archive thumbnails end in
+    ``<login>_<stream id>_<unix start>//thumb/...``."""
+    m = re.search(r"_\d+_(\d{9,11})/+thumb/", url or "")
+    return int(m.group(1)) if m else None
+
+
+def list_vod_details(channel: str, limit: int) -> list[dict]:
+    """Like :func:`list_vods`, with title, start (UTC ms), duration and whether the newest one is
+    still live. For the app's VOD list without a Twitch login."""
+    url = f"https://www.twitch.tv/{channel}/videos?filter=archives&sort=time"
+    res = run(_ytdlp() + ["--flat-playlist", "--dump-single-json", "--playlist-end", str(limit), url])
+    vods = []
+    for e in json.loads(res.stdout).get("entries") or []:
+        vid = str(e.get("id") or "").lstrip("v")
+        if not vid.isdigit():
+            continue
+        ts, dur = e.get("timestamp") or _started_from_thumbnail(e.get("thumbnail")), e.get("duration")
+        vods.append(
+            {
+                "id": vid,
+                "title": e.get("title") or "",
+                "created_at": int(ts * 1000) if ts else None,
+                "duration_s": int(dur) if dur else None,
+                "live": False,
+            }
+        )
+    if vods:
+        # Only the newest VOD can belong to a running stream.
+        vods[0]["live"] = not is_finished(vod_info(vods[0]["id"]))
+    return vods
+
+
 def vod_info(vod_id: str) -> dict:
     res = run(
         _ytdlp()

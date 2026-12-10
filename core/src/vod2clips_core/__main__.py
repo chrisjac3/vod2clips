@@ -11,6 +11,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = parser.add_subparsers(dest="command")
     sub.add_parser("run", help="process VODs (see `run --help`)", add_help=False)
+    lst = sub.add_parser("list", help="past broadcasts of a channel as JSON (newest first)")
+    lst.add_argument("--channel", required=True)
+    lst.add_argument("--limit", type=int, default=50)
     return parser
 
 
@@ -21,6 +24,18 @@ def main(argv: list[str] | None = None) -> int:
         from .main import main as run_main  # heavy imports only when running the pipeline
 
         return run_main(rest)
+    if args.command == "list":
+        import json
+
+        from .twitch import list_vod_details
+
+        try:
+            vods = list_vod_details(args.channel, args.limit)
+        except Exception as e:  # noqa: BLE001
+            print(f"could not list the VODs of '{args.channel}': {str(e)[-500:]}", file=sys.stderr)
+            return 2
+        print(json.dumps(vods, ensure_ascii=False))
+        return 0
     build_parser().print_help()
     return 0
 
