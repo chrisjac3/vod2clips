@@ -114,6 +114,7 @@ pub fn run() {
             commands::settings_save,
             commands::settings_defaults,
             commands::settings_validate,
+            commands::schedule_status,
             commands::pick_folder,
             commands::twitch_open_activation,
             commands::assets_list,

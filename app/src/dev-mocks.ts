@@ -231,6 +231,8 @@ export function installDevMocks() {
                 data_dir: '',
                 close_to_tray: false,
                 notifications: true,
+                daily_check: 'off',
+                daily_check_time: '06:00',
               },
               pipeline: { ...pipelineDefaults, channel: 'examplechannel' },
             },
@@ -274,6 +276,8 @@ export function installDevMocks() {
           return null;
         case 'notify':
           return false;
+        case 'schedule_status':
+          return { legacy_task: true, task: false, autostart: false };
         case 'jobs_state':
           return params.get('state') === 'idle'
             ? { state: { state: 'idle' }, pending: [] }

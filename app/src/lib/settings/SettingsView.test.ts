@@ -39,7 +39,15 @@ const defaults = () => ({
 });
 const stored = () => ({
   schema_version: 1,
-  app: { locale: '', output_dir: '', data_dir: '', close_to_tray: false, notifications: true },
+  app: {
+    locale: '',
+    output_dir: '',
+    data_dir: '',
+    close_to_tray: false,
+    notifications: true,
+    daily_check: 'off',
+    daily_check_time: '06:00',
+  },
   pipeline: {
     ...defaults(),
     channel: 'examplechannel',
@@ -180,6 +188,45 @@ describe('settings view', () => {
     expect(notifications).toBeChecked();
     await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(app()).toMatchObject({ close_to_tray: false, notifications: true });
+  });
+
+  it('asks before turning on the daily check while the original task exists', async () => {
+    const user = userEvent.setup();
+    commands.set('schedule_status', () => ({ legacy_task: true, task: false, autostart: false }));
+    render(App);
+    const how = await screen.findByLabelText('How');
+    expect([...(how as HTMLSelectElement).options].map((o) => o.text)).toEqual([
+      'Off',
+      'Scheduled task',
+      'Autostart with Windows',
+    ]);
+    expect(screen.getByLabelText('Time')).toHaveValue('06:00');
+    await user.selectOptions(how, 'task');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    const dialog = screen.getByRole('alertdialog', {
+      name: 'The original pipeline is still scheduled',
+    });
+    expect(dialog).toHaveTextContent('TwitchTikTokClips');
+    expect(saved).toEqual([]);
+
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(saved).toEqual([]);
+
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: 'Turn on anyway' }));
+    const app = (saved.at(-1) as { app: Record<string, unknown> }).app;
+    expect(app['daily_check']).toBe('task');
+  });
+
+  it('saves the daily check without asking when there is no original task', async () => {
+    const user = userEvent.setup();
+    commands.set('schedule_status', () => ({ legacy_task: false, task: false, autostart: false }));
+    render(App);
+    await user.selectOptions(await screen.findByLabelText('How'), 'autostart');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect((saved.at(-1) as { app: Record<string, unknown> }).app['daily_check']).toBe('autostart');
   });
 
   it('edits colours, lists and folders', async () => {

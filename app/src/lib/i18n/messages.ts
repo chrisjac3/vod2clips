@@ -283,6 +283,22 @@ export const en = {
   'notify.error.title': 'VOD failed',
   'notify.error.body': '{title}: {error}',
   'notify.error.unknown': 'see the logs',
+  'settings.group.daily': 'Daily check',
+  'settings.group.daily.help':
+    'Look for new VODs once a day and process them, without you starting it.',
+  'settings.app.daily_check': 'How',
+  'settings.app.daily_check.help':
+    'Scheduled task: Windows starts VOD2Clips at the time below without a window, and it quits when done. Autostart: VOD2Clips starts with Windows into the tray and checks once a day. Both run only while you are logged in, because that is where Claude Code is signed in.',
+  'settings.app.daily_check.option.off': 'Off',
+  'settings.app.daily_check.option.task': 'Scheduled task',
+  'settings.app.daily_check.option.autostart': 'Autostart with Windows',
+  'settings.app.daily_check_time': 'Time',
+  'settings.app.daily_check_time.help': 'When the scheduled task runs. Not used for autostart.',
+  'settings.legacy.title': 'The original pipeline is still scheduled',
+  'settings.legacy.body':
+    'The scheduled task "TwitchTikTokClips" of the original clip pipeline exists. If both run, they may process the same VOD. VOD2Clips does not change or remove that task; disable it yourself in the Windows Task Scheduler if VOD2Clips should take over.',
+  'settings.legacy.confirm': 'Turn on anyway',
+  'settings.legacy.cancel': 'Cancel',
   'tray.open': 'Open VOD2Clips',
   'tray.process': 'Process open VODs',
   'tray.stop': 'Stop',
@@ -767,6 +783,23 @@ export const de: Messages = {
   'notify.error.title': 'VOD fehlgeschlagen',
   'notify.error.body': '{title}: {error}',
   'notify.error.unknown': 'siehe Logs',
+  'settings.group.daily': 'Tägliche Prüfung',
+  'settings.group.daily.help':
+    'Einmal am Tag nach neuen VODs sehen und sie verarbeiten, ohne dass du es startest.',
+  'settings.app.daily_check': 'Wie',
+  'settings.app.daily_check.help':
+    'Geplante Aufgabe: Windows startet VOD2Clips zur unten eingestellten Zeit ohne Fenster, danach beendet es sich. Autostart: VOD2Clips startet mit Windows im Infobereich und prüft einmal am Tag. Beides läuft nur, solange du angemeldet bist, denn dort ist Claude Code angemeldet.',
+  'settings.app.daily_check.option.off': 'Aus',
+  'settings.app.daily_check.option.task': 'Geplante Aufgabe',
+  'settings.app.daily_check.option.autostart': 'Autostart mit Windows',
+  'settings.app.daily_check_time': 'Uhrzeit',
+  'settings.app.daily_check_time.help':
+    'Wann die geplante Aufgabe läuft. Für den Autostart ohne Bedeutung.',
+  'settings.legacy.title': 'Die ursprüngliche Pipeline ist noch geplant',
+  'settings.legacy.body':
+    'Die geplante Aufgabe „TwitchTikTokClips“ der ursprünglichen Clip-Pipeline existiert. Laufen beide, verarbeiten sie womöglich dasselbe VOD. VOD2Clips ändert oder entfernt diese Aufgabe nicht; deaktiviere sie selbst in der Windows-Aufgabenplanung, wenn VOD2Clips übernehmen soll.',
+  'settings.legacy.confirm': 'Trotzdem einschalten',
+  'settings.legacy.cancel': 'Abbrechen',
   'tray.open': 'VOD2Clips öffnen',
   'tray.process': 'Offene VODs verarbeiten',
   'tray.stop': 'Stoppen',
