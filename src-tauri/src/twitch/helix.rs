@@ -10,8 +10,8 @@ pub const HELIX_BASE: &str = "https://api.twitch.tv/helix";
 /// Helix returns at most this many videos per page.
 const PAGE: usize = 100;
 
-/// A past broadcast.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+/// A past broadcast. Also what `vod2clips-core list` prints.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VodInfo {
     pub id: String,
     pub title: String,

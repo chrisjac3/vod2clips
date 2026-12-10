@@ -73,6 +73,8 @@ pub fn run() {
             commands::jobs_enqueue,
             commands::jobs_stop,
             commands::jobs_resume,
+            commands::vods_list,
+            commands::vods_refresh,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the Tauri application");
