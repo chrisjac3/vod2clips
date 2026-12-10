@@ -6,6 +6,7 @@
 ## Decision
 - Downloaded at first start into `%LOCALAPPDATA%\VOD2Clips\tools|models`, with a progress bar, SHA-256 checks where the publisher provides them (otherwise pinned hashes in the app), and an update check against GitHub Releases:
   - ffmpeg (GPL build; a system ffmpeg ≥ 6 with `libass`, `arnndn`, `sidechaincompress` may be used instead)
+    - macOS (#37, maintainer decision 2026-12-10): no ffmpeg is downloaded, because there is no GitHub-Releases build. The installed ffmpeg is used; the app adds Homebrew's folders to its `PATH`, with the keg-only `ffmpeg-full` first (Homebrew's plain `ffmpeg` lacks `libass`). The setup wizard asks for `brew install ffmpeg-full` when no usable ffmpeg is found.
   - TwitchDownloaderCLI (MIT, GitHub Releases, Windows x64 zip)
   - Face models: YuNet `face_detection_yunet_2023mar.onnx` (primary), res10 SSD (fallback)
   - RNNoise model for `denoise.mode = strong`

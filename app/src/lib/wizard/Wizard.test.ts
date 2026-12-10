@@ -223,6 +223,30 @@ describe('first-run wizard', () => {
     expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
   });
 
+  it('asks for a usable ffmpeg where none can be downloaded', async () => {
+    const user = userEvent.setup();
+    wizard.go('tools');
+    let filters = ['ass'];
+    commands.set('tools_status', () => ({
+      dir: 't',
+      tools: [tool('twitch-downloader', true)],
+      system_ffmpeg: filters.length
+        ? { Err: { reason: 'missing_filters', filters } }
+        : { Ok: '9.1' },
+    }));
+    render(App);
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The installed ffmpeg lacks filters the clips need: ass.',
+    );
+    expect(screen.getByText('brew install ffmpeg-full')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
+
+    filters = [];
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled());
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
   it('resumes at the saved step and can be left for later', async () => {
     const user = userEvent.setup();
     wizard.go('tools');

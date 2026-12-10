@@ -72,6 +72,7 @@ fn init_tracing() -> Option<tracing_appender::non_blocking::WorkerGuard> {
 /// # Panics
 /// Panics if the Tauri runtime cannot be created (e.g. `WebView2` missing).
 pub fn run() {
+    platform::current().prepare_environment();
     let _log_guard = init_tracing();
     tracing::info!(version = env!("CARGO_PKG_VERSION"), "starting {APP_NAME}");
     let start = check::Start::from_args(std::env::args());
