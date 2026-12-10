@@ -50,9 +50,6 @@ pub trait Platform: Send + Sync {
 
     /// Whether an NVIDIA GPU is present (decides the CUDA extra of the Python runtime, ADR 0003).
     fn has_nvidia_gpu(&self) -> bool;
-
-    /// Whether a scheduled task with this name exists. Only queries; never changes the task.
-    fn scheduled_task_exists(&self, name: &str) -> bool;
 }
 
 /// A process and all of its descendants. Dropping it terminates whatever is still running.

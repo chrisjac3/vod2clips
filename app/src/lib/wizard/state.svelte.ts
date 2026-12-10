@@ -1,14 +1,5 @@
 // First-run wizard state. The current step survives a restart so the wizard can be resumed.
-// Import comes early: an imported installation brings its channel and settings along.
-export const STEPS = [
-  'system',
-  'import',
-  'runtime',
-  'tools',
-  'twitch',
-  'claude',
-  'output',
-] as const;
+export const STEPS = ['system', 'runtime', 'tools', 'twitch', 'claude', 'output'] as const;
 export type Step = (typeof STEPS)[number];
 export type StepState = 'open' | 'done' | 'skipped';
 

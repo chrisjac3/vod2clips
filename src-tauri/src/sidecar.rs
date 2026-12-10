@@ -482,9 +482,6 @@ mod tests {
             fn local_data_dir(&self) -> Option<std::path::PathBuf> {
                 platform::current().local_data_dir()
             }
-            fn scheduled_task_exists(&self, _name: &str) -> bool {
-                false
-            }
             fn config_dir(&self) -> Option<std::path::PathBuf> {
                 platform::current().config_dir()
             }
