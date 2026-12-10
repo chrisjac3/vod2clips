@@ -56,6 +56,17 @@ def try_lock(lock_file: Path) -> IO | None:
     return fh
 
 
+def fallback_font() -> Path | None:
+    """Impact from the system, for titles when no font is bundled; None where there is none."""
+    if sys.platform == "win32":
+        font = Path("C:/Windows/Fonts/impact.ttf")
+    elif sys.platform == "darwin":
+        font = Path("/System/Library/Fonts/Supplemental/Impact.ttf")
+    else:
+        return None
+    return font if font.is_file() else None
+
+
 def resolve_scripts_dir() -> Path | None:
     """Default folder for DaVinci Resolve utility scripts, or None if Resolve is not installed."""
     if sys.platform == "win32":
