@@ -6,6 +6,7 @@ pub mod config;
 pub mod db;
 pub mod importer;
 pub mod jobs;
+pub mod logs;
 pub mod platform;
 pub mod protocol;
 pub mod queue;
@@ -24,11 +25,39 @@ pub const APP_NAME: &str = "VOD2Clips";
 /// Default log filter; overridable with `RUST_LOG`.
 const DEFAULT_LOG_FILTER: &str = "info,vod2clips_lib=debug";
 
-fn init_tracing() {
+/// The folder of the app's and the core's log files.
+#[must_use]
+pub fn logs_dir() -> Option<std::path::PathBuf> {
+    platform::current().local_data_dir().map(|d| d.join("logs"))
+}
+
+/// Logs to stderr and, when the logs folder is usable, to a daily rolling file there. Keep the
+/// returned guard until exit so the last lines reach the file.
+fn init_tracing() -> Option<tracing_appender::non_blocking::WorkerGuard> {
+    use tracing_subscriber::layer::SubscriberExt as _;
+    use tracing_subscriber::util::SubscriberInitExt as _;
+
     let filter =
         EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(DEFAULT_LOG_FILTER));
+    let file = logs_dir().and_then(|dir| logs::file_writer(&dir).ok());
+    let (file_layer, guard) = match file {
+        Some((writer, guard)) => (
+            Some(
+                tracing_subscriber::fmt::layer()
+                    .with_ansi(false)
+                    .with_writer(writer),
+            ),
+            Some(guard),
+        ),
+        None => (None, None),
+    };
     // A second init (e.g. in tests) is harmless, so the error is ignored.
-    let _ = tracing_subscriber::fmt().with_env_filter(filter).try_init();
+    let _ = tracing_subscriber::registry()
+        .with(filter)
+        .with(tracing_subscriber::fmt::layer())
+        .with(file_layer)
+        .try_init();
+    guard
 }
 
 /// Starts the Tauri application.
@@ -36,7 +65,7 @@ fn init_tracing() {
 /// # Panics
 /// Panics if the Tauri runtime cannot be created (e.g. `WebView2` missing).
 pub fn run() {
-    init_tracing();
+    let _log_guard = init_tracing();
     tracing::info!(version = env!("CARGO_PKG_VERSION"), "starting {APP_NAME}");
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -75,6 +104,9 @@ pub fn run() {
             commands::jobs_resume,
             commands::vods_list,
             commands::vods_refresh,
+            commands::logs_search,
+            commands::logs_export,
+            commands::logs_open_folder,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the Tauri application");
