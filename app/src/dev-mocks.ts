@@ -2,6 +2,7 @@
 // screenshotted without installing anything. Never part of a release build (see main.ts).
 // `?step=<wizard step>` opens the wizard at that step; `?state=busy` shows an install running.
 // `?view=<view>` opens a view with the wizard closed; `?group=<id>` scrolls the settings there.
+// `?review=<vod id>` opens the clip review of a VOD (one in status `review`: 2599999997).
 import { emit } from '@tauri-apps/api/event';
 import { mockConvertFileSrc, mockIPC } from '@tauri-apps/api/mocks';
 
@@ -22,7 +23,7 @@ const titles = [
   'Turnier-Qualifikation',
   'Speedrun-Versuche',
 ];
-const statuses = ['open', 'running', 'queued', 'done', 'error', 'done'];
+const statuses = ['open', 'running', 'queued', 'review', 'error', 'done'];
 const vods = titles.map((title, i) => ({
   id: String(2_600_000_000 - i),
   channel: 'examplechannel',
@@ -115,6 +116,39 @@ const assetFiles = [
   asset('sfx', 'vine-boom.mp3', 41_000),
   asset('overlay', 'Overlay.png', 412_000),
   asset('font', 'Anton-Regular.ttf', 161_000),
+];
+
+const sentence = (start: number, text: string) =>
+  text.split(' ').map((word, i) => ({
+    start: start + i * 0.45,
+    end: start + i * 0.45 + 0.4,
+    word: ` ${word}`,
+  }));
+const reviewClips = [
+  {
+    start: 4021.3,
+    end: 4058.9,
+    title: 'Der unmögliche Clutch',
+    hook: '1 GEGEN 4 MIT 3 HP',
+    caption: 'Niemand hat daran geglaubt #clutch #ranked',
+    reason: 'Chat explodiert, lauteste Stelle des Streams',
+    music: 'Hype/Endspurt.wav',
+    sfx: [{ file: 'vine-boom.mp3', at: 31.2 }],
+    words: sentence(4022, 'okay okay ich hab noch drei HP und die sind zu viert'),
+    words_edited: false,
+  },
+  {
+    start: 6112.0,
+    end: 6139.5,
+    title: 'Zuschauer gibt den Tipp',
+    hook: 'CHAT HATTE RECHT',
+    caption: 'Ich hätte auf euch hören sollen',
+    reason: 'Lustiger Moment mit dem Chat',
+    music: '',
+    sfx: [],
+    words: sentence(6113, 'Moment ihr habt recht das ist der andere Weg'),
+    words_edited: true,
+  },
 ];
 
 /** The backend's pipeline defaults (see `config/pipeline.rs`). */
@@ -307,6 +341,10 @@ export function installDevMocks() {
           };
         case 'assets_pick':
           return [];
+        case 'review_load':
+          return reviewClips;
+        case 'review_save':
+          return null;
         case 'clips_list':
           return clips;
         case 'clip_thumbnail':
@@ -340,6 +378,8 @@ export function installDevMocks() {
     nav.go(view as View);
     // `?group=<id>` scrolls the settings to a group (for screenshots).
     const group = params.get('group');
+    const review = params.get('review');
+    if (review) nav.openReview(review);
     if (group) setTimeout(() => document.getElementById(`group-${group}`)?.scrollIntoView(), 1500);
     // The running VOD's progress, as the queue would send it.
     setTimeout(() => {

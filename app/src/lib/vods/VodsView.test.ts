@@ -209,4 +209,22 @@ describe('status bar', () => {
     emit('jobs://state', idle);
     expect(await screen.findByText('No job running')).toBeInTheDocument();
   });
+
+  it('opens the clip review from the list and from a notification', async () => {
+    const user = userEvent.setup();
+    commands.set('review_load', () => []);
+    commands.set('assets_list', () => ({ dir: '', active_overlay: '', files: [] }));
+    render(App);
+    const done = (await rows())[2];
+    if (!done) throw new Error('no third row');
+    await user.click(within(done).getByRole('button', { name: 'Edit' }));
+    expect(await screen.findByRole('heading', { name: 'Clips of “Stream 1”' })).toBeInTheDocument();
+    expect(await screen.findByText('This VOD has no clips.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Back to the list' }));
+    expect(screen.queryByRole('heading', { name: /Clips of/ })).not.toBeInTheDocument();
+
+    nav.openReview('2');
+    expect(await screen.findByRole('heading', { name: 'Clips of “Stream 2”' })).toBeInTheDocument();
+    expect(nav.review).toBeNull();
+  });
 });

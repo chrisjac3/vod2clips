@@ -3,7 +3,9 @@
 
   import { errorText, vodsApi, type JobsSnapshot, type Vod, type VodList } from '../api';
   import { i18n, t } from '../i18n/index.svelte';
+  import { nav } from '../nav.svelte';
   import { queue } from './queue.svelte';
+  import ReviewView from './ReviewView.svelte';
   import { Selection } from './selection';
 
   let list = $state<VodList | null>(null);
@@ -12,6 +14,7 @@
   let notice = $state('');
   const selection = new Selection();
   let selected = $state(new Set<string>());
+  let reviewing = $state<Vod | null>(null);
 
   const vods = $derived(list?.vods ?? []);
   const order = $derived(vods.map((v) => v.id));
@@ -21,6 +24,18 @@
   const runningId = $derived(queue.runningId);
   const allSelected = $derived(order.length > 0 && order.every((id) => selected.has(id)));
   const processable = $derived(queue.processable(vods));
+
+  $effect(() => {
+    if (!nav.review || !list) return;
+    const id = nav.takeReview();
+    reviewing = list.vods.find((v) => v.id === id) ?? null;
+  });
+
+  function closeReview(message?: string) {
+    reviewing = null;
+    error = '';
+    notice = message ?? '';
+  }
 
   function show(next: VodList) {
     list = next;
@@ -137,7 +152,10 @@
   });
 </script>
 
-<div class="flex flex-col gap-4">
+{#if reviewing}
+  <ReviewView vod={reviewing} onclose={closeReview} />
+{/if}
+<div class="flex flex-col gap-4" hidden={!!reviewing}>
   <div class="flex flex-wrap items-center gap-3">
     <p class="text-fg-muted text-sm">
       {#if list}
@@ -270,6 +288,15 @@
             <td class="text-fg-muted py-2 pr-4 whitespace-nowrap">{duration(vod.duration_s)}</td>
             <td class={`py-2 pr-2 whitespace-nowrap ${status.tone}`}>
               {t(status.key as Parameters<typeof t>[0])}
+              {#if vod.status === 'review' || vod.status === 'done'}
+                <button
+                  type="button"
+                  class="text-accent-text ml-1 text-xs underline"
+                  onclick={() => (reviewing = vod)}
+                >
+                  {vod.status === 'review' ? t('vods.review') : t('vods.edit')}
+                </button>
+              {/if}
             </td>
           </tr>
         {/each}
