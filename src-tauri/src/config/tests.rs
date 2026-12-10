@@ -23,7 +23,7 @@ fn original_config_round_trips_without_losing_anything() {
         .keys()
         .filter(|k| !orig.as_object().unwrap().contains_key(*k))
         .collect();
-    assert_eq!(added, ["prompt"]);
+    assert_eq!(added, ["prompt", "transcribe"]);
     assert_eq!(parse(out).unwrap(), config);
 }
 
@@ -282,4 +282,25 @@ fn the_settings_page_covers_every_key() {
     let unknown: Vec<_> = fields.iter().filter(|f| !keys.contains(f)).collect();
     assert!(missing.is_empty(), "keys without a field: {missing:?}");
     assert!(unknown.is_empty(), "fields without a key: {unknown:?}");
+}
+
+#[test]
+fn transcript_corrections_need_a_wrong_word() {
+    let mut config = Config::default();
+    config.pipeline.transcribe.hotwords = vec!["dozytv".into(), " ".into()];
+    config.pipeline.transcribe.replacements = vec![
+        "dosie = Dosi".into(),
+        "no separator".into(),
+        " = empty".into(),
+        "gg=".into(),
+    ];
+    let fields: Vec<_> = validate(&config).into_iter().map(|e| e.path).collect();
+    assert_eq!(
+        fields,
+        [
+            "pipeline.transcribe.hotwords[1]",
+            "pipeline.transcribe.replacements[1]",
+            "pipeline.transcribe.replacements[2]",
+        ]
+    );
 }

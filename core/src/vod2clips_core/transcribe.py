@@ -1,6 +1,7 @@
 """Transcription with faster-whisper, word timestamps absolute to the VOD start."""
 
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -57,7 +58,44 @@ def load_model(cfg: dict):
     return WhisperModel(name, device="cpu", compute_type="int8"), "cpu"
 
 
-def transcribe_spans(model, samples: np.ndarray, spans: list[tuple[int, int]], language: str) -> list[dict]:
+def hotwords(cfg: dict) -> str | None:
+    """``transcribe.hotwords`` as one string for faster-whisper, or None when there are none."""
+    words = [w.strip() for w in cfg.get("transcribe", {}).get("hotwords", []) if w.strip()]
+    return " ".join(words) or None
+
+
+def replacements(cfg: dict) -> list[tuple[re.Pattern, str]]:
+    """``transcribe.replacements`` entries ``wrong = right`` as whole-word, case-insensitive rules."""
+    rules = []
+    for item in cfg.get("transcribe", {}).get("replacements", []):
+        wrong, sep, right = item.partition("=")
+        if sep and wrong.strip():
+            rules.append(
+                (re.compile(rf"(?<!\w){re.escape(wrong.strip())}(?!\w)", re.IGNORECASE), right.strip())
+            )
+    return rules
+
+
+def apply_replacements(segments: list[dict], rules: list[tuple[re.Pattern, str]]) -> list[dict]:
+    """Segments with the rules applied to their text and to every word (single-word rules only
+    match single words, so subtitles keep their timing)."""
+
+    def fix(text: str) -> str:
+        for pattern, right in rules:
+            text = pattern.sub(lambda _m, r=right: r, text)
+        return text
+
+    if not rules:
+        return segments
+    return [
+        {**seg, "text": fix(seg["text"]), "words": [{**w, "word": fix(w["word"])} for w in seg["words"]]}
+        for seg in segments
+    ]
+
+
+def transcribe_spans(
+    model, samples: np.ndarray, spans: list[tuple[int, int]], language: str, hotwords: str | None = None
+) -> list[dict]:
     """Returns segments [{start, end, text, words:[{start,end,word}]}] with absolute times."""
     segments = []
     em = events.current()
@@ -84,6 +122,7 @@ def transcribe_spans(model, samples: np.ndarray, spans: list[tuple[int, int]], l
                 word_timestamps=True,
                 vad_filter=True,
                 condition_on_previous_text=False,
+                **({"hotwords": hotwords} if hotwords else {}),
             )
             for seg in segs:
                 report(cs - s + seg.end)

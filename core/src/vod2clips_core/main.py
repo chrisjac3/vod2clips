@@ -89,11 +89,18 @@ def process_vod(
         mode = cfg.get("transcribe_mode", "auto")
         full = mode == "full" or (mode == "auto" and device == "cuda")
         spans = [(0, int(duration))] if full else [(c["start"], c["end"]) for c in cands]
-        segments = transcribe.transcribe_spans(model, samples, spans, cfg["language"])
+        segments = transcribe.transcribe_spans(
+            model, samples, spans, cfg["language"], transcribe.hotwords(cfg)
+        )
         tr = {"full": full, "spans": spans, "segments": segments}
         write_json(tr_file, tr)
         del model
         em.stage("transcribe", "end")
+    fixed = transcribe.apply_replacements(tr["segments"], transcribe.replacements(cfg))
+    if fixed != tr["segments"]:
+        # Stored, so the app's review shows the same words as Claude and the subtitles
+        tr = {**tr, "segments": fixed}
+        write_json(tr_file, tr)
     full, spans, segments = tr["full"], [tuple(s) for s in tr["spans"]], tr["segments"]
     words = [w for s in segments for w in s["words"]]
 

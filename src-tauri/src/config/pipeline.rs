@@ -57,6 +57,8 @@ pub struct Pipeline {
     pub resolve_export: Toggle,
     /// Channel style for the highlight prompt (#8).
     pub prompt: PromptStyle,
+    /// Hotwords and corrections for the transcript (#41).
+    pub transcribe: Transcribe,
     #[serde(flatten)]
     pub extra: Extra,
 }
@@ -109,6 +111,7 @@ impl Default for Pipeline {
                 extra: Extra::new(),
             },
             prompt: PromptStyle::default(),
+            transcribe: Transcribe::default(),
             extra: Extra::new(),
         }
     }
@@ -309,6 +312,17 @@ pub struct PromptStyle {
     pub channel_name: String,
     pub title_examples: Vec<String>,
     pub chat_hints: Vec<String>,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct Transcribe {
+    /// Names and words Whisper should prefer (channel, people, game terms).
+    pub hotwords: Vec<String>,
+    /// `wrong = right`, applied to whole words of the transcript.
+    pub replacements: Vec<String>,
     #[serde(flatten)]
     pub extra: Extra,
 }

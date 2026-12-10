@@ -325,3 +325,21 @@ def test_children_do_not_inherit_stdin(monkeypatch):
     seen.clear()
     util.run(["tool"], input="data")
     assert "stdin" not in seen
+
+
+def test_replacements_fix_the_cached_transcript(tmp_path, cfg, fake_pipeline):
+    cfg = dict(cfg, clips_per_vod=2, clips_max_per_vod=2, resolve_export={"enabled": False}, keep_vod=True)
+    cfg["transcribe"] = {"replacements": ["w5 = five"]}
+    cfg["paths"] = {
+        "data": "data",
+        "output": "output",
+        "logs": "logs",
+        "assets": "assets",
+        "models": "models",
+    }
+    f = tmp_path / "config.json"
+    f.write_text(json.dumps(cfg), encoding="utf-8")
+    assert cli(["run", "--config", str(f), "--vod", VOD, "--json"]) == 0
+    tr = json.loads((tmp_path / "data" / VOD / "transcript.json").read_text(encoding="utf-8"))
+    words = [w["word"] for w in tr["segments"][0]["words"]]
+    assert " five" in words and " w5" not in words and " w50" in words

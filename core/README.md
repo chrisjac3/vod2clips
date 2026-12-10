@@ -69,6 +69,15 @@ Templates are Python format strings: `{channel_name}`, `{title_examples}`, `{cha
 `{channel}`, `{clips}`, `{clips_max}`, `{min}`, `{max}` and `{max_sfx}` are filled in, literal
 braces are written as `{{` and `}}`. These keys become part of the app's settings schema (ADR 0004).
 
+## Transcript corrections
+
+Both are optional; empty lists keep the transcription as it was.
+
+| Key | Type | Default | Effect |
+| --- | --- | --- | --- |
+| `transcribe.hotwords` | list of strings | `[]` | Words Whisper should prefer (faster-whisper `hotwords`); used for new transcriptions |
+| `transcribe.replacements` | list of `wrong = right` | `[]` | Whole-word, case-insensitive corrections. They are applied to `transcript.json` itself, also to a cached one, so Claude's input, the subtitles and the app's review see the same words. A rule with several words on the left only matches segment text, not single subtitle words |
+
 ## Tests against the original pipeline
 
 `tests/test_equivalence.py` imports the original modules from `.local-fixtures/original-pipeline/`
