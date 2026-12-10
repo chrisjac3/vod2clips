@@ -4,6 +4,7 @@
 //! Tokens are wrapped in [`Secret`], whose `Debug` prints `***`, and are never logged, emitted as
 //! events or written to files. Without a login the app keeps working with a typed channel name.
 
+mod helix;
 mod store;
 
 use std::sync::Arc;
@@ -11,6 +12,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
+pub use helix::{HELIX_BASE, Helix, HelixError, VodInfo};
 pub use store::{KeyringStore, MemoryStore, TokenStore};
 
 /// Client ID of the "VOD2Clips Desktop" app (public client; the ID is not secret).
