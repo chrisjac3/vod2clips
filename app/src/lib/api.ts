@@ -163,7 +163,14 @@ export type StageName =
 /** A core event as forwarded by the queue (only the fields the UI reads). */
 export type CoreEvent = { vod?: string } & (
   | { type: 'stage'; name: StageName; state: 'start' | 'end' | 'skip' }
-  | { type: 'progress'; stage: StageName; pct: number; eta_s?: number | null }
+  | {
+      type: 'progress';
+      stage: StageName;
+      pct: number;
+      eta_s?: number | null;
+      speed?: number | null;
+      unit?: string | null;
+    }
   | { type: 'clip_done'; index: number; title: string }
   | { type: 'error'; code: string; msg: string }
   | { type: 'hello' | 'log' | 'usage' | 'vod_done' | 'done' }
@@ -190,3 +197,24 @@ export function onVodChanges(cb: (changes: VodChange[]) => void): Promise<Unlist
 export function onCoreEvents(cb: (batch: CoreEvent[]) => void): Promise<UnlistenFn> {
   return listen<CoreEvent[]>('jobs://events', (e) => cb(e.payload));
 }
+
+export type UsageTotals = {
+  calls: number;
+  input: number;
+  cache_write: number;
+  cache_read: number;
+  output: number;
+  cost_usd: number;
+  duration_s: number;
+};
+export type UsageSummary = {
+  current_run: UsageTotals | null;
+  last_5h: UsageTotals;
+  today: UsageTotals;
+  last_7_days: UsageTotals;
+};
+
+/** Claude usage; without `runId` the backend uses the run in progress, if any. */
+export const usageApi = {
+  summary: () => invoke<UsageSummary>('usage_summary', { runId: null }),
+};

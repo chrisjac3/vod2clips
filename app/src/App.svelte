@@ -9,6 +9,7 @@
   } from '@lucide/svelte';
 
   import EmptyState from './lib/components/EmptyState.svelte';
+  import DashboardView from './lib/dashboard/DashboardView.svelte';
   import Sidebar from './lib/components/Sidebar.svelte';
   import StatusBar from './lib/components/StatusBar.svelte';
   import { t } from './lib/i18n/index.svelte';
@@ -60,7 +61,9 @@
       <StatusBar job={queue.statusJob} />
       <main id="main" tabindex="-1" class="flex-1 overflow-auto p-8 outline-none">
         <h1 class="text-fg mb-6 text-xl font-semibold">{t(`nav.${nav.view}`)}</h1>
-        {#if nav.view === 'vods'}
+        {#if nav.view === 'dashboard'}
+          <DashboardView />
+        {:else if nav.view === 'vods'}
           <VodsView />
         {:else}
           <EmptyState
