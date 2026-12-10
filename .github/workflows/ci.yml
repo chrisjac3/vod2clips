@@ -75,6 +75,35 @@ jobs:
       - run: uv run ruff format --check
       - run: uv run pytest
 
+  licenses:
+    name: Dependency licenses
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: core/uv.lock
+      - run: uv sync --frozen --project core
+      - run: uv run --project core ruff check --config core/pyproject.toml scripts
+      - run: uv run --project core ruff format --check --config core/pyproject.toml scripts
+      - name: List licenses and check them against the allow list
+        run: uv run --project core python scripts/licenses.py --out dependency-licenses.md
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: dependency-licenses
+          path: dependency-licenses.md
+          if-no-files-found: ignore
+          retention-days: 30
+
   e2e:
     name: E2E (synthetic VOD)
     runs-on: windows-latest
