@@ -24,7 +24,10 @@
         aria-valuenow={Math.round(job.pct)}
         class="bg-surface-2 h-1.5 w-48 overflow-hidden rounded-full"
       >
-        <div class="bg-accent h-full transition-[width]" style:width="{job.pct}%"></div>
+        <div
+          class="bg-accent h-full transition-[width] motion-reduce:transition-none"
+          style:width="{job.pct}%"
+        ></div>
       </div>
       <span class="text-fg-muted tabular-nums">
         {t('status.progress', { pct: Math.round(job.pct) })}
