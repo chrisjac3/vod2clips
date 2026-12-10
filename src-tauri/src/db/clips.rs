@@ -1,0 +1,129 @@
+//! Finished clips, one row per `clip_done` event of the core. Rendering a VOD again replaces its
+//! rows by index.
+
+use rusqlite::params;
+use serde::Serialize;
+
+use super::{Db, Result};
+use crate::protocol::{Envelope, Event};
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Clip {
+    pub vod_id: String,
+    /// 1-based position in the VOD's selection; also the file name prefix (`01_…`).
+    pub index: u32,
+    pub title: String,
+    /// The overlay text shown at the start of the clip.
+    pub hook: String,
+    pub caption: String,
+    /// Position in the VOD, seconds.
+    pub start: f64,
+    pub end: f64,
+    /// The version without music (`ohne_musik`), if rendered.
+    pub clean_file: Option<String>,
+    /// The version with music and effects (`mit_musik`), if rendered.
+    pub music_file: Option<String>,
+    /// UTC milliseconds.
+    pub created_at: i64,
+}
+
+impl Clip {
+    /// The clip of a `clip_done` event; `vod_id` is used when the event names no VOD.
+    #[must_use]
+    pub fn from_event(envelope: &Envelope, vod_id: &str, now: i64) -> Option<Self> {
+        let Event::ClipDone {
+            index,
+            title,
+            hook,
+            caption,
+            start,
+            end,
+            files,
+        } = &envelope.event
+        else {
+            return None;
+        };
+        let (clean_file, music_file) = Self::split_files(files);
+        Some(Self {
+            vod_id: envelope.vod.clone().unwrap_or_else(|| vod_id.to_owned()),
+            index: *index,
+            title: title.clone(),
+            hook: hook.clone(),
+            caption: caption.clone(),
+            start: *start,
+            end: *end,
+            clean_file,
+            music_file,
+            created_at: now,
+        })
+    }
+
+    /// The two files of a `clip_done` event, told apart by their folder.
+    #[must_use]
+    pub fn split_files(files: &[String]) -> (Option<String>, Option<String>) {
+        // Split by hand: the core reports Windows paths, which `Path` only parses on Windows.
+        let in_dir = |dir: &str| {
+            files
+                .iter()
+                .find(|f| f.rsplit(['/', '\\']).nth(1) == Some(dir))
+                .cloned()
+        };
+        (in_dir("ohne_musik"), in_dir("mit_musik"))
+    }
+}
+
+impl Db {
+    /// Save a finished clip; a clip with the same VOD and index is replaced.
+    ///
+    /// # Errors
+    /// SQLite errors.
+    pub fn upsert_clip(&self, clip: &Clip) -> Result<()> {
+        self.conn.execute(
+            "INSERT OR REPLACE INTO clips
+                 (vod_id, idx, title, hook, caption, start_s, end_s, clean_file, music_file,
+                  created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+            params![
+                clip.vod_id,
+                clip.index,
+                clip.title,
+                clip.hook,
+                clip.caption,
+                clip.start,
+                clip.end,
+                clip.clean_file,
+                clip.music_file,
+                clip.created_at
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// Clips, newest VOD first and in their order within a VOD.
+    ///
+    /// # Errors
+    /// SQLite errors.
+    pub fn clips(&self) -> Result<Vec<Clip>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT c.vod_id, c.idx, c.title, c.hook, c.caption, c.start_s, c.end_s,
+                    c.clean_file, c.music_file, c.created_at
+             FROM clips c LEFT JOIN vods v ON v.id = c.vod_id
+             ORDER BY COALESCE(v.created_at, 0) DESC, c.vod_id DESC, c.idx",
+        )?;
+        let rows = stmt.query_map([], |r| {
+            Ok(Clip {
+                vod_id: r.get(0)?,
+                index: r.get(1)?,
+                title: r.get(2)?,
+                hook: r.get(3)?,
+                caption: r.get(4)?,
+                start: r.get(5)?,
+                end: r.get(6)?,
+                clean_file: r.get(7)?,
+                music_file: r.get(8)?,
+                created_at: r.get(9)?,
+            })
+        })?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+}

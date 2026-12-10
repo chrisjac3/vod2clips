@@ -407,3 +407,91 @@ fn usage_events_become_rows_and_the_summary_covers_all_windows() {
     .unwrap();
     assert_eq!(UsageRow::from_event(&progress, None), None);
 }
+
+fn clip(vod: &str, index: u32, at: i64) -> Clip {
+    Clip {
+        vod_id: vod.into(),
+        index,
+        title: format!("Clip {index}"),
+        hook: "Hook".into(),
+        caption: "Caption #tag".into(),
+        start: 10.0,
+        end: 40.5,
+        clean_file: Some(format!("D:/out/{vod}/ohne_musik/0{index}_clip.mp4")),
+        music_file: None,
+        created_at: at,
+    }
+}
+
+#[test]
+fn clips_are_listed_newest_vod_first_and_replaced_by_index() {
+    let db = Db::open_in_memory().unwrap();
+    db.upsert_vod("1", "c", "old stream", Some(1_000), Some(60), 1)
+        .unwrap();
+    db.upsert_vod("2", "c", "new stream", Some(2_000), Some(60), 1)
+        .unwrap();
+    db.upsert_clip(&clip("1", 1, 10)).unwrap();
+    db.upsert_clip(&clip("2", 2, 20)).unwrap();
+    db.upsert_clip(&clip("2", 1, 20)).unwrap();
+    let order: Vec<_> = db
+        .clips()
+        .unwrap()
+        .into_iter()
+        .map(|c| (c.vod_id, c.index))
+        .collect();
+    assert_eq!(order, [("2".into(), 1), ("2".into(), 2), ("1".into(), 1)]);
+
+    let mut again = clip("2", 1, 30);
+    again.title = "Rendered again".into();
+    again.music_file = Some("D:/out/2/mit_musik/01_clip.mp4".into());
+    db.upsert_clip(&again).unwrap();
+    let clips = db.clips().unwrap();
+    assert_eq!(clips.len(), 3);
+    assert_eq!(clips[0], again);
+}
+
+#[test]
+fn clip_files_are_told_apart_by_folder() {
+    let files = [
+        r"D:\out\2026-12-10_1\ohne_musik\01_a.mp4".to_owned(),
+        r"D:\out\2026-12-10_1\mit_musik\01_a.mp4".to_owned(),
+    ];
+    let (clean, music) = Clip::split_files(&files);
+    assert_eq!(clean.as_deref(), Some(files[0].as_str()));
+    assert_eq!(music.as_deref(), Some(files[1].as_str()));
+    assert_eq!(
+        Clip::split_files(&files[1..]),
+        (None, Some(files[1].clone()))
+    );
+}
+
+#[test]
+fn a_clip_done_event_becomes_a_clip() {
+    let envelope: crate::protocol::Envelope = serde_json::from_value(serde_json::json!({
+        "v": 1,
+        "ts": "2026-12-10T12:00:00Z",
+        "type": "clip_done",
+        "index": 3,
+        "title": "Big play",
+        "hook": "No way",
+        "caption": "gg #twitch",
+        "start": 100.0,
+        "end": 130.0,
+        "files": ["D:/out/x/ohne_musik/03_big.mp4", "D:/out/x/mit_musik/03_big.mp4"]
+    }))
+    .unwrap();
+    let clip = Clip::from_event(&envelope, "77", 5).unwrap();
+    assert_eq!(
+        (clip.vod_id.as_str(), clip.index, clip.created_at),
+        ("77", 3, 5)
+    );
+    assert_eq!(
+        clip.music_file.as_deref(),
+        Some("D:/out/x/mit_musik/03_big.mp4")
+    );
+    let progress: crate::protocol::Envelope = serde_json::from_value(serde_json::json!({
+        "v": 1, "ts": "2026-12-10T12:00:00Z", "type": "progress", "stage": "render", "pct": 5.0
+    }))
+    .unwrap();
+    assert_eq!(Clip::from_event(&progress, "77", 5), None);
+}

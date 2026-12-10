@@ -7,7 +7,9 @@ use tokio::sync::Mutex;
 
 use crate::{claude, db, platform, runtime, twitch};
 
+mod clips;
 mod tools;
+pub use clips::*;
 pub use tools::*;
 mod jobs;
 mod logs;

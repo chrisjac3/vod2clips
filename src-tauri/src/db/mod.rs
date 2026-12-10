@@ -1,6 +1,7 @@
 //! State database (ADR 0004): `%LOCALAPPDATA%\VOD2Clips\state.db`, SQLite in WAL mode, schema
 //! migrations via `PRAGMA user_version`. Times are stored as UTC milliseconds since the epoch.
 
+mod clips;
 mod usage;
 mod usage_import;
 
@@ -9,6 +10,7 @@ use std::path::Path;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 
+pub use clips::Clip;
 pub use usage::{TimeRange, UsageRow, UsageTotals};
 pub use usage_import::{ImportReport, UsageSummary};
 
@@ -50,10 +52,25 @@ const MIGRATIONS: &[&str] = &[
     );
     CREATE INDEX usage_at ON usage (at);
     CREATE INDEX usage_run ON usage (run_id);",
+    // 1 → 2
+    "CREATE TABLE clips (
+        vod_id      TEXT NOT NULL,
+        idx         INTEGER NOT NULL,
+        title       TEXT NOT NULL DEFAULT '',
+        hook        TEXT NOT NULL DEFAULT '',
+        caption     TEXT NOT NULL DEFAULT '',
+        start_s     REAL NOT NULL,
+        end_s       REAL NOT NULL,
+        clean_file  TEXT,
+        music_file  TEXT,
+        created_at  INTEGER NOT NULL,
+        PRIMARY KEY (vod_id, idx)
+    );
+    CREATE INDEX clips_created ON clips (created_at DESC);",
 ];
 
 /// Current schema version.
-pub const SCHEMA_VERSION: u32 = 1;
+pub const SCHEMA_VERSION: u32 = 2;
 
 #[derive(Debug, thiserror::Error)]
 pub enum DbError {

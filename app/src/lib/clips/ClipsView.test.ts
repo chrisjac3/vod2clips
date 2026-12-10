@@ -1,0 +1,119 @@
+import { render, screen, waitFor, within } from '@testing-library/svelte';
+import { userEvent } from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import App from '../../App.svelte';
+import { i18n } from '../i18n/index.svelte';
+import { nav } from '../nav.svelte';
+import { wizard } from '../wizard/state.svelte';
+
+const commands = new Map<string, (args?: Record<string, unknown>) => unknown>();
+
+vi.mock('@tauri-apps/api/core', () => ({
+  invoke: vi.fn((cmd: string, args?: Record<string, unknown>) => {
+    const handler = commands.get(cmd);
+    if (!handler) return Promise.reject(`unexpected command ${cmd}`);
+    try {
+      return Promise.resolve(handler(args));
+    } catch (e) {
+      return Promise.reject(e);
+    }
+  }),
+  convertFileSrc: (path: string) => `asset://localhost/${encodeURIComponent(path)}`,
+}));
+vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(() => Promise.resolve(() => {})) }));
+
+const clip = (index: number, over: Record<string, unknown> = {}) => ({
+  vod_id: '7',
+  index,
+  title: `Clip title ${index}`,
+  hook: `Hook ${index}`,
+  caption: `Caption ${index} #twitch`,
+  start: 3725,
+  end: 3755,
+  clean_file: `D:/out/7/ohne_musik/0${index}_a.mp4`,
+  music_file: `D:/out/7/mit_musik/0${index}_a.mp4`,
+  created_at: Date.UTC(2026, 11, 10),
+  clean_exists: true,
+  music_exists: true,
+  resolve_dir: `D:/out/7/resolve/0${index}_a`,
+  ...over,
+});
+
+beforeEach(() => {
+  wizard.dismiss();
+  i18n.locale = 'en';
+  nav.go('clips');
+  commands.clear();
+  commands.set('clips_list', () => [
+    clip(1),
+    clip(2, { music_exists: false, music_file: null, resolve_dir: null }),
+    clip(3, { clean_exists: false, music_exists: false }),
+  ]);
+  commands.set('clip_thumbnail', (args) => `data:image/jpeg;base64,${String(args?.['path'])}`);
+});
+
+describe('clips gallery', () => {
+  it('shows every clip with length and a thumbnail of the music version', async () => {
+    const { container } = render(App);
+    expect(await screen.findByText('Clip title 1')).toBeInTheDocument();
+    expect(screen.getAllByText('30 s')).toHaveLength(3);
+    expect(screen.getByText('File missing')).toBeInTheDocument();
+    await waitFor(() => expect(container.querySelectorAll('img')).toHaveLength(2));
+    const sources = [...container.querySelectorAll('img')].map((i) => i.getAttribute('src'));
+    expect(sources).toEqual([
+      'data:image/jpeg;base64,D:/out/7/mit_musik/01_a.mp4',
+      'data:image/jpeg;base64,D:/out/7/ohne_musik/02_a.mp4',
+    ]);
+  });
+
+  it('plays a clip, switches between the versions and copies the caption', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const { container } = render(App);
+    await user.click(await screen.findByRole('button', { name: /Clip title 1/ }));
+    const panel = screen.getByRole('region', { name: 'Clip title 1' });
+    const src = () => container.querySelector('video')?.getAttribute('src');
+    expect(src()).toContain(encodeURIComponent('mit_musik'));
+    await user.click(within(panel).getByRole('button', { name: 'Without music' }));
+    expect(src()).toContain(encodeURIComponent('ohne_musik'));
+    expect(within(panel).getByText('1:02:05 – 1:02:35')).toBeInTheDocument();
+
+    await user.click(within(panel).getByRole('button', { name: 'Copy caption' }));
+    expect(writeText).toHaveBeenCalledWith('Caption 1 #twitch');
+    expect(await within(panel).findByText('Caption copied')).toBeInTheDocument();
+  });
+
+  it('opens the file and the Resolve package in Explorer', async () => {
+    const user = userEvent.setup();
+    const revealed: unknown[] = [];
+    commands.set('clip_reveal', (args) => revealed.push(args?.['path']));
+    render(App);
+    await user.click(await screen.findByRole('button', { name: /Clip title 1/ }));
+    await user.click(screen.getByRole('button', { name: 'Show in Explorer' }));
+    await user.click(screen.getByRole('button', { name: 'Open Resolve package' }));
+    expect(revealed).toEqual(['D:/out/7/mit_musik/01_a.mp4', 'D:/out/7/resolve/01_a']);
+  });
+
+  it('offers no version switch or Resolve button when there is only one file', async () => {
+    const user = userEvent.setup();
+    render(App);
+    await user.click(await screen.findByRole('button', { name: /Clip title 2/ }));
+    expect(screen.queryByRole('button', { name: 'With music' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Open Resolve package' })).not.toBeInTheDocument();
+  });
+
+  it('explains a clip whose files are gone', async () => {
+    const user = userEvent.setup();
+    render(App);
+    await user.click(await screen.findByRole('button', { name: /Clip title 3/ }));
+    expect(screen.getByText('The video file was moved or deleted.')).toBeInTheDocument();
+  });
+
+  it('shows an empty state without clips', async () => {
+    commands.set('clips_list', () => []);
+    render(App);
+    expect(await screen.findByText('No clips yet')).toBeInTheDocument();
+  });
+});

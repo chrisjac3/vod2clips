@@ -8,6 +8,7 @@
     Settings,
   } from '@lucide/svelte';
 
+  import ClipsView from './lib/clips/ClipsView.svelte';
   import EmptyState from './lib/components/EmptyState.svelte';
   import DashboardView from './lib/dashboard/DashboardView.svelte';
   import Sidebar from './lib/components/Sidebar.svelte';
@@ -68,6 +69,8 @@
           <VodsView />
         {:else if nav.view === 'logs'}
           <LogsView />
+        {:else if nav.view === 'clips'}
+          <ClipsView />
         {:else}
           <EmptyState
             icon={current.icon}
