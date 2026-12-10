@@ -336,6 +336,23 @@ def fallback(
     return out
 
 
+def resolve_assets(clip: dict) -> None:
+    """Music and effect files from their names; the review may have changed the names (#33)."""
+    mus, fx = assets.music(), assets.sfx()
+    name = clip.get("music") or ""
+    if name and name not in mus:
+        log.warning("Music '%s' not found, ignored", name)
+        name = ""
+    clip["music"], clip["music_path"] = name, str(mus[name]) if name else ""
+    sfx = []
+    for item in clip.get("sfx_paths") or []:
+        if item.get("file") in fx:
+            sfx.append(dict(item, path=str(fx[item["file"]])))
+        else:
+            log.warning("Sound effect '%s' not found, ignored", item.get("file"))
+    clip["sfx_paths"] = sfx
+
+
 def ensure_music(clip: dict, cfg: dict) -> None:
     """If Claude chose no music, take a longer track from assets/musik."""
     acfg = cfg.get("audio", {})

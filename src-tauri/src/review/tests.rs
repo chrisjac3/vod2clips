@@ -1,0 +1,156 @@
+use serde_json::json;
+
+use super::*;
+
+fn word(t: f64, w: &str) -> Value {
+    json!({ "start": t, "end": t + 0.4, "word": w })
+}
+
+fn vod_dir() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let transcript = json!({
+        "full": true,
+        "spans": [[0, 60]],
+        "segments": [
+            { "start": 1, "end": 12, "text": "x", "words": [word(1.0, " hi"), word(6.0, " there"), word(11.0, " later")] },
+        ],
+    });
+    let selection = json!([
+        {
+            "start": 5.0, "end": 10.0, "title": "first", "overlay": "HOOK", "caption": "c",
+            "reason": "funny", "music": "calm.mp3", "music_path": "C:/a/music/calm.mp3",
+            "sfx_paths": [{ "file": "boom.wav", "at": 1.5, "path": "C:/a/sfx/boom.wav" }],
+            "score": 7,
+        },
+        { "start": 20.0, "end": 30.0, "title": "second", "overlay": "", "caption": "", "music": "", "sfx_paths": [] },
+    ]);
+    std::fs::write(dir.path().join("transcript.json"), transcript.to_string()).unwrap();
+    std::fs::write(dir.path().join("selection.json"), selection.to_string()).unwrap();
+    dir
+}
+
+fn stored(dir: &Path) -> Vec<Value> {
+    serde_json::from_str(&std::fs::read_to_string(dir.join("selection.json")).unwrap()).unwrap()
+}
+
+#[test]
+fn clips_come_with_the_transcript_words_in_their_range() {
+    let dir = vod_dir();
+    let clips = load(dir.path()).unwrap();
+    assert_eq!(clips.len(), 2);
+    let first = &clips[0];
+    assert_eq!((first.start, first.end), (5.0, 10.0));
+    assert_eq!(
+        (first.hook.as_str(), first.reason.as_str()),
+        ("HOOK", "funny")
+    );
+    assert_eq!(first.music, "calm.mp3");
+    assert_eq!(
+        first.sfx,
+        [Sfx {
+            file: "boom.wav".into(),
+            at: 1.5
+        }]
+    );
+    let words: Vec<_> = first.words.iter().map(|w| w.word.as_str()).collect();
+    assert_eq!(words, [" there"]);
+    assert!(!first.words_edited);
+    assert_eq!(clips[1].words, []);
+}
+
+#[test]
+fn edits_are_written_back_and_unknown_fields_stay() {
+    let dir = vod_dir();
+    let mut clips = load(dir.path()).unwrap();
+    clips[0].start = 0.5;
+    clips[0].hook = "  NEW HOOK ".into();
+    clips[0].music = String::new();
+    clips[0].sfx.clear();
+    save(dir.path(), &clips).unwrap();
+
+    let raw = stored(dir.path());
+    assert_eq!(raw[0]["start"], 0.5);
+    assert_eq!(raw[0]["overlay"], "NEW HOOK");
+    assert_eq!(raw[0]["music"], "");
+    assert_eq!(raw[0]["sfx_paths"], json!([]));
+    assert_eq!(raw[0]["score"], 7, "fields the app does not know survive");
+    assert!(
+        raw[0].get("words").is_none(),
+        "transcript words are not copied"
+    );
+    assert_eq!(raw[1]["title"], "second");
+
+    let again = load(dir.path()).unwrap();
+    let words: Vec<_> = again[0].words.iter().map(|w| w.word.as_str()).collect();
+    assert_eq!(words, [" hi", " there"], "the new range brings its words");
+}
+
+#[test]
+fn edited_subtitles_are_stored_in_the_clip() {
+    let dir = vod_dir();
+    let mut clips = load(dir.path()).unwrap();
+    clips[0].words[0].word = " THERE!".into();
+    clips[0].words_edited = true;
+    clips[0].words.push(Word {
+        start: 40.0,
+        end: 40.5,
+        word: " outside".into(),
+    });
+    save(dir.path(), &clips).unwrap();
+
+    let raw = stored(dir.path());
+    assert_eq!(
+        raw[0]["words"],
+        json!([{ "start": 6.0, "end": 6.4, "word": " THERE!" }]),
+        "only words inside the clip are kept"
+    );
+    let mut again = load(dir.path()).unwrap();
+    assert!(again[0].words_edited);
+    assert_eq!(again[0].words[0].word, " THERE!");
+
+    again[0].words_edited = false; // "back to the transcript"
+    save(dir.path(), &again).unwrap();
+    assert!(stored(dir.path())[0].get("words").is_none());
+}
+
+#[test]
+fn invalid_edits_are_refused_and_nothing_is_written() {
+    let dir = vod_dir();
+    let before = std::fs::read_to_string(dir.path().join("selection.json")).unwrap();
+    let clips = load(dir.path()).unwrap();
+    let bad = |f: &dyn Fn(&mut Vec<ReviewClip>)| {
+        let mut c = clips.clone();
+        f(&mut c);
+        save(dir.path(), &c).unwrap_err()
+    };
+    assert!(bad(&|c| c[1].end = 19.0).starts_with("clip 2:"));
+    assert!(bad(&|c| c[0].start = -1.0).contains("after the start"));
+    assert!(bad(&|c| c[0].end = c[0].start + MAX_CLIP_SECONDS + 1.0).contains("longer"));
+    assert!(bad(&|c| c[0].sfx[0].at = 9.0).contains("sound effect"));
+    assert!(
+        bad(&|c| {
+            c.pop();
+        })
+        .contains("has 2 clips")
+    );
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("selection.json")).unwrap(),
+        before
+    );
+}
+
+#[test]
+fn a_vod_without_selection_or_transcript() {
+    let dir = tempfile::tempdir().unwrap();
+    assert!(load(dir.path()).unwrap_err().contains("selection.json"));
+    std::fs::write(dir.path().join("selection.json"), "[]").unwrap();
+    assert_eq!(load(dir.path()).unwrap(), []);
+}
+
+#[test]
+fn only_twitch_ids_are_folder_names() {
+    assert!(valid_vod_id("2952135421"));
+    for bad in ["", "..", "12/34", "1\\2", "abc", "123456789012345678901"] {
+        assert!(!valid_vod_id(bad), "{bad}");
+    }
+}

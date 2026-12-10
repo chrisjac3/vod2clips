@@ -146,6 +146,7 @@ def process_vod(
             em.progress("render", (n + pct / 100) / len(todo) * 100)
 
         clip_progress(0)
+        highlights.resolve_assets(c)
         highlights.ensure_music(c, cfg)
         log.info("Render %s (%s - %s)", name, hms(c["start"]), hms(c["end"]))
         work = d / "work" / f"{i:02d}"

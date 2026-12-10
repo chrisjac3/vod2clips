@@ -53,6 +53,22 @@ def test_normalize_snaps_to_word_bounds_and_validates_assets(cfg, tmp_paths):
     assert c["sfx_paths"][0]["at"] == pytest.approx(110.0 - c["start"])
 
 
+def test_resolve_assets_follows_the_names_from_the_review(tmp_paths):
+    (tmp_paths.music / "chill.mp3").write_bytes(b"x")
+    (tmp_paths.sfx / "boom.wav").write_bytes(b"x")
+    clip = {
+        "music": "chill.mp3",
+        "music_path": "",
+        "sfx_paths": [{"file": "boom.wav", "at": 1.5}, {"file": "gone.wav", "at": 2}],
+    }
+    highlights.resolve_assets(clip)
+    assert clip["music_path"] == str(tmp_paths.music / "chill.mp3")
+    assert clip["sfx_paths"] == [{"file": "boom.wav", "at": 1.5, "path": str(tmp_paths.sfx / "boom.wav")}]
+    clip["music"] = "removed.mp3"
+    highlights.resolve_assets(clip)
+    assert clip["music"] == "" and clip["music_path"] == ""
+
+
 def test_normalize_enforces_min_and_max_length(cfg, tmp_paths):
     raw = [{"start": 10, "end": 12}, {"start": 1000, "end": 1200}]
     clips = highlights.normalize(raw, cfg, [], duration=3600, spans=[(0, 3600)])
