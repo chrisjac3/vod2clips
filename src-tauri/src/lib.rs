@@ -45,6 +45,10 @@ pub fn run() {
         .manage(commands::RuntimeLock::default())
         .manage(commands::ToolsLock::default())
         .manage(commands::DbState::default())
+        .setup(|app| {
+            commands::init_jobs(app.handle());
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             commands::claude_status,
             commands::claude_login,
@@ -65,6 +69,11 @@ pub fn run() {
             commands::pick_folder,
             commands::twitch_open_activation,
             commands::import_installation,
+            commands::jobs_state,
+            commands::jobs_enqueue,
+            commands::jobs_enqueue_open,
+            commands::jobs_stop,
+            commands::jobs_resume,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the Tauri application");

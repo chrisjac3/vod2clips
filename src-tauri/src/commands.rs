@@ -9,8 +9,10 @@ use crate::{claude, db, platform, runtime, twitch};
 
 mod tools;
 pub use tools::*;
+mod jobs;
 mod setup;
 mod wizard;
+pub use jobs::*;
 pub use setup::*;
 pub use wizard::*;
 

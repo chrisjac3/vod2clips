@@ -52,14 +52,14 @@ pub async fn system_check() -> Result<SystemCheck, String> {
 /// The settings with what still needs attention.
 #[derive(Debug, Serialize)]
 pub struct Settings {
-    config: Config,
+    pub(super) config: Config,
     /// Values to fix before a run (empty when everything is valid).
-    problems: Vec<FieldError>,
+    pub(super) problems: Vec<FieldError>,
     /// Whether a settings file exists yet (false on first start).
     exists: bool,
     path: PathBuf,
     /// Where clips go: `app.output_dir`, or the default when it is empty.
-    output_dir: Option<PathBuf>,
+    pub(super) output_dir: Option<PathBuf>,
 }
 
 /// Why saving failed.
