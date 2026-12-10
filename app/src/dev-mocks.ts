@@ -1,15 +1,44 @@
 // Fake backend for `pnpm dev` in a plain browser (no Tauri), so the UI can be developed and
 // screenshotted without installing anything. Never part of a release build (see main.ts).
 // `?step=<wizard step>` opens the wizard at that step; `?state=busy` shows an install running.
+// `?view=<view>` opens a view with the wizard closed.
 import { emit } from '@tauri-apps/api/event';
 import { mockIPC } from '@tauri-apps/api/mocks';
 
+import { nav, type View } from './lib/nav.svelte';
 import { STEPS, type Step, wizard } from './lib/wizard/state.svelte';
 
 const GB = 1024 ** 3;
 const MB = 1024 ** 2;
 const params = new URLSearchParams(location.search);
 const busy = params.get('state') === 'busy';
+
+const DAY = 86_400_000;
+const titles = [
+  'Ranked bis Diamant – heute klappt es',
+  'Community-Abend mit Zuschauerrunden',
+  'Neues Update angespielt',
+  'Chill-Stream am Sonntag',
+  'Turnier-Qualifikation',
+  'Speedrun-Versuche',
+];
+const statuses = ['open', 'running', 'queued', 'done', 'error', 'done'];
+const vods = titles.map((title, i) => ({
+  id: String(2_600_000_000 - i),
+  channel: 'examplechannel',
+  title,
+  created_at: Date.UTC(2026, 11, 9, 18) - i * 2 * DAY,
+  duration_s: 3 * 3600 + i * 1234,
+  status: statuses[i],
+  error: statuses[i] === 'error' ? 'vod_failed: not enough disk space' : null,
+  out_dir: null,
+  updated_at: 0,
+}));
+const vodList = { channel: 'examplechannel', vods, live: [vods[0]?.id], source: 'helix' };
+const running = {
+  state: { state: 'running', vod_id: vods[1]?.id },
+  pending: [{ vod_id: vods[2]?.id, reselect: false }],
+};
 
 const tools = (installed: boolean) => [
   { id: 'ffmpeg', version: '9.1', size: 114 * MB, installed },
@@ -88,12 +117,29 @@ export function installDevMocks() {
             version: '2.1.340',
             auth: { state: 'logged_in', method: 'claude.ai', subscription: 'max' },
           };
+        case 'vods_list':
+        case 'vods_refresh':
+          return vodList;
+        case 'jobs_state':
+          return running;
         default:
           return Promise.reject(`${cmd} is not mocked`);
       }
     },
     { shouldMockEvents: true },
   );
+
+  const view = params.get('view');
+  if (view) {
+    wizard.dismiss();
+    nav.go(view as View);
+    // The running VOD's progress, as the queue would send it.
+    setTimeout(() => {
+      void emit('jobs://events', [
+        { type: 'progress', vod: vods[1]?.id, stage: 'render', pct: 58 },
+      ]);
+    }, 300);
+  }
 
   const step = params.get('step');
   if (step && (STEPS as readonly string[]).includes(step)) {

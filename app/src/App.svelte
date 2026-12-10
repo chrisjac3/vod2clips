@@ -14,6 +14,8 @@
   import { t } from './lib/i18n/index.svelte';
   import type { MessageKey } from './lib/i18n/messages';
   import { nav, type View } from './lib/nav.svelte';
+  import { queue } from './lib/vods/queue.svelte';
+  import VodsView from './lib/vods/VodsView.svelte';
   import Wizard from './lib/wizard/Wizard.svelte';
   import { wizard } from './lib/wizard/state.svelte';
 
@@ -26,6 +28,11 @@
     settings: { icon: Settings },
     logs: { icon: ScrollText, next: 'dashboard' },
   };
+
+  // Queue events also reach the status bar when the VODs view is not open.
+  $effect(() => {
+    if (wizard.finished) void queue.start();
+  });
 
   const current = $derived(views[nav.view]);
   const next = $derived(current.next);
@@ -50,15 +57,19 @@
   <div class="flex h-full">
     <Sidebar />
     <div class="flex min-w-0 flex-1 flex-col">
-      <StatusBar />
+      <StatusBar job={queue.statusJob} />
       <main id="main" tabindex="-1" class="flex-1 overflow-auto p-8 outline-none">
         <h1 class="text-fg mb-6 text-xl font-semibold">{t(`nav.${nav.view}`)}</h1>
-        <EmptyState
-          icon={current.icon}
-          title={t(`view.${nav.view}.empty`)}
-          body={t(`view.${nav.view}.body`)}
-          {action}
-        />
+        {#if nav.view === 'vods'}
+          <VodsView />
+        {:else}
+          <EmptyState
+            icon={current.icon}
+            title={t(`view.${nav.view}.empty`)}
+            body={t(`view.${nav.view}.body`)}
+            {action}
+          />
+        {/if}
       </main>
     </div>
   </div>

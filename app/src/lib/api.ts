@@ -118,3 +118,75 @@ export function saveErrorText(error: unknown): string {
   }
   return errorText(error);
 }
+
+export type VodStatus = 'open' | 'queued' | 'running' | 'done' | 'error';
+export type Vod = {
+  id: string;
+  channel: string;
+  title: string;
+  /** Stream start, UTC milliseconds. */
+  created_at: number | null;
+  duration_s: number | null;
+  status: VodStatus;
+  error: string | null;
+  out_dir: string | null;
+  updated_at: number;
+};
+export type VodList = {
+  channel: string;
+  vods: Vod[];
+  live: string[];
+  source: 'helix' | 'core' | 'db';
+};
+export type QueueState =
+  | { state: 'idle' }
+  | { state: 'running'; vod_id: string }
+  | { state: 'stopping'; vod_id: string }
+  | { state: 'paused'; reason: string };
+export type JobsSnapshot = { state: QueueState; pending: { vod_id: string; reselect: boolean }[] };
+export type VodChange = {
+  vod_id: string;
+  status: VodStatus;
+  error: string | null;
+  out_dir: string | null;
+};
+export type StageName =
+  | 'list'
+  | 'download'
+  | 'audio'
+  | 'transcribe'
+  | 'select'
+  | 'facecam'
+  | 'render'
+  | 'resolve'
+  | 'cleanup';
+/** A core event as forwarded by the queue (only the fields the UI reads). */
+export type CoreEvent = { vod?: string } & (
+  | { type: 'stage'; name: StageName; state: 'start' | 'end' | 'skip' }
+  | { type: 'progress'; stage: StageName; pct: number; eta_s?: number | null }
+  | { type: 'clip_done'; index: number; title: string }
+  | { type: 'error'; code: string; msg: string }
+  | { type: 'hello' | 'log' | 'usage' | 'vod_done' | 'done' }
+);
+
+export const vodsApi = {
+  list: () => invoke<VodList>('vods_list'),
+  refresh: () => invoke<VodList>('vods_refresh'),
+  jobsState: () => invoke<JobsSnapshot>('jobs_state'),
+  enqueue: (vodIds: string[], reselect: boolean) =>
+    invoke<JobsSnapshot>('jobs_enqueue', { vodIds, reselect }),
+  stop: () => invoke<JobsSnapshot>('jobs_stop'),
+  resume: () => invoke<JobsSnapshot>('jobs_resume'),
+};
+
+export function onJobsState(cb: (s: JobsSnapshot) => void): Promise<UnlistenFn> {
+  return listen<JobsSnapshot>('jobs://state', (e) => cb(e.payload));
+}
+
+export function onVodChanges(cb: (changes: VodChange[]) => void): Promise<UnlistenFn> {
+  return listen<VodChange[]>('jobs://vods', (e) => cb(e.payload));
+}
+
+export function onCoreEvents(cb: (batch: CoreEvent[]) => void): Promise<UnlistenFn> {
+  return listen<CoreEvent[]>('jobs://events', (e) => cb(e.payload));
+}

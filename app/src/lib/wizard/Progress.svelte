@@ -17,7 +17,8 @@
     class="bg-surface-2 h-2 overflow-hidden rounded-full"
   >
     <div
-      class="bg-accent h-full rounded-full transition-[width] {pct == null
+      class="bg-accent h-full rounded-full transition-[width] motion-reduce:transition-none {pct ==
+      null
         ? 'w-1/3 animate-pulse'
         : ''}"
       style:width={pct == null ? undefined : `${pct}%`}

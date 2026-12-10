@@ -1,12 +1,20 @@
 import { render, screen } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import App from './App.svelte';
 import StatusBar from './lib/components/StatusBar.svelte';
 import { i18n } from './lib/i18n/index.svelte';
 import { nav } from './lib/nav.svelte';
 import { wizard } from './lib/wizard/state.svelte';
+
+// The shell tests run without a backend: views that load data show their error state.
+vi.mock('@tauri-apps/api/core', () => ({
+  invoke: vi.fn(() => Promise.reject('no backend in this test')),
+}));
+vi.mock('@tauri-apps/api/event', () => ({
+  listen: vi.fn(() => Promise.resolve(() => {})),
+}));
 
 beforeEach(() => wizard.dismiss());
 
