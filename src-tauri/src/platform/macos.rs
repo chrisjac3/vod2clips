@@ -1,5 +1,6 @@
 //! macOS (#37): process groups with `killpg`, keep-awake with `caffeinate`, data in
-//! `~/Library/Application Support/VOD2Clips`, the Claude login in a Terminal.app window.
+//! `~/Library/Application Support/VOD2Clips`, the Claude login in a Terminal.app window, the
+//! daily check as a launchd agent.
 #![allow(unsafe_code)] // libc calls (killpg, statvfs); each is documented below.
 
 use std::ffi::CString;
@@ -8,7 +9,8 @@ use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
-use super::{Guard, Platform, ProcessGroup};
+use super::launchd::{self, When};
+use super::{Guard, Launch, Platform, ProcessGroup, ensure_not_legacy};
 
 pub struct MacOs;
 
@@ -164,6 +166,42 @@ impl Platform for MacOs {
     fn has_nvidia_gpu(&self) -> bool {
         false
     }
+
+    fn scheduled_task_exists(&self, name: &str) -> bool {
+        launchd::agents_dir().is_some_and(|dir| launchd::read(&dir, name, false).is_some())
+    }
+
+    fn create_daily_task(
+        &self,
+        name: &str,
+        launch: &Launch,
+        hour: u8,
+        minute: u8,
+    ) -> io::Result<()> {
+        ensure_not_legacy(name)?;
+        launchd::install(&agents()?, name, launch, When::Daily { hour, minute })
+    }
+
+    fn delete_task(&self, name: &str) -> io::Result<()> {
+        ensure_not_legacy(name)?;
+        launchd::remove(&agents()?, name)
+    }
+
+    fn autostart(&self, name: &str) -> Option<String> {
+        launchd::read(&launchd::agents_dir()?, name, true).and_then(|t| launchd::command_line(&t))
+    }
+
+    fn set_autostart(&self, name: &str, launch: Option<&Launch>) -> io::Result<()> {
+        let dir = agents()?;
+        match launch {
+            Some(launch) => launchd::install(&dir, name, launch, When::AtLogin),
+            None => launchd::remove(&dir, name),
+        }
+    }
+}
+
+fn agents() -> io::Result<PathBuf> {
+    launchd::agents_dir().ok_or_else(|| io::Error::other("HOME is not set"))
 }
 
 #[cfg(test)]
