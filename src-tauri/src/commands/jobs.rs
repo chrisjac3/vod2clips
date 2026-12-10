@@ -19,9 +19,10 @@ use crate::{claude, tools};
 
 /// Set up the queue at start: VODs left `queued`/`running` by a crash become `open` again.
 pub fn init_jobs(app: &tauri::AppHandle) {
-    let reset = app
-        .state::<DbState>()
-        .with_app(|db| db.reset_unfinished(now()).map_err(|e| e.to_string()));
+    let reset = app.state::<DbState>().with_app(|db| {
+        db.close_unfinished_runs(now()).map_err(|e| e.to_string())?;
+        db.reset_unfinished(now()).map_err(|e| e.to_string())
+    });
     match reset {
         Ok(0) => {}
         Ok(n) => tracing::info!("queue: {n} unfinished VOD(s) are open again"),

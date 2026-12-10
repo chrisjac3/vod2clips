@@ -267,6 +267,24 @@ fn changes_are_written_to_the_database() {
 }
 
 #[test]
+fn the_active_run_is_the_newest_unfinished_one() {
+    let db = Db::open_in_memory().unwrap();
+    assert_eq!(db.active_run().unwrap(), None);
+    let first = db.start_run(1).unwrap();
+    let second = db.start_run(2).unwrap();
+    assert_eq!(db.active_run().unwrap(), Some(second));
+    db.finish_run(second, 3, Some(0), "done").unwrap();
+    assert_eq!(db.active_run().unwrap(), Some(first));
+    db.start_run(5).unwrap();
+    assert_eq!(db.close_unfinished_runs(6).unwrap(), 2);
+    assert_eq!(db.active_run().unwrap(), None);
+    assert_eq!(
+        db.run(first).unwrap().unwrap().summary.as_deref(),
+        Some("interrupted")
+    );
+}
+
+#[test]
 fn unfinished_vods_are_reset_after_a_restart() {
     let db = Db::open_in_memory().unwrap();
     for (id, status) in [
