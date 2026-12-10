@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import os
+import subprocess
 import sys
 from pathlib import Path
 from typing import IO
+
+_caffeinate: subprocess.Popen | None = None
 
 
 def keep_awake() -> None:
@@ -17,6 +21,16 @@ def keep_awake() -> None:
 
         es_continuous, es_system_required = 0x80000000, 0x00000001
         ctypes.windll.kernel32.SetThreadExecutionState(es_continuous | es_system_required)
+    elif sys.platform == "darwin":
+        global _caffeinate  # noqa: PLW0603 (one helper per process)
+        if _caffeinate is None or _caffeinate.poll() is not None:
+            # Ends by itself when this process exits (-w).
+            _caffeinate = subprocess.Popen(  # noqa: S603
+                ["/usr/bin/caffeinate", "-i", "-w", str(os.getpid())],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
 
 
 def try_lock(lock_file: Path) -> IO | None:
@@ -44,11 +58,12 @@ def try_lock(lock_file: Path) -> IO | None:
 
 def resolve_scripts_dir() -> Path | None:
     """Default folder for DaVinci Resolve utility scripts, or None if Resolve is not installed."""
-    if sys.platform != "win32":
+    if sys.platform == "win32":
+        base = Path(os.environ.get("APPDATA", "")) / "Blackmagic Design" / "DaVinci Resolve"
+        scripts = base / "Support" / "Fusion" / "Scripts" / "Utility"
+    elif sys.platform == "darwin":
+        base = Path.home() / "Library" / "Application Support" / "Blackmagic Design" / "DaVinci Resolve"
+        scripts = base / "Fusion" / "Scripts" / "Utility"
+    else:
         return None
-    import os
-
-    base = Path(os.environ.get("APPDATA", "")) / "Blackmagic Design" / "DaVinci Resolve"
-    if not base.is_dir():
-        return None
-    return base / "Support" / "Fusion" / "Scripts" / "Utility"
+    return scripts if base.is_dir() else None
