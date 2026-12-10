@@ -152,3 +152,70 @@ fn fonts_from_a_folder_land_directly_in_the_fonts_folder() {
     assert_eq!(fonts[0].problem, None);
     assert!(fonts[1].problem.as_deref().unwrap().contains("directly"));
 }
+
+/// A font file with only a `name` table holding the given (platform, name id, bytes) records.
+fn font_with_names(names: &[(u16, u16, Vec<u8>)]) -> Vec<u8> {
+    let mut d = vec![0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0];
+    let name_at: u32 = 12 + 16;
+    d.extend(b"name");
+    d.extend([0; 4]);
+    d.extend(name_at.to_be_bytes());
+    d.extend([0; 4]);
+    let count = u16::try_from(names.len()).unwrap();
+    let strings = 6 + 12 * count;
+    d.extend(0u16.to_be_bytes());
+    d.extend(count.to_be_bytes());
+    d.extend(strings.to_be_bytes());
+    let mut offset = 0u16;
+    for (platform, id, bytes) in names {
+        let len = u16::try_from(bytes.len()).unwrap();
+        for v in [*platform, 1, 0x409, *id, len, offset] {
+            d.extend(v.to_be_bytes());
+        }
+        offset += len;
+    }
+    for (_, _, bytes) in names {
+        d.extend(bytes);
+    }
+    d
+}
+
+fn utf16(s: &str) -> Vec<u8> {
+    s.encode_utf16().flat_map(u16::to_be_bytes).collect()
+}
+
+#[test]
+fn the_font_family_comes_from_the_name_table() {
+    let font = font_with_names(&[
+        (1, 1, b"Mac Name".to_vec()),
+        (3, 4, utf16("Anton Regular")),
+        (3, 1, utf16("Anton")),
+    ]);
+    assert_eq!(font_family(&font).as_deref(), Some("Anton"));
+    let mac_only = font_with_names(&[(1, 1, b"Impact".to_vec())]);
+    assert_eq!(font_family(&mac_only).as_deref(), Some("Impact"));
+    assert_eq!(
+        font_family(&font_with_names(&[(3, 4, utf16("Full"))])),
+        None
+    );
+    assert_eq!(font_family(b"OTTO"), None);
+    assert_eq!(font_family(&font[..40]), None, "cut off");
+
+    let tmp = tempfile::tempdir().unwrap();
+    let assets = tmp.path().join("assets");
+    write(&assets.join("fonts/Anton-Regular.ttf"), &font);
+    assert_eq!(
+        list(&assets, Kind::Font)[0].family.as_deref(),
+        Some("Anton")
+    );
+}
+
+#[test]
+fn a_real_font_names_its_family() {
+    let arial = Path::new("C:/Windows/Fonts/arial.ttf");
+    let Ok(data) = std::fs::read(arial) else {
+        eprintln!("no Arial on this system, skipped");
+        return;
+    };
+    assert_eq!(font_family(&data).as_deref(), Some("Arial"));
+}

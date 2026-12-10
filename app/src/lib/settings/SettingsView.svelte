@@ -1,7 +1,17 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
 
-  import { errorText, setupApi, type Config, type FieldError, type SaveError } from '../api';
+  import { convertFileSrc } from '@tauri-apps/api/core';
+
+  import {
+    assetsApi,
+    errorText,
+    setupApi,
+    type AssetFile,
+    type Config,
+    type FieldError,
+    type SaveError,
+  } from '../api';
   import { t as translate } from '../i18n/index.svelte';
   import type { MessageKey } from '../i18n/messages';
   import { wizard } from '../wizard/state.svelte';
@@ -16,6 +26,7 @@
     type Field,
     type Group,
   } from './fields';
+  import SubtitlePreview from './SubtitlePreview.svelte';
 
   /** Keys built from field paths; the test checks that every one exists. */
   const t = (key: string, vars: Record<string, string | number> = {}) =>
@@ -50,6 +61,38 @@
   function set(path: string, next: unknown) {
     if (draft) setPath(draft as unknown as Record<string, unknown>, path, next);
     notice = '';
+  }
+
+  /** Fonts in the assets, for the subtitle font choice and the preview. */
+  let fonts = $state<AssetFile[]>([]);
+  /** CSS family under which each font file was loaded, by path. */
+  let loaded = $state<Record<string, string>>({});
+  const families = $derived([
+    ...new Set(fonts.map((f) => f.family).filter((f): f is string => Boolean(f))),
+  ]);
+  const subtitles = $derived(
+    (draft ? getPath(draft, 'pipeline.subtitles') : {}) as Record<string, unknown>,
+  );
+  const subtitleFont = $derived(fonts.find((f) => f.family === subtitles['font']) ?? null);
+
+  async function loadFonts() {
+    try {
+      fonts = (await assetsApi.list()).files.filter((f) => f.kind === 'font' && !f.problem);
+    } catch {
+      fonts = []; // the preview falls back to a system font
+    }
+    if (typeof FontFace === 'undefined') return;
+    for (const [i, font] of fonts.entries()) {
+      const family = `subtitle-font-${i}`;
+      try {
+        document.fonts.add(
+          await new FontFace(family, `url("${convertFileSrc(font.path)}")`).load(),
+        );
+        loaded[font.path] = family;
+      } catch {
+        // not loadable in the webview; the preview uses the fallback
+      }
+    }
   }
 
   async function load() {
@@ -173,7 +216,10 @@
     heading?.focus();
   }
 
-  onMount(load);
+  onMount(() => {
+    void load();
+    void loadFonts();
+  });
 </script>
 
 {#snippet field(f: Field)}
@@ -249,6 +295,20 @@
             oninput={(e) => set(f.path, hexToAss(e.currentTarget.value, ass))}
           />
           <code class="text-fg-muted text-xs">{ass}</code>
+        {:else if f.type === 'font'}
+          {@const current = String(value(f.path) ?? '')}
+          <select
+            id={id(f.path)}
+            class="input w-48"
+            value={current}
+            aria-invalid={problem ? true : undefined}
+            aria-describedby={describedBy}
+            onchange={(e) => set(f.path, e.currentTarget.value)}
+          >
+            {#each [...new Set([...families, current])].filter(Boolean) as option (option)}
+              <option value={option}>{option}</option>
+            {/each}
+          </select>
         {:else if f.type === 'folder'}
           {@const folder = String(value(f.path) ?? '')}
           <input
@@ -350,6 +410,25 @@
             </button>
           </div>
           <p class="text-fg-muted mt-2 text-sm">{t(`settings.group.${group.id}.help`)}</p>
+          {#if group.id === 'subtitles'}
+            <div class="mt-4 flex items-start gap-6">
+              <SubtitlePreview
+                {subtitles}
+                splitHeight={Number(value('pipeline.split_cam_height') ?? 620)}
+                family={subtitleFont ? (loaded[subtitleFont.path] ?? null) : null}
+                sample={t('settings.preview.sample')}
+                label={t('settings.preview.label')}
+              />
+              <div class="text-fg-muted flex max-w-xs flex-col gap-2 text-xs">
+                <p>{t('settings.preview.hint')}</p>
+                {#if !subtitleFont}
+                  <p class="text-danger">
+                    {t('settings.preview.no_font', { font: String(subtitles['font'] ?? '') })}
+                  </p>
+                {/if}
+              </div>
+            </div>
+          {/if}
           <div class="divide-line divide-y">
             {#each group.fields as f (f.path)}
               {@render field(f)}

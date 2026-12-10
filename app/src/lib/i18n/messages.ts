@@ -458,6 +458,12 @@ export const en = {
     'Write a project package per clip into the resolve folder.',
   'settings.app.output_dir': 'Output folder',
   'settings.app.output_dir.help': 'Where the finished clips go. Default: Videos\\VOD2Clips.',
+  'settings.preview.label': 'Subtitle preview',
+  'settings.preview.sample': 'Das war knapp',
+  'settings.preview.hint':
+    'Preview of the subtitles with the chosen font, colours, outline and position. Sizes are close to the video, not exact.',
+  'settings.preview.no_font':
+    'No font named “{font}” in the assets. Add it under Assets → Fonts, or the video uses a fallback font.',
   'settings.app.data_dir': 'Data folder',
   'settings.app.data_dir.help':
     'Runtime, tools, VOD data and logs. Existing files are not moved; the logs switch at the next start.',
@@ -931,6 +937,12 @@ export const de: Messages = {
     'Pro Clip ein Projektpaket in den resolve-Ordner schreiben.',
   'settings.app.output_dir': 'Ausgabeordner',
   'settings.app.output_dir.help': 'Wohin die fertigen Clips kommen. Standard: Videos\\VOD2Clips.',
+  'settings.preview.label': 'Untertitel-Vorschau',
+  'settings.preview.sample': 'Das war knapp',
+  'settings.preview.hint':
+    'Vorschau der Untertitel mit gewählter Schrift, Farben, Umriss und Position. Größen sind nah am Video, aber nicht exakt.',
+  'settings.preview.no_font':
+    'Keine Schrift „{font}“ in den Assets. Füge sie unter Assets → Schriften hinzu, sonst nutzt das Video eine Ersatzschrift.',
   'settings.app.data_dir': 'Datenordner',
   'settings.app.data_dir.help':
     'Runtime, Tools, VOD-Daten und Logs. Vorhandene Dateien werden nicht verschoben; die Logs wechseln beim nächsten Start.',

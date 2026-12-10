@@ -1,7 +1,7 @@
 // Fake backend for `pnpm dev` in a plain browser (no Tauri), so the UI can be developed and
 // screenshotted without installing anything. Never part of a release build (see main.ts).
 // `?step=<wizard step>` opens the wizard at that step; `?state=busy` shows an install running.
-// `?view=<view>` opens a view with the wizard closed.
+// `?view=<view>` opens a view with the wizard closed; `?group=<id>` scrolls the settings there.
 import { emit } from '@tauri-apps/api/event';
 import { mockConvertFileSrc, mockIPC } from '@tauri-apps/api/mocks';
 
@@ -103,6 +103,7 @@ const asset = (kind: string, name: string, size: number, problem: string | null 
   path: `D:/VOD2Clips/assets/${kind === 'font' ? 'fonts' : kind}/${name}`,
   size,
   problem,
+  family: kind === 'font' ? 'Anton' : null,
 });
 const assetFiles = [
   asset('music', 'Chill/Abendlicht.mp3', 4_812_000),
@@ -337,6 +338,9 @@ export function installDevMocks() {
   if (view) {
     wizard.dismiss();
     nav.go(view as View);
+    // `?group=<id>` scrolls the settings to a group (for screenshots).
+    const group = params.get('group');
+    if (group) setTimeout(() => document.getElementById(`group-${group}`)?.scrollIntoView(), 1500);
     // The running VOD's progress, as the queue would send it.
     setTimeout(() => {
       void emit('jobs://events', [

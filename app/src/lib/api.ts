@@ -272,6 +272,8 @@ export type AssetFile = {
   size: number;
   /** Why the pipeline cannot use the file, if it cannot. */
   problem: string | null;
+  /** A font's family name, as `subtitles.font` names it. */
+  family: string | null;
 };
 export type AssetsView = { dir: string; active_overlay: string; files: AssetFile[] };
 export type AddReport = {

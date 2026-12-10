@@ -28,7 +28,13 @@ const defaults = () => ({
   clip_min_seconds: 15,
   clip_max_seconds: 45,
   chat_reactions: [] as string[],
-  subtitles: { size: 140, color: '&H00FFFFFF', highlight_color: '&H00D84FFF', enabled: true },
+  subtitles: {
+    font: 'Anton',
+    size: 140,
+    color: '&H00FFFFFF',
+    highlight_color: '&H00D84FFF',
+    enabled: true,
+  },
   prompt: { channel_name: '', title_examples: [] as string[], chat_hints: [] as string[] },
 });
 const stored = () => ({
@@ -65,6 +71,36 @@ beforeEach(() => {
     return { config: args?.['config'], problems: [], exists: true, path: '', output_dir: '' };
   });
   commands.set('pick_folder', () => 'E:/Clips');
+  commands.set('assets_list', () => ({
+    dir: 'D:/assets',
+    active_overlay: '',
+    files: [
+      {
+        kind: 'font',
+        name: 'Anton.ttf',
+        path: 'D:/assets/fonts/Anton.ttf',
+        size: 1,
+        problem: null,
+        family: 'Anton',
+      },
+      {
+        kind: 'font',
+        name: 'Bebas.otf',
+        path: 'D:/assets/fonts/Bebas.otf',
+        size: 1,
+        problem: null,
+        family: 'Bebas Neue',
+      },
+      {
+        kind: 'music',
+        name: 'a.mp3',
+        path: 'D:/assets/music/a.mp3',
+        size: 1,
+        problem: null,
+        family: null,
+      },
+    ],
+  }));
 });
 
 const savedPipeline = () => (saved.at(-1) as { pipeline: Record<string, unknown> }).pipeline;
@@ -171,5 +207,29 @@ describe('settings view', () => {
     await user.click(screen.getByRole('button', { name: 'Discard changes' }));
     expect(screen.getByLabelText('Twitch channel')).toHaveValue('examplechannel');
     await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled());
+  });
+
+  it('offers the fonts from the assets and previews the subtitles', async () => {
+    const user = userEvent.setup();
+    render(App);
+    const font = await screen.findByLabelText('Font');
+    await waitFor(() =>
+      expect([...font.querySelectorAll('option')].map((o) => o.value)).toEqual([
+        'Anton',
+        'Bebas Neue',
+      ]),
+    );
+    const preview = screen.getByRole('img', { name: 'Subtitle preview' });
+    expect(preview).toHaveTextContent('DAS WAR');
+    expect(screen.queryByText(/No font named/)).not.toBeInTheDocument();
+    await user.selectOptions(font, 'Bebas Neue');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect((savedPipeline()['subtitles'] as Record<string, unknown>)['font']).toBe('Bebas Neue');
+  });
+
+  it('warns when the subtitle font is not in the assets', async () => {
+    commands.set('assets_list', () => ({ dir: 'D:/assets', active_overlay: '', files: [] }));
+    render(App);
+    expect(await screen.findByText(/No font named “Anton” in the assets/)).toBeInTheDocument();
   });
 });

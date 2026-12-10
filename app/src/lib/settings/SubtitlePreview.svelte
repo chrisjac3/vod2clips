@@ -1,0 +1,77 @@
+<script lang="ts">
+  import { assToHex } from './fields';
+
+  type Subtitles = {
+    font?: string;
+    size?: number;
+    y?: number;
+    color?: string;
+    highlight_color?: string;
+    outline?: number;
+    uppercase?: boolean;
+    words_per_chunk?: number;
+  };
+
+  let {
+    subtitles,
+    splitHeight,
+    family,
+    sample,
+    label,
+  }: {
+    subtitles: Subtitles;
+    /** Height of the facecam part in the split layout, for orientation. */
+    splitHeight: number;
+    /** CSS family of the loaded font file, or null for the browser's fallback. */
+    family: string | null;
+    /** Example words; as many as `words_per_chunk` are shown, the second highlighted. */
+    sample: string;
+    label: string;
+  } = $props();
+
+  const WIDTH = 216; // preview width in px; the video is 1080×1920
+  const scale = WIDTH / 1080;
+
+  /** ASS alpha (00 opaque … FF transparent) as CSS opacity. */
+  const opacity = (ass: string | undefined) =>
+    1 - parseInt(/^&H([0-9a-f]{2})/i.exec(ass ?? '')?.[1] ?? '00', 16) / 255;
+
+  const words = $derived.by(() => {
+    const all = sample.split(/\s+/).filter(Boolean);
+    const n = Math.max(1, Math.min(subtitles.words_per_chunk ?? 2, all.length));
+    return all.slice(0, n).map((w) => (subtitles.uppercase === false ? w : w.toUpperCase()));
+  });
+  const highlighted = $derived(Math.min(1, words.length - 1));
+  // libass sizes fonts by their full line height, CSS by the em box: about 0.8 of it.
+  const fontPx = $derived((subtitles.size ?? 140) * scale * 0.8);
+  const outlinePx = $derived((subtitles.outline ?? 0) * scale * 2);
+</script>
+
+<figure class="flex flex-col items-center gap-2">
+  <div
+    role="img"
+    aria-label={label}
+    class="relative overflow-hidden rounded-lg"
+    style="width: {WIDTH}px; height: {WIDTH *
+      (16 / 9)}px; background: linear-gradient(#2a2f3a 0 {splitHeight *
+      scale}px, #1b4b3a {splitHeight * scale}px 100%);"
+  >
+    <span
+      class="pointer-events-none absolute left-1/2 -translate-x-1/2 -translate-y-1/2 text-center whitespace-nowrap"
+      style="top: {(subtitles.y ?? 1150) * scale}px; font-family: {family
+        ? `'${family}', `
+        : ''}Impact, sans-serif; font-size: {fontPx}px; line-height: 1; -webkit-text-stroke: {outlinePx}px #000; paint-order: stroke fill; text-shadow: {2 *
+        scale}px {2 * scale}px 0 rgb(0 0 0 / 0.6);"
+    >
+      {#each words as word, i (i)}
+        <span
+          style="color: {assToHex(
+            i === highlighted ? (subtitles.highlight_color ?? '') : (subtitles.color ?? ''),
+          )}; opacity: {opacity(i === highlighted ? subtitles.highlight_color : subtitles.color)}"
+        >
+          {word}
+        </span>{i < words.length - 1 ? ' ' : ''}
+      {/each}
+    </span>
+  </div>
+</figure>

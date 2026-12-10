@@ -9,7 +9,9 @@ export type FieldType =
   | { type: 'select'; options: readonly string[] }
   | { type: 'list' }
   | { type: 'color' }
-  | { type: 'folder' };
+  | { type: 'folder' }
+  /** A font family from the fonts in the assets (the current value stays selectable). */
+  | { type: 'font' };
 
 export type Field = { path: string } & FieldType;
 export type Group = { id: string; fields: Field[] };
@@ -116,7 +118,7 @@ export const GROUPS: Group[] = [
     id: 'subtitles',
     fields: [
       p('subtitles.enabled', bool),
-      p('subtitles.font', text),
+      p('subtitles.font', { type: 'font' }),
       p('subtitles.size', int(20, 400, 'px')),
       p('subtitles.words_per_chunk', int(1, 8)),
       p('subtitles.uppercase', bool),
