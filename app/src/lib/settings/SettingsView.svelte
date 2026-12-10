@@ -162,7 +162,11 @@
   function resetGroup(group: Group) {
     if (!defaults) return;
     for (const f of group.fields) {
-      const fallback = f.path.startsWith('app.') ? '' : getPath({ pipeline: defaults }, f.path);
+      const fallback = f.path.startsWith('app.')
+        ? f.type === 'bool'
+          ? false
+          : ''
+        : getPath({ pipeline: defaults }, f.path);
       set(f.path, structuredClone(fallback));
       forget(f.path);
     }

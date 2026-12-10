@@ -15,6 +15,7 @@ pub mod sidecar;
 #[cfg(test)]
 mod test_util;
 pub mod tools;
+mod tray;
 pub mod twitch;
 
 use tracing_subscriber::EnvFilter;
@@ -78,8 +79,13 @@ pub fn run() {
         .manage(commands::DbState::default())
         .setup(|app| {
             commands::init_jobs(app.handle());
+            // Without a tray (e.g. no tray support on this desktop) the app works as before.
+            if let Err(e) = tray::init(app.handle()) {
+                tracing::warn!("no tray icon: {e}");
+            }
             Ok(())
         })
+        .on_window_event(tray::on_window_event)
         .invoke_handler(tauri::generate_handler![
             commands::claude_status,
             commands::claude_login,
@@ -118,6 +124,7 @@ pub fn run() {
             commands::logs_search,
             commands::logs_export,
             commands::logs_open_folder,
+            tray::tray_update,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the Tauri application");

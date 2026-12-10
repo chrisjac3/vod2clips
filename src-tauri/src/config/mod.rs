@@ -48,6 +48,8 @@ pub struct App {
     /// Where the runtime, tools, VOD data, the state DB and logs go; empty means
     /// `%LOCALAPPDATA%\VOD2Clips`.
     pub data_dir: String,
+    /// Closing the window hides it to the tray instead of quitting.
+    pub close_to_tray: bool,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }

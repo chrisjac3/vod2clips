@@ -173,6 +173,7 @@ export const GROUPS: Group[] = [
       { path: 'app.data_dir', type: 'folder' },
     ],
   },
+  { id: 'window', fields: [{ path: 'app.close_to_tray', type: 'bool' }] },
 ];
 
 /** The value at a dotted path (`pipeline.subtitles.size`). */
