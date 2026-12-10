@@ -1,0 +1,287 @@
+use super::*;
+
+fn job(id: &str) -> Job {
+    Job {
+        vod_id: id.to_owned(),
+        reselect: false,
+    }
+}
+
+fn statuses(changes: &[Change]) -> Vec<(&str, VodStatus)> {
+    changes
+        .iter()
+        .map(|c| (c.vod_id.as_str(), c.status))
+        .collect()
+}
+
+fn queue_of(ids: &[&str]) -> Queue {
+    let mut q = Queue::default();
+    for id in ids {
+        assert!(q.enqueue(job(id)).is_some());
+    }
+    q
+}
+
+#[test]
+fn vods_run_one_at_a_time_in_order() {
+    let mut q = queue_of(&["1", "2"]);
+    let (first, change) = q.start_next().unwrap();
+    assert_eq!(first.vod_id, "1");
+    assert_eq!(statuses(&[change]), [("1", VodStatus::Running)]);
+    assert!(q.start_next().is_none(), "only one core run at a time");
+
+    let done = q.finish(Outcome::Done {
+        out_dir: Some("D:/out/1".into()),
+    });
+    assert_eq!(statuses(&done), [("1", VodStatus::Done)]);
+    assert_eq!(done[0].out_dir.as_deref(), Some("D:/out/1"));
+    assert_eq!(q.start_next().unwrap().0.vod_id, "2");
+}
+
+#[test]
+fn enqueue_marks_queued_and_ignores_duplicates() {
+    let mut q = Queue::default();
+    assert_eq!(
+        statuses(&[q.enqueue(job("1")).unwrap()]),
+        [("1", VodStatus::Queued)]
+    );
+    assert!(q.enqueue(job("1")).is_none());
+    assert!(
+        q.enqueue(Job {
+            vod_id: "1".into(),
+            reselect: true
+        })
+        .is_none()
+    );
+    assert!(q.pending()[0].reselect, "a later reselect request sticks");
+
+    q.start_next().unwrap();
+    assert!(
+        q.enqueue(job("1")).is_none(),
+        "the running VOD is not queued again"
+    );
+}
+
+#[test]
+fn a_failed_vod_does_not_stop_the_queue() {
+    let mut q = queue_of(&["1", "2"]);
+    q.start_next().unwrap();
+    let changes = q.finish(Outcome::Failed {
+        message: "vod_failed: boom".into(),
+    });
+    assert_eq!(statuses(&changes), [("1", VodStatus::Error)]);
+    assert_eq!(changes[0].error.as_deref(), Some("vod_failed: boom"));
+    assert_eq!(q.state(), &QueueState::Idle);
+    assert_eq!(q.start_next().unwrap().0.vod_id, "2");
+}
+
+#[test]
+fn stop_leaves_every_vod_resumable() {
+    let mut q = queue_of(&["1", "2", "3"]);
+    q.start_next().unwrap();
+    let waiting = q.stop();
+    assert_eq!(
+        statuses(&waiting),
+        [("2", VodStatus::Open), ("3", VodStatus::Open)]
+    );
+    assert_eq!(q.state(), &QueueState::Stopping { vod_id: "1".into() });
+    assert!(q.start_next().is_none());
+
+    let running = q.finish(Outcome::Cancelled);
+    assert_eq!(statuses(&running), [("1", VodStatus::Open)]);
+    assert_eq!(running[0].error, None);
+    assert_eq!(q.state(), &QueueState::Idle);
+    assert_eq!(q.pending().len(), 0);
+}
+
+#[test]
+fn a_failure_while_stopping_counts_as_stopped() {
+    let mut q = queue_of(&["1"]);
+    q.start_next().unwrap();
+    q.stop();
+    let changes = q.finish(Outcome::Failed {
+        message: "the core was terminated".into(),
+    });
+    assert_eq!(statuses(&changes), [("1", VodStatus::Open)]);
+}
+
+#[test]
+fn an_unexpected_cancel_stops_the_queue() {
+    let mut q = queue_of(&["1", "2"]);
+    q.start_next().unwrap();
+    let changes = q.finish(Outcome::Cancelled);
+    assert_eq!(
+        statuses(&changes),
+        [("1", VodStatus::Open), ("2", VodStatus::Open)]
+    );
+    assert!(q.start_next().is_none());
+}
+
+#[test]
+fn claude_unavailable_pauses_the_queue_and_keeps_the_vods() {
+    let mut q = queue_of(&["1", "2"]);
+    q.start_next().unwrap();
+    let changes = q.finish(Outcome::ClaudeUnavailable {
+        message: "rate limited".into(),
+    });
+    assert_eq!(
+        statuses(&changes),
+        [("1", VodStatus::Error), ("2", VodStatus::Open)]
+    );
+    assert_eq!(changes[0].error.as_deref(), Some("rate limited"));
+    assert_eq!(
+        q.state(),
+        &QueueState::Paused {
+            reason: "rate limited".into()
+        }
+    );
+
+    // Nothing starts while paused, even when VODs are queued again.
+    q.enqueue(job("1")).unwrap();
+    assert!(q.start_next().is_none());
+    q.resume();
+    assert_eq!(q.start_next().unwrap().0.vod_id, "1");
+}
+
+#[test]
+fn an_outcome_without_a_running_vod_changes_nothing() {
+    let mut q = queue_of(&["1"]);
+    assert_eq!(q.finish(Outcome::Cancelled), []);
+    assert_eq!(q.pending().len(), 1);
+}
+
+fn envelope(event: Event) -> Envelope {
+    Envelope {
+        v: 1,
+        ts: "2026-12-10T00:00:00Z".into(),
+        vod: Some("1".into()),
+        event,
+    }
+}
+
+fn error(code: &str, msg: &str) -> Envelope {
+    envelope(Event::Error {
+        code: code.into(),
+        msg: msg.into(),
+        retryable: true,
+    })
+}
+
+fn outcome(events: &[Envelope], exit_code: Option<i32>) -> Outcome {
+    let mut tracker = OutcomeTracker::default();
+    for e in events {
+        tracker.observe(e);
+    }
+    tracker.finish(exit_code)
+}
+
+#[test]
+fn outcomes_follow_the_core_events_and_exit_code() {
+    let vod_done = envelope(Event::VodDone {
+        clips: 3,
+        out_dir: "D:/out/1".into(),
+    });
+    assert_eq!(
+        outcome(std::slice::from_ref(&vod_done), Some(0)),
+        Outcome::Done {
+            out_dir: Some("D:/out/1".into())
+        }
+    );
+    assert_eq!(
+        outcome(&[vod_done], Some(EXIT_CANCELLED)),
+        Outcome::Cancelled
+    );
+    assert_eq!(
+        outcome(
+            &[error("claude_unavailable", "limit"), error("x", "y")],
+            Some(1)
+        ),
+        Outcome::ClaudeUnavailable {
+            message: "limit".into()
+        }
+    );
+    assert_eq!(
+        outcome(&[error("vod_failed", "disk full")], Some(1)),
+        Outcome::Failed {
+            message: "vod_failed: disk full".into()
+        }
+    );
+    assert_eq!(
+        outcome(&[], Some(0)),
+        Outcome::Failed {
+            message: "the core finished without processing the VOD".into()
+        }
+    );
+    assert_eq!(
+        outcome(&[], Some(3)),
+        Outcome::Failed {
+            message: "the core exited with code 3".into()
+        }
+    );
+    assert_eq!(
+        outcome(&[], None),
+        Outcome::Failed {
+            message: "the core was terminated".into()
+        }
+    );
+}
+
+#[test]
+fn changes_are_written_to_the_database() {
+    let db = Db::open_in_memory().unwrap();
+    for id in ["1", "2"] {
+        db.upsert_vod(
+            id,
+            "examplechannel",
+            id,
+            Some(i64::from(id == "2")),
+            None,
+            0,
+        )
+        .unwrap();
+    }
+    let mut q = queue_of(&["1", "2"]);
+    apply(&db, &[q.start_next().unwrap().1], 1).unwrap();
+    assert_eq!(db.vod("1").unwrap().unwrap().status, VodStatus::Running);
+
+    let changes = q.finish(Outcome::Done {
+        out_dir: Some("D:/out/1".into()),
+    });
+    apply(&db, &changes, 2).unwrap();
+    let vod = db.vod("1").unwrap().unwrap();
+    assert_eq!(
+        (vod.status, vod.out_dir.as_deref()),
+        (VodStatus::Done, Some("D:/out/1"))
+    );
+
+    apply(&db, &[Change::failed("2", "boom".into())], 3).unwrap();
+    // Unknown VODs are skipped, not an error.
+    apply(&db, &[Change::to("404", VodStatus::Done)], 3).unwrap();
+    let pending: Vec<_> = db
+        .pending_vods("examplechannel")
+        .unwrap()
+        .into_iter()
+        .map(|v| v.id)
+        .collect();
+    assert_eq!(pending, ["2"]);
+}
+
+#[test]
+fn unfinished_vods_are_reset_after_a_restart() {
+    let db = Db::open_in_memory().unwrap();
+    for (id, status) in [
+        ("1", VodStatus::Queued),
+        ("2", VodStatus::Running),
+        ("3", VodStatus::Done),
+    ] {
+        db.upsert_vod(id, "examplechannel", id, None, None, 0)
+            .unwrap();
+        db.set_vod_status(id, status, None, None, 0).unwrap();
+    }
+    assert_eq!(db.reset_unfinished(5).unwrap(), 2);
+    let status = |id| db.vod(id).unwrap().unwrap().status;
+    assert_eq!(
+        [status("1"), status("2"), status("3")],
+        [VodStatus::Open, VodStatus::Open, VodStatus::Done]
+    );
+}
