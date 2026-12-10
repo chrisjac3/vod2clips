@@ -30,9 +30,7 @@ fn system_check_with(
     platform: &dyn Platform,
     webview2: Option<String>,
 ) -> Result<SystemCheck, String> {
-    let data_dir = platform
-        .local_data_dir()
-        .ok_or("no folder for local app data on this system")?;
+    let data_dir = data_dir(platform)?;
     let nvidia_gpu = platform.has_nvidia_gpu();
     Ok(SystemCheck {
         nvidia_gpu,
@@ -73,6 +71,22 @@ pub enum SaveError {
     Other {
         message: String,
     },
+}
+
+/// The app's data folder: `app.data_dir` from the settings, else the platform's local data folder.
+/// Unreadable settings fall back to the default, so the app can still start and show them.
+pub fn data_dir(platform: &dyn Platform) -> Result<PathBuf, String> {
+    let chosen = store(platform)
+        .ok()
+        .and_then(|s| s.load().ok())
+        .map(|c| c.app.data_dir.trim().to_owned())
+        .filter(|d| !d.is_empty());
+    match chosen {
+        Some(dir) => Ok(PathBuf::from(dir)),
+        None => platform
+            .local_data_dir()
+            .ok_or_else(|| "no folder for local app data on this system".to_owned()),
+    }
 }
 
 pub(super) fn store(platform: &dyn Platform) -> Result<ConfigStore, String> {
@@ -186,6 +200,80 @@ mod tests {
             "{json}"
         );
         assert!(!store.path().exists());
+    }
+
+    /// The real platform with its settings and data folders moved into a temp folder.
+    struct Dirs {
+        config: PathBuf,
+        local: PathBuf,
+    }
+
+    impl Platform for Dirs {
+        fn prepare(&self, cmd: &mut tokio::process::Command) {
+            platform::current().prepare(cmd);
+        }
+        fn contain(
+            &self,
+            child: &tokio::process::Child,
+        ) -> std::io::Result<Box<dyn platform::ProcessGroup>> {
+            platform::current().contain(child)
+        }
+        fn keep_awake(&self) -> platform::Guard {
+            platform::current().keep_awake()
+        }
+        fn hide_console(&self, cmd: &mut tokio::process::Command) {
+            platform::current().hide_console(cmd);
+        }
+        fn open_terminal(
+            &self,
+            program: &Path,
+            args: &[&str],
+        ) -> std::io::Result<tokio::process::Child> {
+            platform::current().open_terminal(program, args)
+        }
+        fn local_data_dir(&self) -> Option<PathBuf> {
+            Some(self.local.clone())
+        }
+        fn config_dir(&self) -> Option<PathBuf> {
+            Some(self.config.clone())
+        }
+        fn free_space(&self, path: &Path) -> Option<u64> {
+            platform::current().free_space(path)
+        }
+        fn has_nvidia_gpu(&self) -> bool {
+            false
+        }
+        fn scheduled_task_exists(&self, _name: &str) -> bool {
+            false
+        }
+    }
+
+    #[test]
+    fn the_data_folder_is_the_chosen_one_or_the_default() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dirs = Dirs {
+            config: tmp.path().join("roaming"),
+            local: tmp.path().join("local"),
+        };
+        // No settings yet: the platform's local data folder.
+        assert_eq!(data_dir(&dirs).unwrap(), dirs.local);
+
+        let store = store(&dirs).unwrap();
+        let mut config = Config::default();
+        config.app.data_dir = "  ".into();
+        save(&store, &config).unwrap();
+        assert_eq!(data_dir(&dirs).unwrap(), dirs.local, "blank means default");
+
+        let chosen = tmp.path().join("D-drive").join("VOD2Clips");
+        config.app.data_dir = chosen.to_string_lossy().into_owned();
+        save(&store, &config).unwrap();
+        assert_eq!(data_dir(&dirs).unwrap(), chosen);
+        let check = system_check_with(&dirs, None).unwrap();
+        assert_eq!(check.data_dir, chosen);
+
+        // Broken settings must not lock the app out of its data.
+        std::fs::write(store.path(), "{ not json").unwrap();
+        assert_eq!(data_dir(&dirs).unwrap(), dirs.local);
     }
 
     #[test]

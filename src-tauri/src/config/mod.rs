@@ -45,6 +45,9 @@ pub struct App {
     pub locale: String,
     /// Where finished clips go; empty means `Videos\VOD2Clips`.
     pub output_dir: String,
+    /// Where the runtime, tools, VOD data, the state DB and logs go; empty means
+    /// `%LOCALAPPDATA%\VOD2Clips`.
+    pub data_dir: String,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }

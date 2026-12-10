@@ -74,7 +74,7 @@ export function installDevMocks() {
           return {
             config: {
               schema_version: 1,
-              app: { locale: '', output_dir: '' },
+              app: { locale: '', output_dir: '', data_dir: '' },
               pipeline: { channel: '' },
             },
             problems: [],

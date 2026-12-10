@@ -28,7 +28,9 @@ const DEFAULT_LOG_FILTER: &str = "info,vod2clips_lib=debug";
 /// The folder of the app's and the core's log files.
 #[must_use]
 pub fn logs_dir() -> Option<std::path::PathBuf> {
-    platform::current().local_data_dir().map(|d| d.join("logs"))
+    commands::data_dir(platform::current().as_ref())
+        .ok()
+        .map(|d| d.join("logs"))
 }
 
 /// Logs to stderr and, when the logs folder is usable, to a daily rolling file there. Keep the

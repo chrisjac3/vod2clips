@@ -41,10 +41,7 @@ pub struct ToolUpdate {
 }
 
 fn tools_dir(platform: &dyn platform::Platform) -> Result<std::path::PathBuf, String> {
-    Ok(platform
-        .local_data_dir()
-        .ok_or("no folder for local app data on this system")?
-        .join("tools"))
+    Ok(super::setup::data_dir(platform)?.join("tools"))
 }
 
 fn status(

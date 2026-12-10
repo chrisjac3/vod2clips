@@ -106,9 +106,7 @@ async fn run_core(
     mut stop: watch::Receiver<bool>,
 ) -> Result<Outcome, String> {
     let platform = platform::current();
-    let local = platform
-        .local_data_dir()
-        .ok_or("no folder for local app data on this system")?;
+    let local = setup::data_dir(platform.as_ref())?;
     let (layout, _) = super::runtime_paths(app, platform.as_ref())?;
     let settings = setup::load(&setup::store(platform.as_ref())?)?;
     let dirs = RunDirs {

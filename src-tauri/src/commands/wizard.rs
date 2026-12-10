@@ -57,9 +57,7 @@ pub async fn import_installation(
     path: PathBuf,
 ) -> Result<ImportOutcome, String> {
     let platform = platform::current();
-    let data_dir = platform
-        .local_data_dir()
-        .ok_or("no folder for local app data on this system")?;
+    let data_dir = super::setup::data_dir(platform.as_ref())?;
     let store = super::setup::store(platform.as_ref())?;
     // Copying can take a while; keep the async workers free.
     tokio::task::block_in_place(|| {

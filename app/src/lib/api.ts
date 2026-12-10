@@ -57,7 +57,7 @@ export type FieldError = { path: string; message: string };
 // The settings document is owned by the Rust backend; the UI edits a few known fields.
 export type Config = {
   schema_version: number;
-  app: { locale: string; output_dir: string; [key: string]: unknown };
+  app: { locale: string; output_dir: string; data_dir: string; [key: string]: unknown };
   pipeline: { channel: string; [key: string]: unknown };
 };
 export type Settings = {

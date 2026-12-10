@@ -142,10 +142,7 @@ fn runtime_paths(
     platform: &dyn platform::Platform,
 ) -> Result<(runtime::Layout, std::path::PathBuf), String> {
     use tauri::Manager;
-    let root = platform
-        .local_data_dir()
-        .ok_or("no folder for local app data on this system")?
-        .join("runtime");
+    let root = setup::data_dir(platform)?.join("runtime");
     let core = app
         .path()
         .resolve("core", tauri::path::BaseDirectory::Resource)
@@ -229,28 +226,29 @@ impl ProgressThrottle {
     }
 }
 
-/// The state database, opened on first use at `<local data>\state.db`.
+/// The state database at `<data folder>\state.db`, opened on first use and again when the data
+/// folder changed.
 #[derive(Default)]
-pub struct DbState(std::sync::Mutex<Option<db::Db>>);
+pub struct DbState(std::sync::Mutex<Option<(std::path::PathBuf, db::Db)>>);
 
 impl DbState {
     fn with<T>(
         &self,
-        folder: impl FnOnce() -> Option<std::path::PathBuf>,
+        dir: Result<std::path::PathBuf, String>,
         f: impl FnOnce(&db::Db) -> Result<T, String>,
     ) -> Result<T, String> {
+        let dir = dir?;
         let mut guard = self.0.lock().map_err(|_| "database lock poisoned")?;
-        if guard.is_none() {
-            let dir = folder().ok_or("no folder for local app data on this system")?;
+        if guard.as_ref().is_none_or(|(open, _)| *open != dir) {
             std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-            *guard =
-                Some(db::Db::open(&dir.join("state.db")).map_err(|e| format!("database: {e}"))?);
+            let db = db::Db::open(&dir.join("state.db")).map_err(|e| format!("database: {e}"))?;
+            *guard = Some((dir, db));
         }
-        f(guard.as_ref().expect("opened above"))
+        f(&guard.as_ref().expect("opened above").1)
     }
 
     fn with_app<T>(&self, f: impl FnOnce(&db::Db) -> Result<T, String>) -> Result<T, String> {
-        self.with(|| platform::current().local_data_dir(), f)
+        self.with(setup::data_dir(platform::current().as_ref()), f)
     }
 }
 
@@ -303,27 +301,36 @@ mod tests {
         )
         .unwrap();
         let report = state
-            .with(|| Some(dir.clone()), |db| import_usage_file(db, &csv))
+            .with(Ok(dir.clone()), |db| import_usage_file(db, &csv))
             .unwrap();
         assert_eq!(report.imported, 1);
         assert!(dir.join("state.db").is_file());
-        // The second call reuses the open database; the folder callback is not asked again.
+        // The same folder reuses the open database: the row is already there.
         let again = state
-            .with(|| panic!("opened twice"), |db| import_usage_file(db, &csv))
+            .with(Ok(dir.clone()), |db| import_usage_file(db, &csv))
             .unwrap();
         assert_eq!(again.duplicates, 1);
         let missing = state
-            .with(
-                || None,
-                |db| import_usage_file(db, &tmp.path().join("nope.csv")),
-            )
+            .with(Ok(dir.clone()), |db| {
+                import_usage_file(db, &tmp.path().join("nope.csv"))
+            })
             .unwrap_err();
         assert!(missing.contains("nope.csv"), "{missing}");
+
+        // Another data folder opens its own database there.
+        let moved = tmp.path().join("elsewhere");
+        let fresh = state
+            .with(Ok(moved.clone()), |db| import_usage_file(db, &csv))
+            .unwrap();
+        assert_eq!(fresh.imported, 1);
+        assert!(moved.join("state.db").is_file());
     }
 
     #[test]
     fn without_a_data_folder_the_database_reports_it() {
-        let err = DbState::default().with(|| None, |_| Ok(())).unwrap_err();
+        let err = DbState::default()
+            .with(Err("no folder for local app data".into()), |_| Ok(()))
+            .unwrap_err();
         assert!(err.contains("no folder"), "{err}");
     }
 
