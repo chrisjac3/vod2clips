@@ -14,7 +14,7 @@ Please include:
 - steps to reproduce, or a proof of concept
 - the app version and Windows version
 
-You should get an answer within a week. Once a fix is released, the report is published as a security advisory, with credit to you if you want it.
+Once a fix is released, the report is published as a security advisory, with credit to you if you want it.
 
 ## Scope
 
