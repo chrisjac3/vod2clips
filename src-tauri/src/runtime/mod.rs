@@ -30,14 +30,30 @@ impl UvAsset {
     /// The pinned release for the running OS, or `None` where there is no build yet.
     #[must_use]
     pub fn pinned() -> Option<Self> {
-        if !cfg!(all(windows, target_arch = "x86_64")) {
+        // Release digests from GitHub; the archive is a zip on Windows, a tar.gz on macOS.
+        let (target, sha256) = if cfg!(all(windows, target_arch = "x86_64")) {
+            (
+                "x86_64-pc-windows-msvc.zip",
+                "b656d0fee47bfac6d2656743c74131b248aaadcfa7359fa0b0c05b07d8ed576a",
+            )
+        } else if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+            (
+                "aarch64-apple-darwin.tar.gz",
+                "9e859ab62a9ad9a37ad8f33bb6982fd1529f1d6cd166355b77eb30fec703a5e5",
+            )
+        } else if cfg!(all(target_os = "macos", target_arch = "x86_64")) {
+            (
+                "x86_64-apple-darwin.tar.gz",
+                "3d03adbdd9f943190a6cc21042396d084f5389a2f2fdeea947616ed8f39d90f5",
+            )
+        } else {
             return None;
-        }
+        };
         Some(Self {
             url: format!(
-                "https://github.com/astral-sh/uv/releases/download/{UV_VERSION}/uv-x86_64-pc-windows-msvc.zip"
+                "https://github.com/astral-sh/uv/releases/download/{UV_VERSION}/uv-{target}"
             ),
-            sha256: "b656d0fee47bfac6d2656743c74131b248aaadcfa7359fa0b0c05b07d8ed576a".into(),
+            sha256: sha256.into(),
         })
     }
 }
@@ -393,7 +409,54 @@ impl<'a> Installer<'a> {
 }
 
 /// Write the archive's executables into `dir`, flat. Entries with `..` or absolute paths are skipped.
-fn extract_binaries(zip_bytes: &[u8], dir: &Path) -> Result<(), RuntimeError> {
+fn extract_binaries(bytes: &[u8], dir: &Path) -> Result<(), RuntimeError> {
+    #[cfg(target_os = "macos")]
+    if bytes.starts_with(&[0x1f, 0x8b]) {
+        return extract_tar_gz(bytes, dir);
+    }
+    extract_zip(bytes, dir)
+}
+
+/// The uv release for macOS: `uv-<target>/uv` and `uvx` in a tar.gz, written flat and executable.
+#[cfg(target_os = "macos")]
+fn extract_tar_gz(bytes: &[u8], dir: &Path) -> Result<(), RuntimeError> {
+    let bad = |e: std::io::Error| RuntimeError::Download(format!("unreadable archive: {e}"));
+    let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(bytes));
+    for entry in archive.entries().map_err(bad)? {
+        let mut entry = entry.map_err(bad)?;
+        if !entry.header().entry_type().is_file() {
+            continue;
+        }
+        // Only the bare file name is used, so `..` or absolute paths cannot leave `dir`.
+        let Some(name) = entry
+            .path()
+            .map_err(bad)?
+            .file_name()
+            .map(ToOwned::to_owned)
+        else {
+            continue;
+        };
+        if Path::new(&name).extension().is_some() {
+            continue; // README.md, LICENSE files with a suffix: not executables
+        }
+        let mut data = Vec::new();
+        entry.read_to_end(&mut data).map_err(bad)?;
+        write_executable(&dir.join(name), &data)?;
+    }
+    Ok(())
+}
+
+fn write_executable(path: &Path, data: &[u8]) -> std::io::Result<()> {
+    std::fs::write(path, data)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))?;
+    }
+    Ok(())
+}
+
+fn extract_zip(zip_bytes: &[u8], dir: &Path) -> Result<(), RuntimeError> {
     let bad = |e: zip::result::ZipError| RuntimeError::Download(format!("unreadable archive: {e}"));
     let mut archive = zip::ZipArchive::new(std::io::Cursor::new(zip_bytes)).map_err(bad)?;
     for i in 0..archive.len() {
@@ -417,7 +480,7 @@ fn extract_binaries(zip_bytes: &[u8], dir: &Path) -> Result<(), RuntimeError> {
         }
         let mut data = Vec::new();
         entry.read_to_end(&mut data)?;
-        std::fs::write(dir.join(name), data)?;
+        write_executable(&dir.join(name), &data)?;
     }
     Ok(())
 }

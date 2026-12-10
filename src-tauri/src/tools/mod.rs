@@ -49,25 +49,35 @@ pub fn pinned() -> Vec<Asset> {
         unpack: Unpack::File(name),
         repo: None,
     };
-    vec![
-        Asset {
-            id: "ffmpeg",
-            version: "9.1",
-            url: "https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip".into(),
-            sha256: "b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd",
-            size: 119_467_219,
-            unpack: Unpack::Zip(&["ffmpeg.exe", "ffprobe.exe", "LICENSE"]),
-            repo: Some("GyanD/codexffmpeg"),
-        },
-        Asset {
+    let mut assets = Vec::new();
+    // Only Windows has a pinned ffmpeg build; elsewhere ffmpeg comes from PATH (#37).
+    #[cfg(windows)]
+    assets.push(Asset {
+        id: "ffmpeg",
+        version: "9.1",
+        url: "https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip".into(),
+        sha256: "b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd",
+        size: 119_467_219,
+        unpack: Unpack::Zip(&["ffmpeg.exe", "ffprobe.exe", "LICENSE"]),
+        repo: Some("GyanD/codexffmpeg"),
+    });
+    if let Some((build, sha256, size)) = twitch_downloader_build() {
+        assets.push(Asset {
             id: "twitch-downloader",
             version: "1.56.6",
-            url: "https://github.com/lay295/TwitchDownloader/releases/download/1.56.6/TwitchDownloaderCLI-1.56.6-Windows-x64.zip".into(),
-            sha256: "5372e234b986989f62063bc5eea9c5875ec55ddced0d01336347371a86722971",
-            size: 39_881_905,
-            unpack: Unpack::Zip(&["TwitchDownloaderCLI.exe", "COPYRIGHT.txt", "THIRD-PARTY-LICENSES.txt"]),
+            url: format!("https://github.com/lay295/TwitchDownloader/releases/download/1.56.6/TwitchDownloaderCLI-1.56.6-{build}.zip"),
+            sha256,
+            size,
+            unpack: Unpack::Zip(if cfg!(windows) {
+                &["TwitchDownloaderCLI.exe", "COPYRIGHT.txt", "THIRD-PARTY-LICENSES.txt"]
+            } else {
+                // The macOS builds hold only the binary.
+                &["TwitchDownloaderCLI"]
+            }),
             repo: Some("lay295/TwitchDownloader"),
-        },
+        });
+    }
+    assets.extend([
         file(
             "yunet",
             "2023mar",
@@ -87,7 +97,34 @@ pub fn pinned() -> Vec<Asset> {
             299_741,
             "rnnoise-cb.rnnn",
         ),
-    ]
+    ]);
+    assets
+}
+
+/// The `TwitchDownloaderCLI` release build for this OS: name suffix, sha256 (GitHub release
+/// digest) and size.
+fn twitch_downloader_build() -> Option<(&'static str, &'static str, u64)> {
+    if cfg!(all(windows, target_arch = "x86_64")) {
+        Some((
+            "Windows-x64",
+            "5372e234b986989f62063bc5eea9c5875ec55ddced0d01336347371a86722971",
+            39_881_905,
+        ))
+    } else if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+        Some((
+            "MacOSArm64",
+            "63d9ec29d3c0a432e56d129892d362e9659c94acf03a0a928521a4e5a5cd9a93",
+            36_780_208,
+        ))
+    } else if cfg!(all(target_os = "macos", target_arch = "x86_64")) {
+        Some((
+            "MacOS-x64",
+            "48e0b3a8d9c6321d46c85b045ec4b6c58b9f344a6955ed18b87d38ac699e1d83",
+            37_602_263,
+        ))
+    } else {
+        None
+    }
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -294,6 +331,12 @@ fn extract(zip: &Path, dir: &Path, names: &[&str]) -> Result<(), String> {
             &mut std::fs::File::create(&tmp).map_err(|e| e.to_string())?,
         )
         .map_err(|e| e.to_string())?;
+        #[cfg(unix)]
+        if Path::new(&name).extension().is_none() {
+            use std::os::unix::fs::PermissionsExt as _;
+            std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o755))
+                .map_err(|e| e.to_string())?;
+        }
         std::fs::rename(&tmp, dir.join(&name)).map_err(|e| e.to_string())?;
         found.push(name);
     }

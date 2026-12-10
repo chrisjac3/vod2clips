@@ -396,3 +396,52 @@ fn system_python_traces() -> (Vec<String>, String) {
     };
     (bin, registry)
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn the_macos_uv_tar_gz_is_extracted_flat_and_executable() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let mut tar = tar::Builder::new(Vec::new());
+    for (name, data) in [
+        ("uv-aarch64-apple-darwin/uv", &b"uv-binary"[..]),
+        ("uv-aarch64-apple-darwin/uvx", b"uvx-binary"),
+        ("uv-aarch64-apple-darwin/README.md", b"docs"),
+    ] {
+        let mut header = tar::Header::new_gnu();
+        header.set_size(data.len() as u64);
+        header.set_mode(0o644);
+        header.set_cksum();
+        tar.append_data(&mut header, name, data).unwrap();
+    }
+    let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    std::io::Write::write_all(&mut gz, &tar.into_inner().unwrap()).unwrap();
+    let bytes = gz.finish().unwrap();
+
+    let tmp = tempfile::tempdir().unwrap();
+    extract_binaries(&bytes, tmp.path()).unwrap();
+    assert_eq!(std::fs::read(tmp.path().join("uv")).unwrap(), b"uv-binary");
+    let mode = std::fs::metadata(tmp.path().join("uvx"))
+        .unwrap()
+        .permissions()
+        .mode();
+    assert_eq!(mode & 0o111, 0o111, "executable");
+    assert!(!tmp.path().join("README.md").exists());
+}
+
+#[test]
+fn uv_is_pinned_where_there_is_a_build() {
+    let asset = UvAsset::pinned();
+    if cfg!(any(
+        all(windows, target_arch = "x86_64"),
+        all(
+            target_os = "macos",
+            any(target_arch = "aarch64", target_arch = "x86_64")
+        )
+    )) {
+        let asset = asset.unwrap();
+        assert!(asset.url.contains(UV_VERSION));
+        assert_eq!(asset.sha256.len(), 64);
+    } else {
+        assert!(asset.is_none());
+    }
+}
