@@ -214,7 +214,12 @@ async fn zips_unpack_only_the_named_files_flat() {
 fn pinned_assets_are_complete() {
     let assets = pinned();
     let ids: Vec<_> = assets.iter().map(|a| a.id).collect();
-    assert_eq!(ids, ["ffmpeg", "twitch-downloader", "yunet", "rnnoise"]);
+    if cfg!(windows) {
+        assert_eq!(ids, ["ffmpeg", "twitch-downloader", "yunet", "rnnoise"]);
+    } else if cfg!(target_os = "macos") {
+        // ffmpeg comes from PATH on macOS.
+        assert_eq!(ids, ["twitch-downloader", "yunet", "rnnoise"]);
+    }
     for a in &assets {
         assert!(a.url.starts_with("https://"), "{}", a.id);
         assert_eq!(a.sha256.len(), 64, "{}", a.id);
@@ -304,7 +309,8 @@ async fn the_update_check_compares_the_latest_tag() {
 }
 
 /// Run with `cargo test real_tools -- --ignored --nocapture`: downloads every pinned asset (about
-/// 160 MB) and checks that the downloaded ffmpeg has the required filters.
+/// 160 MB on Windows, 37 MB on macOS), checks that `TwitchDownloaderCLI` starts and, on Windows,
+/// that the downloaded ffmpeg has the required filters.
 #[tokio::test]
 #[ignore = "downloads from GitHub"]
 async fn real_tools_download() {
@@ -318,9 +324,19 @@ async fn real_tools_download() {
     }
     assert_eq!(tools.missing(&assets), Vec::<&Asset>::new());
     let platform = crate::platform::current();
-    let ffmpeg = probe_ffmpeg(&binary(tmp.path(), "ffmpeg"), platform.as_ref()).await;
-    println!("downloaded ffmpeg: {ffmpeg:?}");
-    assert!(ffmpeg.is_ok());
+    if cfg!(windows) {
+        let ffmpeg = probe_ffmpeg(&binary(tmp.path(), "ffmpeg"), platform.as_ref()).await;
+        println!("downloaded ffmpeg: {ffmpeg:?}");
+        assert!(ffmpeg.is_ok());
+    }
+    // The downloaded binary starts (executable bit, no quarantine).
+    let tdl = std::process::Command::new(binary(tmp.path(), "TwitchDownloaderCLI"))
+        .arg("--version")
+        .output()
+        .unwrap();
+    // Exits with 1 even for --version, so the printed version is the proof that it runs.
+    let out = String::from_utf8_lossy(&tdl.stdout) + String::from_utf8_lossy(&tdl.stderr);
+    assert!(out.contains("TwitchDownloaderCLI 1.56.6"), "{out}");
     println!(
         "system ffmpeg: {:?}",
         probe_ffmpeg(Path::new("ffmpeg"), platform.as_ref()).await
