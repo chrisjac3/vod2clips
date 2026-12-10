@@ -15,6 +15,7 @@
         "log",
         "usage",
         "clip_done",
+        "selection_ready",
         "vod_done",
         "error",
         "done"
@@ -44,6 +45,10 @@
     {
       "if": { "properties": { "type": { "const": "clip_done" } } },
       "then": { "$ref": "#/$defs/clip_done" }
+    },
+    {
+      "if": { "properties": { "type": { "const": "selection_ready" } } },
+      "then": { "$ref": "#/$defs/selection_ready" }
     },
     {
       "if": { "properties": { "type": { "const": "vod_done" } } },
@@ -147,6 +152,11 @@
           "description": "Absolute paths of the rendered versions"
         }
       }
+    },
+    "selection_ready": {
+      "description": "The selection is saved (selection.json) and the run stopped before rendering (--select-only), so the clips can be reviewed first.",
+      "required": ["clips"],
+      "properties": { "clips": { "$ref": "#/$defs/count" } }
     },
     "vod_done": {
       "required": ["clips", "out_dir"],

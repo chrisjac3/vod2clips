@@ -171,7 +171,7 @@ export type CoreEvent = { vod?: string } & (
     }
   | { type: 'clip_done'; index: number; title: string }
   | { type: 'error'; code: string; msg: string }
-  | { type: 'hello' | 'log' | 'usage' | 'vod_done' | 'done' }
+  | { type: 'hello' | 'log' | 'usage' | 'selection_ready' | 'vod_done' | 'done' }
 );
 
 export const vodsApi = {

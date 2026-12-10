@@ -154,6 +154,69 @@ def test_cancel_stops_between_clips_and_keeps_the_vod_open(config, fake_pipeline
     assert (config.parent / "data" / VOD / "selection.json").exists()
 
 
+def test_select_only_stops_before_rendering_and_keeps_the_vod_open(config, fake_pipeline, capsys):
+    assert cli(["run", "--config", str(config), "--vod", VOD, "--select-only", "--json"]) == 0
+    evs = parse(capsys.readouterr().out)
+    assert kinds(evs)[-4:] == ["usage", "stage:select:end", "selection_ready", "done"]
+    ready = next(e for e in evs if e["type"] == "selection_ready")
+    assert ready["clips"] == 2 and ready["vod"] == VOD
+    assert fake_pipeline == []
+    assert (config.parent / "data" / VOD / "selection.json").exists()
+    assert not (config.parent / "data" / "state.json").exists()  # not done until rendered
+
+
+def test_one_clip_is_rendered_again_with_edited_subtitles(config, fake_pipeline, capsys, monkeypatch):
+    assert cli(["run", "--config", str(config), "--vod", VOD, "--json"]) == 0
+    capsys.readouterr()
+    out_dir = next((config.parent / "output").iterdir())
+    sel_file = config.parent / "data" / VOD / "selection.json"
+    clips = json.loads(sel_file.read_text(encoding="utf-8"))
+    edited = [{"start": 31.0, "end": 31.5, "word": " EDITED"}]
+    clips[1]["words"] = edited
+    clips[1]["overlay"] = "NEW HOOK"
+    sel_file.write_text(json.dumps(clips), encoding="utf-8")
+    fake_pipeline.clear()
+    seen = []
+    original = render.render_clip
+
+    def spy(video, clip, words, *a, **kw):
+        seen.append(words)
+        return original(video, clip, words, *a, **kw)
+
+    monkeypatch.setattr(render, "render_clip", spy)
+    # Another day: the existing output folder is reused.
+    monkeypatch.setattr(main.time, "strftime", lambda fmt: "2099-01-01")
+
+    assert cli(["run", "--config", str(config), "--vod", VOD, "--clips", "2", "--json"]) == 0
+    evs = parse(capsys.readouterr().out)
+    assert [e["index"] for e in evs if e["type"] == "clip_done"] == [2]
+    assert next(e for e in evs if e["type"] == "clip_done")["hook"] == "NEW HOOK"
+    assert fake_pipeline == ["02_second.mp4"]
+    assert seen == [edited]
+    assert next(e for e in evs if e["type"] == "vod_done")["out_dir"] == str(out_dir.resolve())
+    assert sorted(p.name for p in (config.parent / "output").iterdir()) == [out_dir.name]
+    notes = (out_dir / "captions.md").read_text(encoding="utf-8")
+    assert "01_first.mp4" in notes and "02_second.mp4" in notes
+
+
+def test_unknown_clip_numbers_fail_the_vod(config, fake_pipeline, capsys):
+    assert cli(["run", "--config", str(config), "--vod", VOD, "--clips", "3", "--json"]) == 1
+    evs = parse(capsys.readouterr().out)
+    err = next(e for e in evs if e["type"] == "error")
+    assert err["code"] == "vod_failed" and "no clip [3]" in err["msg"]
+    assert fake_pipeline == []
+
+
+@pytest.mark.parametrize(
+    "args",
+    [["--clips", "1"], ["--select-only"], ["--vod", VOD, "--clips", "0"], ["--vod", VOD, "--clips", "x"]],
+)
+def test_review_arguments_are_checked(config, args):
+    with pytest.raises(SystemExit) as exc:
+        cli(["run", "--config", str(config), *args])
+    assert exc.value.code == 2
+
+
 def test_claude_failure_becomes_a_retryable_error(config, fake_pipeline, capsys, monkeypatch):
     def fail(*a, **kw):
         raise RuntimeError("usage limit reached")

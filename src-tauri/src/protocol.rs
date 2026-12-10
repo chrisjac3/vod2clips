@@ -68,6 +68,10 @@ pub enum Event {
         end: f64,
         files: Vec<String>,
     },
+    /// The selection is saved and the run stopped before rendering (`--select-only`).
+    SelectionReady {
+        clips: u32,
+    },
     VodDone {
         clips: u32,
         out_dir: String,

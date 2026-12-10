@@ -19,7 +19,7 @@ from typing import Any, Literal, TextIO
 from . import __version__
 
 PROTOCOL_MAJOR = 1
-PROTOCOL_VERSION = f"{PROTOCOL_MAJOR}.0"
+PROTOCOL_VERSION = f"{PROTOCOL_MAJOR}.1"
 PROGRESS_INTERVAL_S = 0.25  # at most 4 progress events per second and stage
 
 Stage = Literal[
@@ -159,6 +159,9 @@ class Emitter:
             end=end,
             files=[str(f) for f in files],
         )
+
+    def selection_ready(self, *, clips: int) -> None:
+        self.emit("selection_ready", clips=clips)
 
     def vod_done(self, *, clips: int, out_dir: str) -> None:
         self.emit("vod_done", clips=clips, out_dir=str(out_dir))
