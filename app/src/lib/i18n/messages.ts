@@ -158,6 +158,23 @@ export const en = {
   'vods.stage.cleanup': 'Cleaning up',
   'vods.keyboard_hint':
     'Arrow keys move between VODs, Space selects, Shift+Space selects a range, Ctrl+A selects all.',
+  'dashboard.current': 'Processing',
+  'dashboard.starting': 'Starting…',
+  'dashboard.eta_soon': 'almost done',
+  'dashboard.eta_min': '{m} min left',
+  'dashboard.eta_h': '{h} h {m} min left',
+  'dashboard.idle': 'Nothing is running',
+  'dashboard.idle_body': 'Process all open VODs, or pick single VODs in the VODs view.',
+  'dashboard.to_vods': 'Open VODs',
+  'dashboard.usage': 'Claude Code usage',
+  'dashboard.usage.run': 'Current run',
+  'dashboard.usage.5h': 'Last 5 hours',
+  'dashboard.usage.today': 'Today',
+  'dashboard.usage.7d': 'Last 7 days',
+  'dashboard.tokens': 'tokens',
+  'dashboard.calls': 'Calls: {n}',
+  'dashboard.usage_hint':
+    'Tokens as reported by Claude Code, cache included. The amount is what the same usage would cost with the API; with a subscription you pay your plan, not this.',
 } as const;
 
 export type MessageKey = keyof typeof en;
@@ -325,4 +342,21 @@ export const de: Messages = {
   'vods.stage.cleanup': 'Aufräumen',
   'vods.keyboard_hint':
     'Pfeiltasten wechseln zwischen VODs, Leertaste wählt aus, Umschalt+Leertaste wählt einen Bereich, Strg+A wählt alle.',
+  'dashboard.current': 'In Arbeit',
+  'dashboard.starting': 'Startet …',
+  'dashboard.eta_soon': 'gleich fertig',
+  'dashboard.eta_min': 'noch {m} min',
+  'dashboard.eta_h': 'noch {h} h {m} min',
+  'dashboard.idle': 'Gerade läuft nichts',
+  'dashboard.idle_body': 'Verarbeite alle offenen VODs oder wähle einzelne in der VOD-Ansicht.',
+  'dashboard.to_vods': 'VODs öffnen',
+  'dashboard.usage': 'Nutzung von Claude Code',
+  'dashboard.usage.run': 'Aktueller Lauf',
+  'dashboard.usage.5h': 'Letzte 5 Stunden',
+  'dashboard.usage.today': 'Heute',
+  'dashboard.usage.7d': 'Letzte 7 Tage',
+  'dashboard.tokens': 'Tokens',
+  'dashboard.calls': 'Aufrufe: {n}',
+  'dashboard.usage_hint':
+    'Tokens laut Claude Code, inklusive Cache. Der Betrag entspricht den API-Kosten derselben Nutzung; mit einem Abo zahlst du deinen Tarif, nicht diesen Betrag.',
 };

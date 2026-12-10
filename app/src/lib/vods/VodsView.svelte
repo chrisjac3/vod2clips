@@ -15,23 +15,19 @@
 
   const vods = $derived(list?.vods ?? []);
   const order = $derived(vods.map((v) => v.id));
-  const live = $derived(new Set(list?.live ?? []));
+  const live = $derived(new Set(queue.live));
   const jobs = $derived(queue.jobs);
   const progress = $derived(queue.progress);
   const runningId = $derived(queue.runningId);
   const allSelected = $derived(order.length > 0 && order.every((id) => selected.has(id)));
-  // Oldest first, like `--all`; VODs of a running stream are not finished yet.
-  const processable = $derived(
-    vods
-      .filter((v) => (v.status === 'open' || v.status === 'error') && !live.has(v.id))
-      .map((v) => v.id)
-      .reverse(),
-  );
+  const processable = $derived(queue.processable(vods));
 
   function show(next: VodList) {
     list = next;
     selected = selection.keep(order);
     queue.titles = Object.fromEntries(next.vods.map((v) => [v.id, v.title]));
+    // Only a refresh from Twitch knows which VODs are live.
+    if (next.source !== 'db') queue.live = next.live;
   }
 
   async function load() {
@@ -75,9 +71,12 @@
   }
 
   async function processOpen() {
-    const ids = processable;
-    await act(() => vodsApi.enqueue(ids, false));
-    if (!error) notice = t('vods.queued_n', { n: ids.length });
+    error = '';
+    try {
+      notice = t('vods.queued_n', { n: await queue.processOpen(vods) });
+    } catch (e) {
+      error = errorText(e);
+    }
   }
 
   function onRowKey(event: KeyboardEvent, index: number) {
