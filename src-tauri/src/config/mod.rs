@@ -52,8 +52,36 @@ pub struct App {
     pub close_to_tray: bool,
     /// A desktop notification when a VOD is done or failed (while the window is not focused).
     pub notifications: bool,
+    /// How new VODs are checked for daily (#30).
+    pub daily_check: DailyCheck,
+    /// When the scheduled task runs, `HH:MM` (24 h).
+    pub daily_check_time: String,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
+}
+
+/// How VOD2Clips looks for new VODs every day.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum DailyCheck {
+    /// Only when the user starts it.
+    #[default]
+    Off,
+    /// A Windows scheduled task starts the app without a window (`--check`).
+    Task,
+    /// The app starts with Windows into the tray and checks once a day.
+    Autostart,
+}
+
+/// `HH:MM` (24 h) as hour and minute.
+#[must_use]
+pub fn parse_time(text: &str) -> Option<(u8, u8)> {
+    let (h, m) = text.trim().split_once(':')?;
+    if h.len() != 2 || m.len() != 2 {
+        return None;
+    }
+    let (h, m): (u8, u8) = (h.parse().ok()?, m.parse().ok()?);
+    (h < 24 && m < 60).then_some((h, m))
 }
 
 impl Default for App {
@@ -64,6 +92,8 @@ impl Default for App {
             data_dir: String::new(),
             close_to_tray: false,
             notifications: true,
+            daily_check: DailyCheck::Off,
+            daily_check_time: "06:00".into(),
             extra: Map::new(),
         }
     }
@@ -293,7 +323,14 @@ pub fn validate(config: &Config) -> Vec<FieldError> {
     check_selection(&config.pipeline, &mut c);
     check_video(&config.pipeline, &mut c);
     check_audio(&config.pipeline, &mut c);
-    c.0
+    let mut errors = c.0;
+    if parse_time(&config.app.daily_check_time).is_none() {
+        errors.push(FieldError {
+            path: "app.daily_check_time".into(),
+            message: "must be a time like 06:00".into(),
+        });
+    }
+    errors
 }
 
 fn check_source(p: &Pipeline, c: &mut Checker) {
