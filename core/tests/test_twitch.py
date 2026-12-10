@@ -115,3 +115,16 @@ def test_stream_start_comes_from_the_archive_thumbnail(monkeypatch):
     assert twitch.list_vod_details("twitchdev", 1)[0]["created_at"] == 1_729_103_477_000
     assert twitch._started_from_thumbnail("https://example.com/x.jpg") is None
     assert twitch._started_from_thumbnail(None) is None
+
+
+def test_list_command_output_is_ascii_for_any_console(monkeypatch, capsys):
+    import json
+
+    from vod2clips_core.__main__ import main
+
+    title = "Advent \U0001f384 stream"
+    _fake_ytdlp(monkeypatch, [{"id": "v5", "title": title, "timestamp": NOW, "duration": 60}], {})
+    assert main(["list", "--channel", "examplechannel", "--limit", "3"]) == 0
+    out = capsys.readouterr().out
+    out.encode("cp1252")  # a Windows console without UTF-8 can print it
+    assert json.loads(out)[0]["title"] == title

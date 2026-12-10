@@ -34,7 +34,8 @@ def main(argv: list[str] | None = None) -> int:
         except Exception as e:  # noqa: BLE001
             print(f"could not list the VODs of '{args.channel}': {str(e)[-500:]}", file=sys.stderr)
             return 2
-        print(json.dumps(vods, ensure_ascii=False))
+        # ASCII escapes: the console code page (cp1252) cannot print emoji in titles.
+        print(json.dumps(vods))
         return 0
     build_parser().print_help()
     return 0
