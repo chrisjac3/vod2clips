@@ -135,7 +135,26 @@ export function installDevMocks() {
         case 'vods_refresh':
           return vodList;
         case 'jobs_state':
-          return running;
+          return params.get('state') === 'idle'
+            ? { state: { state: 'idle' }, pending: [] }
+            : running;
+        case 'usage_summary': {
+          const totals = (calls: number, cost: number) => ({
+            calls,
+            input: 41_000 * calls,
+            cache_write: 18_000 * calls,
+            cache_read: 260_000 * calls,
+            output: 2_400 * calls,
+            cost_usd: cost,
+            duration_s: 95 * calls,
+          });
+          return {
+            current_run: totals(1, 0.38),
+            last_5h: totals(2, 0.71),
+            today: totals(3, 1.04),
+            last_7_days: totals(14, 4.86),
+          };
+        }
         case 'logs_search': {
           const order = ['trace', 'debug', 'info', 'warn', 'error'];
           const { query, level } = args as { query: string; level: string | null };
@@ -164,7 +183,15 @@ export function installDevMocks() {
     // The running VOD's progress, as the queue would send it.
     setTimeout(() => {
       void emit('jobs://events', [
-        { type: 'progress', vod: vods[1]?.id, stage: 'render', pct: 58 },
+        {
+          type: 'progress',
+          vod: vods[1]?.id,
+          stage: 'transcribe',
+          pct: 58,
+          eta_s: 1260,
+          speed: 9.4,
+          unit: 'x',
+        },
       ]);
     }, 300);
   }

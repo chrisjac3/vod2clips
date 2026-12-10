@@ -7,16 +7,26 @@ import {
   vodsApi,
   type JobsSnapshot,
   type StageName,
+  type Vod,
   type VodChange,
 } from '../api';
 
-export type Progress = { vod: string; stage: StageName; pct: number | null };
+export type Progress = {
+  vod: string;
+  stage: StageName;
+  pct: number | null;
+  eta_s?: number | null | undefined;
+  speed?: number | null | undefined;
+  unit?: string | null | undefined;
+};
 
 class QueueStore {
   jobs = $state<JobsSnapshot>({ state: { state: 'idle' }, pending: [] });
   progress = $state<Progress | null>(null);
   /** The VOD list was fetched from Twitch in this session; later it updates from events. */
   refreshed = false;
+  /** VODs of a stream that is still running (from the last refresh); never queued. */
+  live = $state<string[]>([]);
   /** Titles of known VODs, for the status bar. */
   titles = $state<Record<string, string>>({});
   #changeListeners = new Set<(changes: VodChange[]) => void>();
@@ -49,7 +59,14 @@ class QueueStore {
           if (e.type === 'stage' && e.state === 'start') {
             this.progress = { vod: e.vod, stage: e.name, pct: null };
           } else if (e.type === 'progress') {
-            this.progress = { vod: e.vod, stage: e.stage, pct: e.pct };
+            this.progress = {
+              vod: e.vod,
+              stage: e.stage,
+              pct: e.pct,
+              eta_s: e.eta_s,
+              speed: e.speed,
+              unit: e.unit,
+            };
           }
         }
       }),
@@ -75,12 +92,28 @@ class QueueStore {
     return { title: this.titles[id] ?? id, pct: p?.pct ?? 0 };
   }
 
+  /** Open and failed VODs, oldest first (like `--all`), without VODs of a running stream. */
+  processable(vods: readonly Vod[]): string[] {
+    return vods
+      .filter((v) => (v.status === 'open' || v.status === 'error') && !this.live.includes(v.id))
+      .map((v) => v.id)
+      .reverse();
+  }
+
+  /** Queue every processable VOD; returns how many. */
+  async processOpen(vods: readonly Vod[]): Promise<number> {
+    const ids = this.processable(vods);
+    this.jobs = await vodsApi.enqueue(ids, false);
+    return ids.length;
+  }
+
   /** Reset for tests. */
   reset() {
     this.jobs = { state: { state: 'idle' }, pending: [] };
     this.progress = null;
     this.titles = {};
     this.refreshed = false;
+    this.live = [];
     this.#changeListeners.clear();
     this.#started = null;
   }
