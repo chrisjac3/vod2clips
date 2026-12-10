@@ -19,6 +19,7 @@
   import type { MessageKey } from './lib/i18n/messages';
   import LogsView from './lib/logs/LogsView.svelte';
   import { nav, type View } from './lib/nav.svelte';
+  import { listenToTray, syncTray, trayState } from './lib/tray.svelte';
   import { queue } from './lib/vods/queue.svelte';
   import VodsView from './lib/vods/VodsView.svelte';
   import Wizard from './lib/wizard/Wizard.svelte';
@@ -37,6 +38,13 @@
   // Queue events also reach the status bar when the VODs view is not open.
   $effect(() => {
     if (wizard.finished) void queue.start();
+  });
+
+  // The tray follows the language and the queue; its actions need a finished setup.
+  $effect(() => {
+    if (!wizard.finished) return;
+    void listenToTray();
+    syncTray(trayState());
   });
 
   const current = $derived(views[nav.view]);

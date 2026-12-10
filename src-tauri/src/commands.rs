@@ -21,6 +21,14 @@ pub use jobs::*;
 pub use logs::*;
 pub use setup::*;
 pub use wizard::*;
+
+/// Whether closing the window should hide it to the tray (`app.close_to_tray`).
+#[must_use]
+pub fn close_to_tray_enabled() -> bool {
+    setup::store(platform::current().as_ref())
+        .and_then(|s| s.load().map_err(|e| e.to_string()))
+        .is_ok_and(|c| c.app.close_to_tray)
+}
 mod vods;
 pub use vods::*;
 

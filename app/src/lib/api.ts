@@ -57,7 +57,13 @@ export type FieldError = { path: string; message: string };
 // The settings document is owned by the Rust backend; the UI edits a few known fields.
 export type Config = {
   schema_version: number;
-  app: { locale: string; output_dir: string; data_dir: string; [key: string]: unknown };
+  app: {
+    locale: string;
+    output_dir: string;
+    data_dir: string;
+    close_to_tray?: boolean;
+    [key: string]: unknown;
+  };
   pipeline: { channel: string; [key: string]: unknown };
 };
 export type Settings = {
@@ -174,6 +180,22 @@ export const vodsApi = {
   stop: () => invoke<JobsSnapshot>('jobs_stop'),
   resume: () => invoke<JobsSnapshot>('jobs_resume'),
 };
+
+export type TrayUpdate = {
+  labels: { open: string; process: string; stop: string; quit: string };
+  tooltip: string;
+  canProcess: boolean;
+  canStop: boolean;
+};
+
+export const trayApi = {
+  update: (u: TrayUpdate) => invoke<null>('tray_update', u),
+};
+
+/** The tray menu's "process open VODs". */
+export function onTrayProcess(cb: () => void): Promise<UnlistenFn> {
+  return listen('tray://process', () => cb());
+}
 
 export function onJobsState(cb: (s: JobsSnapshot) => void): Promise<UnlistenFn> {
   return listen<JobsSnapshot>('jobs://state', (e) => cb(e.payload));

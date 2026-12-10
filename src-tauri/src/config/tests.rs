@@ -39,6 +39,18 @@ fn defaults_match_the_original_pipeline() {
 }
 
 #[test]
+fn close_to_tray_is_off_by_default_and_round_trips() {
+    let config = parse(json!({ "schema_version": 1 })).unwrap();
+    assert!(!config.app.close_to_tray);
+    let config = parse(json!({ "schema_version": 1, "app": { "close_to_tray": true } })).unwrap();
+    assert!(config.app.close_to_tray);
+    assert_eq!(
+        serde_json::to_value(&config).unwrap()["app"]["close_to_tray"],
+        json!(true)
+    );
+}
+
+#[test]
 fn unknown_keys_survive_at_every_level() {
     let mut doc = json!({ "schema_version": 1, "future": [1], "pipeline": original() });
     doc["pipeline"]["new_option"] = json!("x");

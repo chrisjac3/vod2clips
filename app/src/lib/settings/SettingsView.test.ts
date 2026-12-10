@@ -163,6 +163,21 @@ describe('settings view', () => {
     expect(subtitles['color']).toBe('&H00FFFFFF');
   });
 
+  it('turns close-to-tray on and resets it to off', async () => {
+    const user = userEvent.setup();
+    render(App);
+    const toggle = await screen.findByRole('checkbox', { name: 'Close to tray' });
+    expect(toggle).not.toBeChecked();
+    await user.click(toggle);
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    const app = () => (saved.at(-1) as { app: Record<string, unknown> }).app;
+    expect(app()['close_to_tray']).toBe(true);
+    await user.click(screen.getByRole('button', { name: 'Reset Window to defaults' }));
+    expect(toggle).not.toBeChecked();
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(app()['close_to_tray']).toBe(false);
+  });
+
   it('edits colours, lists and folders', async () => {
     const user = userEvent.setup();
     render(App);
