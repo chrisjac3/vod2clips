@@ -14,6 +14,51 @@ mod windows;
 /// Held while a job runs; dropping it ends the effect (e.g. the system may sleep again).
 pub type Guard = Box<dyn Send>;
 
+/// The scheduled task of the original pipeline. VOD2Clips may look for it but never creates,
+/// changes or deletes it (hard rule 1).
+pub const LEGACY_TASK: &str = "TwitchTikTokClips";
+
+/// A program with arguments, as the scheduler or autostart starts it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Launch {
+    pub program: PathBuf,
+    pub args: Vec<String>,
+}
+
+impl Launch {
+    /// One command line: the program quoted, then the arguments (which must not need quoting).
+    #[must_use]
+    pub fn command_line(&self) -> String {
+        let mut line = format!("\"{}\"", self.program.display());
+        for arg in &self.args {
+            line.push(' ');
+            line.push_str(arg);
+        }
+        line
+    }
+}
+
+/// Refuse any scheduler change to the original pipeline's task.
+///
+/// # Errors
+/// When `name` is [`LEGACY_TASK`] (in any case).
+pub fn ensure_not_legacy(name: &str) -> io::Result<()> {
+    if name.trim().eq_ignore_ascii_case(LEGACY_TASK) {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            format!("the task {LEGACY_TASK} belongs to the original pipeline and is never changed"),
+        ));
+    }
+    Ok(())
+}
+
+fn unsupported(what: &str) -> io::Error {
+    io::Error::new(
+        io::ErrorKind::Unsupported,
+        format!("{what} is not implemented on this OS"),
+    )
+}
+
 pub trait Platform: Send + Sync {
     /// Configure a command before spawning (e.g. start suspended, no console window).
     fn prepare(&self, cmd: &mut tokio::process::Command);
@@ -50,6 +95,47 @@ pub trait Platform: Send + Sync {
 
     /// Whether an NVIDIA GPU is present (decides the CUDA extra of the Python runtime, ADR 0003).
     fn has_nvidia_gpu(&self) -> bool;
+
+    /// Whether a scheduled task with this name exists. Only queries; never changes the task.
+    fn scheduled_task_exists(&self, _name: &str) -> bool {
+        false
+    }
+
+    /// Create or replace a task that runs `launch` every day at `hour:minute`, only while the
+    /// user is logged in.
+    ///
+    /// # Errors
+    /// For [`LEGACY_TASK`], or when the scheduler refuses.
+    fn create_daily_task(
+        &self,
+        _name: &str,
+        _launch: &Launch,
+        _hour: u8,
+        _minute: u8,
+    ) -> io::Result<()> {
+        Err(unsupported("the task scheduler"))
+    }
+
+    /// Delete the task; a missing task is not an error.
+    ///
+    /// # Errors
+    /// For [`LEGACY_TASK`], or when the scheduler refuses.
+    fn delete_task(&self, _name: &str) -> io::Result<()> {
+        Err(unsupported("the task scheduler"))
+    }
+
+    /// The command line registered to start at login under `name`, if any.
+    fn autostart(&self, _name: &str) -> Option<String> {
+        None
+    }
+
+    /// Register `launch` to start at login under `name`, or remove the entry with `None`.
+    ///
+    /// # Errors
+    /// When the OS refuses.
+    fn set_autostart(&self, _name: &str, _launch: Option<&Launch>) -> io::Result<()> {
+        Err(unsupported("autostart"))
+    }
 
     /// Show a desktop notification; `on_click` runs when the user clicks it while the app runs.
     /// `app_id` is the installed app's identity (the bundle identifier). Returns whether it was

@@ -19,7 +19,7 @@ use windows::Win32::System::JobObjects::{
 use windows::Win32::System::Power::{ES_CONTINUOUS, ES_SYSTEM_REQUIRED, SetThreadExecutionState};
 use windows::Win32::System::Threading::{OpenThread, ResumeThread, THREAD_SUSPEND_RESUME};
 
-use super::{Guard, Platform, ProcessGroup};
+use super::{Guard, Launch, Platform, ProcessGroup, ensure_not_legacy};
 
 const CREATE_SUSPENDED: u32 = 0x0000_0004;
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -28,6 +28,38 @@ const CREATE_NEW_CONSOLE: u32 = 0x0000_0010;
 const NVIDIA: u32 = 0x10DE;
 
 pub struct Windows;
+
+/// The per-user autostart entries.
+const RUN_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
+
+/// Run a short system tool without a console window; an error carries its output.
+fn system_tool(program: &str, args: &[&str]) -> io::Result<String> {
+    use std::os::windows::process::CommandExt as _;
+    let out = std::process::Command::new(program)
+        .args(args)
+        .stdin(std::process::Stdio::null())
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()?;
+    let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
+    if out.status.success() {
+        Ok(stdout)
+    } else {
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        Err(io::Error::other(format!(
+            "{program} failed: {}",
+            stderr.trim().lines().last().unwrap_or(stdout.trim())
+        )))
+    }
+}
+
+/// The value of `name` in `reg query` output (`    name    REG_SZ    value`).
+fn reg_value(output: &str, name: &str) -> Option<String> {
+    output.lines().find_map(|line| {
+        let rest = line.trim_start().strip_prefix(name)?;
+        let rest = rest.trim_start().strip_prefix("REG_SZ")?;
+        Some(rest.trim().to_owned())
+    })
+}
 
 /// Whether this executable runs from Cargo's `target\debug` or `target\release`.
 fn is_dev_build() -> bool {
@@ -172,6 +204,76 @@ impl Platform for Windows {
             .any(|desc| desc.VendorId == NVIDIA)
     }
 
+    fn scheduled_task_exists(&self, name: &str) -> bool {
+        // `/query` only reads; schtasks exits with 1 when the task does not exist.
+        system_tool("schtasks.exe", &["/query", "/tn", name]).is_ok()
+    }
+
+    fn create_daily_task(
+        &self,
+        name: &str,
+        launch: &Launch,
+        hour: u8,
+        minute: u8,
+    ) -> io::Result<()> {
+        ensure_not_legacy(name)?;
+        let time = format!("{hour:02}:{minute:02}");
+        // No /ru: the task belongs to the current user. /it: it runs only while that user is
+        // logged in, which is also where the Claude Code login lives.
+        system_tool(
+            "schtasks.exe",
+            &[
+                "/create",
+                "/tn",
+                name,
+                "/tr",
+                &launch.command_line(),
+                "/sc",
+                "daily",
+                "/st",
+                &time,
+                "/it",
+                "/f",
+            ],
+        )
+        .map(drop)
+    }
+
+    fn delete_task(&self, name: &str) -> io::Result<()> {
+        ensure_not_legacy(name)?;
+        if !self.scheduled_task_exists(name) {
+            return Ok(());
+        }
+        system_tool("schtasks.exe", &["/delete", "/tn", name, "/f"]).map(drop)
+    }
+
+    fn autostart(&self, name: &str) -> Option<String> {
+        let out = system_tool("reg.exe", &["query", RUN_KEY, "/v", name]).ok()?;
+        reg_value(&out, name)
+    }
+
+    fn set_autostart(&self, name: &str, launch: Option<&Launch>) -> io::Result<()> {
+        match launch {
+            Some(launch) => system_tool(
+                "reg.exe",
+                &[
+                    "add",
+                    RUN_KEY,
+                    "/v",
+                    name,
+                    "/t",
+                    "REG_SZ",
+                    "/d",
+                    &launch.command_line(),
+                    "/f",
+                ],
+            )
+            .map(drop),
+            None if self.autostart(name).is_none() => Ok(()),
+            None => system_tool("reg.exe", &["delete", RUN_KEY, "/v", name, "/f"]).map(drop),
+        }
+    }
+
     fn notify(
         &self,
         app_id: &str,
@@ -234,5 +336,67 @@ impl Platform for Windows {
             })
             .expect("spawn keep-awake thread");
         Box::new(tx)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::platform::LEGACY_TASK;
+
+    /// The original pipeline's task as XML, or `None` when it does not exist (read only).
+    fn legacy_task_xml() -> Option<String> {
+        system_tool("schtasks.exe", &["/query", "/tn", LEGACY_TASK, "/xml"]).ok()
+    }
+
+    fn launch() -> Launch {
+        Launch {
+            program: PathBuf::from(r"C:\Windows\System32\cmd.exe"),
+            args: vec!["/c".into(), "exit".into()],
+        }
+    }
+
+    #[test]
+    fn reg_query_output_is_parsed() {
+        let out = "\r\nHKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\r\n    VOD2Clips    REG_SZ    \"C:\\Apps\\VOD2Clips.exe\" --autostart\r\n\r\n";
+        assert_eq!(
+            reg_value(out, "VOD2Clips").as_deref(),
+            Some(r#""C:\Apps\VOD2Clips.exe" --autostart"#)
+        );
+        assert_eq!(reg_value(out, "Other"), None);
+    }
+
+    #[test]
+    fn daily_task_round_trip_leaves_the_original_task_alone() {
+        let before = legacy_task_xml();
+        let name = format!("VOD2Clips test {}", std::process::id());
+        let w = Windows;
+        assert!(!w.scheduled_task_exists(&name));
+        w.create_daily_task(&name, &launch(), 6, 30).unwrap();
+        assert!(w.scheduled_task_exists(&name));
+        // Creating again replaces it.
+        w.create_daily_task(&name, &launch(), 7, 0).unwrap();
+        w.delete_task(&name).unwrap();
+        assert!(!w.scheduled_task_exists(&name));
+        w.delete_task(&name).unwrap(); // already gone: fine
+
+        assert!(w.create_daily_task(LEGACY_TASK, &launch(), 6, 0).is_err());
+        assert!(w.delete_task(LEGACY_TASK).is_err());
+        assert_eq!(legacy_task_xml(), before, "the original task is unchanged");
+    }
+
+    #[test]
+    fn autostart_round_trip() {
+        let name = format!("VOD2Clips test {}", std::process::id());
+        let w = Windows;
+        assert_eq!(w.autostart(&name), None);
+        w.set_autostart(&name, Some(&launch())).unwrap();
+        assert_eq!(
+            w.autostart(&name).as_deref(),
+            Some(r#""C:\Windows\System32\cmd.exe" /c exit"#)
+        );
+        w.set_autostart(&name, None).unwrap();
+        assert_eq!(w.autostart(&name), None);
+        w.set_autostart(&name, None).unwrap(); // already gone: fine
     }
 }

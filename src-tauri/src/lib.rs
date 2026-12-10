@@ -12,6 +12,7 @@ pub mod platform;
 pub mod protocol;
 pub mod queue;
 pub mod runtime;
+pub mod schedule;
 pub mod sidecar;
 #[cfg(test)]
 mod test_util;

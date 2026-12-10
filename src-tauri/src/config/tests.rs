@@ -57,6 +57,24 @@ fn close_to_tray_is_off_by_default_and_round_trips() {
 }
 
 #[test]
+fn daily_check_is_off_and_its_time_is_checked() {
+    let config = parse(json!({ "schema_version": 1 })).unwrap();
+    assert_eq!(config.app.daily_check, DailyCheck::Off);
+    assert_eq!(parse_time(&config.app.daily_check_time), Some((6, 0)));
+    let mut config =
+        parse(json!({ "schema_version": 1, "app": { "daily_check": "task", "daily_check_time": "23:59" } }))
+            .unwrap();
+    assert_eq!(config.app.daily_check, DailyCheck::Task);
+    assert_eq!(validate(&config), []);
+    for bad in ["24:00", "6:00", "06:60", "noon", ""] {
+        config.app.daily_check_time = bad.into();
+        let errors = validate(&config);
+        assert_eq!(errors[0].path, "app.daily_check_time", "{bad}");
+    }
+    assert!(parse(json!({ "schema_version": 1, "app": { "daily_check": "hourly" } })).is_err());
+}
+
+#[test]
 fn unknown_keys_survive_at_every_level() {
     let mut doc = json!({ "schema_version": 1, "future": [1], "pipeline": original() });
     doc["pipeline"]["new_option"] = json!("x");
