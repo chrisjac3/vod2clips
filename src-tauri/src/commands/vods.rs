@@ -40,11 +40,18 @@ pub async fn vods_list(db: tauri::State<'_, DbState>) -> Result<VodList, String>
 /// Ask Twitch for the channel's past broadcasts and save them; status and output stay as they
 /// are. Uses Helix when logged in, otherwise the core's `list` (yt-dlp).
 #[tauri::command]
-pub async fn vods_refresh(
-    app: tauri::AppHandle,
-    twitch: tauri::State<'_, TwitchState>,
-    db: tauri::State<'_, DbState>,
-) -> Result<VodList, String> {
+pub async fn vods_refresh(app: tauri::AppHandle) -> Result<VodList, String> {
+    refresh_vods(&app).await
+}
+
+/// What `vods_refresh` does, also for the daily check.
+///
+/// # Errors
+/// No channel set, or neither Twitch nor the core could list the VODs.
+pub async fn refresh_vods(app: &tauri::AppHandle) -> Result<VodList, String> {
+    use tauri::Manager as _;
+    let twitch = app.state::<TwitchState>();
+    let db = app.state::<DbState>();
     let channel = channel()?;
     let (found, source) = match twitch.auth.access_token().await {
         Ok(token) => {
@@ -52,11 +59,11 @@ pub async fn vods_refresh(
             match helix.vods(&token, &channel, LIMIT).await {
                 Ok(vods) => (vods, "helix"),
                 // An expired or revoked login should not hide the list.
-                Err(HelixError::Unauthorized) => (core_list(&app, &channel).await?, "core"),
+                Err(HelixError::Unauthorized) => (core_list(app, &channel).await?, "core"),
                 Err(e) => return Err(e.to_string()),
             }
         }
-        Err(_) => (core_list(&app, &channel).await?, "core"),
+        Err(_) => (core_list(app, &channel).await?, "core"),
     };
     let now = chrono::Utc::now().timestamp_millis();
     let vods = db.with_app(|db| save(db, &channel, &found, now).map_err(|e| e.to_string()))?;

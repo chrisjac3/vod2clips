@@ -1,6 +1,7 @@
 //! VOD2Clips desktop backend.
 
 pub mod assets;
+mod check;
 pub mod claude;
 mod commands;
 pub mod config;
@@ -72,19 +73,25 @@ fn init_tracing() -> Option<tracing_appender::non_blocking::WorkerGuard> {
 pub fn run() {
     let _log_guard = init_tracing();
     tracing::info!(version = env!("CARGO_PKG_VERSION"), "starting {APP_NAME}");
+    let start = check::Start::from_args(std::env::args());
     tauri::Builder::default()
+        // First, so a second start never gets further than handing over its arguments.
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            check::on_second_start(app, &args);
+        }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(commands::TwitchState::new())
         .manage(commands::RuntimeLock::default())
         .manage(commands::ToolsLock::default())
         .manage(commands::DbState::default())
-        .setup(|app| {
+        .setup(move |app| {
             commands::init_jobs(app.handle());
             // Without a tray (e.g. no tray support on this desktop) the app works as before.
             if let Err(e) = tray::init(app.handle()) {
                 tracing::warn!("no tray icon: {e}");
             }
+            check::on_start(app.handle(), start);
             Ok(())
         })
         .on_window_event(tray::on_window_event)

@@ -10,7 +10,7 @@ use tauri::{AppHandle, Emitter, Manager, Window, WindowEvent, Wry};
 
 use crate::jobs::Jobs;
 
-const TRAY_ID: &str = "main";
+pub const TRAY_ID: &str = "main";
 const MAIN_WINDOW: &str = "main";
 /// Asks the frontend to queue every open VOD (it knows which ones are live).
 pub const PROCESS_EVENT: &str = "tray://process";
