@@ -12,6 +12,7 @@ mod notify;
 pub mod platform;
 pub mod protocol;
 pub mod queue;
+pub mod review;
 pub mod runtime;
 pub mod schedule;
 pub mod sidecar;
@@ -128,6 +129,8 @@ pub fn run() {
             commands::jobs_state,
             commands::jobs_enqueue,
             commands::jobs_render_clips,
+            commands::review_load,
+            commands::review_save,
             commands::jobs_stop,
             commands::jobs_resume,
             commands::vods_list,

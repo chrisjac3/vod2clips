@@ -1,0 +1,228 @@
+//! The clip selection of one VOD for the review before rendering (#33).
+//!
+//! The core writes `selection.json` next to the VOD's transcript. The review reads it together
+//! with the transcript's words and writes the edits back into the same objects, so fields the
+//! app does not know survive. Music and sound effects are stored by name; the core looks the
+//! files up when it renders. Subtitle words are stored in a clip only when they differ from
+//! the transcript and the review marks them as edited.
+
+use std::path::Path;
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value, json};
+
+/// Longest clip the review accepts, in seconds.
+pub const MAX_CLIP_SECONDS: f64 = 600.0;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Word {
+    /// Seconds in the VOD.
+    pub start: f64,
+    pub end: f64,
+    pub word: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Sfx {
+    /// Name in the sound effects folder, with `/`.
+    pub file: String,
+    /// Seconds after the clip start.
+    pub at: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReviewClip {
+    /// Seconds in the VOD.
+    pub start: f64,
+    pub end: f64,
+    pub title: String,
+    /// Title overlay text (`overlay` in `selection.json`).
+    pub hook: String,
+    pub caption: String,
+    /// Why the clip was chosen; read only.
+    #[serde(default)]
+    pub reason: String,
+    /// Name in the music folder; empty for none.
+    pub music: String,
+    pub sfx: Vec<Sfx>,
+    /// The subtitle words in the clip.
+    pub words: Vec<Word>,
+    /// The words were edited instead of coming from the transcript. Unless set, saving drops
+    /// `words` and the core takes the transcript's words for the (maybe new) range.
+    #[serde(default)]
+    pub words_edited: bool,
+}
+
+/// `vod_id` is a Twitch VOD id (digits only), so it is safe as a folder name.
+#[must_use]
+pub fn valid_vod_id(vod_id: &str) -> bool {
+    !vod_id.is_empty() && vod_id.len() <= 20 && vod_id.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// The clips of the VOD whose data folder is `dir`.
+///
+/// # Errors
+/// No selection yet, or a file that cannot be read.
+pub fn load(dir: &Path) -> Result<Vec<ReviewClip>, String> {
+    let words = transcript_words(dir)?;
+    selection(dir)?
+        .iter()
+        .map(|c| from_json(c, &words))
+        .collect()
+}
+
+/// Write the edited clips back. The number of clips must stay the same.
+///
+/// # Errors
+/// Invalid clips, or a file that cannot be read or written.
+pub fn save(dir: &Path, clips: &[ReviewClip]) -> Result<(), String> {
+    let mut stored = selection(dir)?;
+    if stored.len() != clips.len() {
+        return Err(format!(
+            "the selection has {} clips, not {}",
+            stored.len(),
+            clips.len()
+        ));
+    }
+    for (i, c) in clips.iter().enumerate() {
+        validate(c).map_err(|e| format!("clip {}: {e}", i + 1))?;
+    }
+    let words = transcript_words(dir)?;
+    for (target, c) in stored.iter_mut().zip(clips) {
+        let Value::Object(obj) = target else {
+            return Err("selection.json: a clip is not an object".into());
+        };
+        apply(obj, c, &words);
+    }
+    let text = serde_json::to_string_pretty(&stored).map_err(|e| e.to_string())?;
+    let file = dir.join("selection.json");
+    let tmp = dir.join("selection.json.tmp");
+    std::fs::write(&tmp, text).map_err(|e| format!("{}: {e}", tmp.display()))?;
+    std::fs::rename(&tmp, &file).map_err(|e| format!("{}: {e}", file.display()))
+}
+
+fn validate(c: &ReviewClip) -> Result<(), String> {
+    let finite = [c.start, c.end].iter().all(|t| t.is_finite());
+    if !finite || c.start < 0.0 || c.end <= c.start {
+        return Err("the end must be after the start".into());
+    }
+    if c.end - c.start > MAX_CLIP_SECONDS {
+        return Err(format!("longer than {MAX_CLIP_SECONDS} s"));
+    }
+    if c.sfx
+        .iter()
+        .any(|s| !s.at.is_finite() || s.at < 0.0 || s.at >= c.end - c.start)
+    {
+        return Err("a sound effect lies outside the clip".into());
+    }
+    Ok(())
+}
+
+fn apply(obj: &mut Map<String, Value>, c: &ReviewClip, transcript: &[Word]) {
+    obj.insert("start".into(), json!(round2(c.start)));
+    obj.insert("end".into(), json!(round2(c.end)));
+    obj.insert("title".into(), json!(c.title.trim()));
+    obj.insert("overlay".into(), json!(c.hook.trim()));
+    obj.insert("caption".into(), json!(c.caption));
+    obj.insert("music".into(), json!(c.music));
+    let sfx: Vec<Value> = c
+        .sfx
+        .iter()
+        .map(|s| json!({ "file": s.file, "at": round2(s.at) }))
+        .collect();
+    obj.insert("sfx_paths".into(), Value::Array(sfx));
+    let words: Vec<Word> = c
+        .words
+        .iter()
+        .filter(|w| in_clip(w, c.start, c.end))
+        .cloned()
+        .collect();
+    if !c.words_edited || words == words_in(transcript, c.start, c.end) {
+        obj.remove("words");
+    } else {
+        obj.insert("words".into(), json!(words));
+    }
+}
+
+fn from_json(c: &Value, transcript: &[Word]) -> Result<ReviewClip, String> {
+    let num = |k: &str| c.get(k).and_then(Value::as_f64);
+    let text = |k: &str| c.get(k).and_then(Value::as_str).unwrap_or("").to_owned();
+    let (Some(start), Some(end)) = (num("start"), num("end")) else {
+        return Err("selection.json: a clip has no start or end".into());
+    };
+    let sfx = c
+        .get("sfx_paths")
+        .and_then(Value::as_array)
+        .map(|a| {
+            a.iter()
+                .filter_map(|s| {
+                    Some(Sfx {
+                        file: s.get("file")?.as_str()?.to_owned(),
+                        at: s.get("at")?.as_f64()?,
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let own: Option<Vec<Word>> = c
+        .get("words")
+        .and_then(|w| serde_json::from_value(w.clone()).ok());
+    Ok(ReviewClip {
+        start,
+        end,
+        title: text("title"),
+        hook: text("overlay"),
+        caption: text("caption"),
+        reason: text("reason"),
+        music: text("music"),
+        sfx,
+        words_edited: own.is_some(),
+        words: own.unwrap_or_else(|| words_in(transcript, start, end)),
+    })
+}
+
+fn selection(dir: &Path) -> Result<Vec<Value>, String> {
+    let file = dir.join("selection.json");
+    let text = std::fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+    serde_json::from_str(&text).map_err(|e| format!("{}: {e}", file.display()))
+}
+
+/// All words of the transcript; none when it is missing.
+fn transcript_words(dir: &Path) -> Result<Vec<Word>, String> {
+    #[derive(Deserialize)]
+    struct Segment {
+        #[serde(default)]
+        words: Vec<Word>,
+    }
+    #[derive(Deserialize)]
+    struct Transcript {
+        segments: Vec<Segment>,
+    }
+    let file = dir.join("transcript.json");
+    let Ok(text) = std::fs::read_to_string(&file) else {
+        return Ok(Vec::new());
+    };
+    let t: Transcript =
+        serde_json::from_str(&text).map_err(|e| format!("{}: {e}", file.display()))?;
+    Ok(t.segments.into_iter().flat_map(|s| s.words).collect())
+}
+
+/// The words the core puts into a clip's subtitles (same rule as `render.build_ass`).
+fn in_clip(w: &Word, start: f64, end: f64) -> bool {
+    w.end > start && w.start < end && !w.word.trim().is_empty()
+}
+
+fn words_in(words: &[Word], start: f64, end: f64) -> Vec<Word> {
+    words
+        .iter()
+        .filter(|w| in_clip(w, start, end))
+        .cloned()
+        .collect()
+}
+
+fn round2(x: f64) -> f64 {
+    (x * 100.0).round() / 100.0
+}
+
+#[cfg(test)]
+mod tests;
