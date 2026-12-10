@@ -35,11 +35,11 @@ const system = {
   needed_bytes: 19 * GB,
   webview2: '140.0.1',
 };
-let settings: { channel: string; output_dir: string; exists: boolean };
+let settings: { channel: string; output_dir: string; data_dir: string; exists: boolean };
 const settingsResult = () => ({
   config: {
     schema_version: 1,
-    app: { locale: '', output_dir: settings.output_dir },
+    app: { locale: '', output_dir: settings.output_dir, data_dir: settings.data_dir },
     pipeline: { channel: settings.channel },
   },
   problems: [],
@@ -58,20 +58,24 @@ beforeEach(() => {
   wizard.restart();
   i18n.locale = 'en';
   commands.clear();
-  commands.set('system_check', () => system);
+  commands.set('system_check', () => ({
+    ...system,
+    data_dir: settings.data_dir || system.data_dir,
+  }));
   commands.set('runtime_status', () => ({ state: 'missing', cuda: true, root: 'r' }));
   commands.set('tools_status', () => ({
     dir: 't',
     tools: [tool('ffmpeg', true), tool('yunet', true)],
     system_ffmpeg: { Err: { reason: 'not_found' } },
   }));
-  settings = { channel: '', output_dir: '', exists: false };
+  settings = { channel: '', output_dir: '', data_dir: '', exists: false };
   commands.set('settings_load', () => settingsResult());
   commands.set('settings_save', (args) => {
     const config = (args as { config: ReturnType<typeof settingsResult>['config'] }).config;
     settings = {
       channel: config.pipeline.channel,
       output_dir: config.app.output_dir,
+      data_dir: config.app.data_dir,
       exists: true,
     };
     return settingsResult();
@@ -88,6 +92,24 @@ beforeEach(() => {
 afterEach(() => wizard.dismiss());
 
 describe('first-run wizard', () => {
+  it('lets the data folder move off the system drive and back', async () => {
+    const user = userEvent.setup();
+    commands.set('pick_folder', () => 'D:/VOD2Clips-Daten');
+    render(App);
+    expect(await screen.findByText(system.data_dir)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Use the default' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Choose folder…' }));
+    expect(await screen.findByText('D:/VOD2Clips-Daten')).toBeInTheDocument();
+    expect(settings.data_dir).toBe('D:/VOD2Clips-Daten');
+    // free space is checked again, now on the chosen drive
+    expect(screen.getByText('About 19 GB needed in D:/VOD2Clips-Daten')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Use the default' }));
+    expect(await screen.findByText(system.data_dir)).toBeInTheDocument();
+    expect(settings.data_dir).toBe('');
+  });
+
   it('can be walked through with the keyboard alone', async () => {
     const user = userEvent.setup();
     render(App);

@@ -53,6 +53,11 @@ export const en = {
   'wizard.system.space_needed': 'About {needed} needed in {dir}',
   'wizard.system.webview': 'WebView2 {version}',
   'wizard.system.webview_unknown': 'WebView2 version unknown',
+  'wizard.system.data_label': 'Data folder',
+  'wizard.system.data_hint':
+    'The Python environment, tools, downloaded VODs and transcripts go here. A VOD needs tens of GB while it is processed, so pick a drive with room. Nothing already there is moved.',
+  'wizard.system.data_choose': 'Choose folder…',
+  'wizard.system.data_default': 'Use the default',
   'wizard.runtime.title': 'Python runtime',
   'wizard.runtime.intro':
     'The clip pipeline runs in its own Python environment. It is installed into the app folder and does not change any Python on this PC.',
@@ -220,6 +225,11 @@ export const de: Messages = {
   'wizard.system.space_needed': 'Etwa {needed} nötig in {dir}',
   'wizard.system.webview': 'WebView2 {version}',
   'wizard.system.webview_unknown': 'WebView2-Version unbekannt',
+  'wizard.system.data_label': 'Datenordner',
+  'wizard.system.data_hint':
+    'Hier landen Python-Umgebung, Tools, heruntergeladene VODs und Transkripte. Ein VOD braucht während der Verarbeitung einige zehn GB, wähle also ein Laufwerk mit Platz. Was schon da liegt, wird nicht verschoben.',
+  'wizard.system.data_choose': 'Ordner wählen …',
+  'wizard.system.data_default': 'Standard verwenden',
   'wizard.runtime.title': 'Python-Umgebung',
   'wizard.runtime.intro':
     'Die Clip-Pipeline läuft in einer eigenen Python-Umgebung. Sie wird in den App-Ordner installiert und verändert kein Python auf diesem PC.',

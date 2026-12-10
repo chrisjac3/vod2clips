@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
 
-  import { api, errorText, type SystemCheck } from '../api';
+  import { api, errorText, saveErrorText, setupApi, type SystemCheck } from '../api';
   import { formatBytes } from '../format';
   import { i18n, t } from '../i18n/index.svelte';
   import Check from './Check.svelte';
@@ -10,6 +10,7 @@
 
   let check = $state<SystemCheck | null>(null);
   let error = $state('');
+  let chosen = $state(false);
 
   async function run() {
     error = '';
@@ -21,7 +22,31 @@
     }
   }
 
-  onMount(run);
+  async function setDataDir(dir: string) {
+    error = '';
+    try {
+      const current = await setupApi.settingsLoad();
+      current.config.app.data_dir = dir;
+      const saved = await setupApi.settingsSave(current.config);
+      chosen = saved.config.app.data_dir !== '';
+      await run();
+    } catch (e) {
+      error = saveErrorText(e);
+    }
+  }
+
+  async function choose() {
+    const folder = await setupApi.pickFolder().catch(() => null);
+    if (folder) await setDataDir(folder);
+  }
+
+  onMount(async () => {
+    chosen = await setupApi
+      .settingsLoad()
+      .then((s) => s.config.app.data_dir !== '')
+      .catch(() => false);
+    await run();
+  });
 
   const enoughSpace = $derived(
     check?.free_bytes == null ? null : check.free_bytes >= check.needed_bytes,
@@ -58,4 +83,19 @@
         : t('wizard.system.webview_unknown')}
     />
   </ul>
+  <div class="bg-surface-2 mt-4 rounded-lg px-4 py-3">
+    <p class="text-fg-muted text-xs">{t('wizard.system.data_label')}</p>
+    <p class="text-fg text-sm break-all">{check.data_dir}</p>
+    <p class="text-fg-muted mt-1 text-xs">{t('wizard.system.data_hint')}</p>
+  </div>
+  <div class="mt-3 flex gap-2">
+    <button type="button" class="btn-secondary" onclick={choose}>
+      {t('wizard.system.data_choose')}
+    </button>
+    {#if chosen}
+      <button type="button" class="btn-secondary" onclick={() => setDataDir('')}>
+        {t('wizard.system.data_default')}
+      </button>
+    {/if}
+  </div>
 {/if}
