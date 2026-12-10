@@ -37,7 +37,9 @@ def cuda_available() -> bool:
         return False
 
 
-def load_model(cfg: dict):
+def load_model(cfg: dict, cpu_model: str | None = None):
+    """Whisper on the GPU (``whisper_model``) if possible, else on the CPU (``cpu_model`` or
+    ``whisper_model_cpu``). Returns the model, the device and the model name."""
     from faster_whisper import WhisperModel
 
     dev = cfg.get("whisper_device", "auto")
@@ -48,14 +50,14 @@ def load_model(cfg: dict):
             # Only a real run shows whether the CUDA libraries actually load
             list(model.transcribe(np.zeros(SR, dtype=np.float32), language=cfg["language"])[0])
             log.info("Whisper runs on the GPU (%s)", cfg["whisper_model"])
-            return model, "cuda"
+            return model, "cuda", cfg["whisper_model"]
         except Exception as e:  # noqa: BLE001
             if dev == "cuda":
                 raise
             log.warning("GPU not usable (%s), using the CPU", str(e)[:200])
-    name = cfg.get("whisper_model_cpu", "small")
+    name = cpu_model or cfg.get("whisper_model_cpu", "small")
     log.info("Whisper runs on the CPU (%s)", name)
-    return WhisperModel(name, device="cpu", compute_type="int8"), "cpu"
+    return WhisperModel(name, device="cpu", compute_type="int8"), "cpu", name
 
 
 def hotwords(cfg: dict) -> str | None:
@@ -142,3 +144,31 @@ def transcribe_spans(
         report(0)
     segments.sort(key=lambda x: x["start"])
     return segments
+
+
+def merge_windows(segments: list[dict], new: list[dict], windows: list[tuple[int, int]]) -> list[dict]:
+    """``segments`` with every word inside ``windows`` replaced by the words of ``new``."""
+
+    def inside(t: float) -> bool:
+        return any(s <= t < e for s, e in windows)
+
+    def piece(seg: dict, words: list[dict]) -> dict:
+        text = "".join(w["word"] for w in words).strip()
+        return {**seg, "start": words[0]["start"], "end": words[-1]["end"], "text": text, "words": words}
+
+    kept = []
+    for seg in segments:
+        if not any(inside(w["start"]) for w in seg["words"]):
+            kept.append(seg)
+            continue
+        run: list[dict] = []  # a segment around a window is split into the parts before and after
+        for w in seg["words"]:
+            if inside(w["start"]):
+                if run:
+                    kept.append(piece(seg, run))
+                run = []
+            else:
+                run.append(w)
+        if run:
+            kept.append(piece(seg, run))
+    return sorted(kept + new, key=lambda x: x["start"])

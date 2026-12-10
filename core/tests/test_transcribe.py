@@ -50,3 +50,25 @@ def test_hotwords_reach_faster_whisper_only_when_set():
     transcribe.transcribe_spans(Model(), samples, [(0, 2)], "de", "dozytv Bimo")
     assert "hotwords" not in calls[0]
     assert calls[1]["hotwords"] == "dozytv Bimo"
+
+
+def word(t, w):
+    return {"start": t, "end": t + 0.5, "word": w}
+
+
+def test_merge_windows_replaces_only_the_words_inside():
+    segments = [
+        {
+            "start": 0.0,
+            "end": 4.5,
+            "text": "a b c d e",
+            "words": [word(float(i), f" {c}") for i, c in enumerate("abcde")],
+        },
+        {"start": 10.0, "end": 10.5, "text": "z", "words": [word(10.0, " z")]},
+    ]
+    new = [{"start": 2.0, "end": 3.5, "text": "C D", "words": [word(2.0, " C"), word(3.0, " D")]}]
+    merged = transcribe.merge_windows(segments, new, [(2, 4)])
+    assert [w["word"] for s in merged for w in s["words"]] == [" a", " b", " C", " D", " e", " z"]
+    assert [s["text"] for s in merged] == ["a b", "C D", "e", "z"]
+    assert merged[2]["end"] == 4.5
+    assert merged[-1] is segments[1]

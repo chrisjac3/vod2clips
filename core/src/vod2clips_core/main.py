@@ -41,6 +41,38 @@ def output_dir(vod_id: str, reuse: bool) -> Path:
     return out / f"{time.strftime('%Y-%m-%d')}_{vod_id}"
 
 
+def _second_pass(
+    tr: dict, tr_file: Path, clips: list[dict], samples, duration: float, cfg: dict
+) -> list[dict]:
+    """Transcribe the chosen clips again with the large model (#41) and store the result in the
+    transcript, so the review and the subtitles use it. Clips with edited words, windows done
+    before and transcripts that already came from the large model are skipped."""
+    big = cfg["whisper_model"]
+    if tr.get("model") == big:
+        return tr["segments"]
+    done = [tuple(w) for w in tr.get("refined", [])]
+    windows = [
+        (max(0, int(c["start"]) - 1), min(int(duration), int(c["end"]) + 2))
+        for c in clips
+        if not c.get("words")
+    ]
+    windows = sorted({w for w in windows if w not in done})
+    if not windows:
+        return tr["segments"]
+    em = events.current()
+    em.stage("transcribe", "start")
+    log.info("Second pass with %s for %d clips", big, len(windows))
+    model = transcribe.load_model(cfg, cpu_model=big)[0]
+    new = transcribe.transcribe_spans(model, samples, windows, cfg["language"], transcribe.hotwords(cfg))
+    del model
+    new = transcribe.apply_replacements(new, transcribe.replacements(cfg))
+    segments = transcribe.merge_windows(tr["segments"], new, windows)
+    tr.update(segments=segments, refined=[list(w) for w in done + windows])
+    write_json(tr_file, tr)
+    em.stage("transcribe", "end")
+    return segments
+
+
 def process_vod(
     vod_id: str,
     cfg: dict,
@@ -85,14 +117,14 @@ def process_vod(
         em.stage("transcribe", "skip")
     else:
         em.stage("transcribe", "start")
-        model, device = transcribe.load_model(cfg)
+        model, device, model_name = transcribe.load_model(cfg)
         mode = cfg.get("transcribe_mode", "auto")
         full = mode == "full" or (mode == "auto" and device == "cuda")
         spans = [(0, int(duration))] if full else [(c["start"], c["end"]) for c in cands]
         segments = transcribe.transcribe_spans(
             model, samples, spans, cfg["language"], transcribe.hotwords(cfg)
         )
-        tr = {"full": full, "spans": spans, "segments": segments}
+        tr = {"full": full, "spans": spans, "segments": segments, "model": model_name}
         write_json(tr_file, tr)
         del model
         em.stage("transcribe", "end")
@@ -126,6 +158,9 @@ def process_vod(
             clips += highlights.fallback(cands, cfg, duration, taken=clips, count=missing)
         write_json(sel_file, clips)
         em.stage("select", "end")
+    if cfg.get("transcribe", {}).get("second_pass"):
+        segments = _second_pass(tr, tr_file, clips, samples, duration, cfg)
+        words = [w for s in segments for w in s["words"]]
     if select_only:
         log.info("Selection of VOD %s ready for review: %d clips", vod_id, len(clips))
         em.selection_ready(clips=len(clips))

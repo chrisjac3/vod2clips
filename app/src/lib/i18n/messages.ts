@@ -414,6 +414,9 @@ export const en = {
   'settings.pipeline.transcribe.replacements': 'Corrections',
   'settings.pipeline.transcribe.replacements.help':
     'One per line as wrong = right, e.g. dosie = Dosi. Replaces whole words in the transcript, also in transcripts that already exist. Applies to subtitles, the clip selection and the review.',
+  'settings.pipeline.transcribe.second_pass': 'Second pass for the clips',
+  'settings.pipeline.transcribe.second_pass.help':
+    'After the selection, the chosen clips are transcribed again with the GPU model, for better subtitles. Useful without a graphics card; on the CPU it makes the run take longer.',
   'settings.pipeline.claude_model': 'Model',
   'settings.pipeline.claude_model.help': 'The model Claude Code uses to pick the clips.',
   'settings.pipeline.claude_timeout_seconds': 'Time limit',
@@ -976,6 +979,9 @@ export const de: Messages = {
   'settings.pipeline.transcribe.replacements': 'Korrekturen',
   'settings.pipeline.transcribe.replacements.help':
     'Eine pro Zeile als falsch = richtig, z. B. dosie = Dosi. Ersetzt ganze Wörter im Transkript, auch in schon vorhandenen. Gilt für Untertitel, die Clip-Auswahl und die Prüfung.',
+  'settings.pipeline.transcribe.second_pass': 'Zweiter Durchgang für die Clips',
+  'settings.pipeline.transcribe.second_pass.help':
+    'Nach der Auswahl werden die gewählten Clips noch einmal mit dem GPU-Modell transkribiert, für bessere Untertitel. Sinnvoll ohne Grafikkarte; auf dem Prozessor dauert der Lauf dadurch länger.',
   'settings.pipeline.claude_model': 'Modell',
   'settings.pipeline.claude_model.help': 'Das Modell, mit dem Claude Code die Clips auswählt.',
   'settings.pipeline.claude_timeout_seconds': 'Zeitlimit',

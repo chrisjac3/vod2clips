@@ -88,6 +88,7 @@ export const GROUPS: Group[] = [
       p('language', text),
       p('transcribe.hotwords', list),
       p('transcribe.replacements', list),
+      p('transcribe.second_pass', bool),
     ],
   },
   {
