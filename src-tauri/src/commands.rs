@@ -15,6 +15,8 @@ mod wizard;
 pub use jobs::*;
 pub use setup::*;
 pub use wizard::*;
+mod vods;
+pub use vods::*;
 
 /// Claude Code location, version and login state for the settings card and the setup wizard.
 #[tauri::command]
@@ -35,7 +37,7 @@ pub async fn claude_login() -> Result<claude::ClaudeStatus, String> {
 
 /// Twitch login state shared by the commands.
 pub struct TwitchState {
-    auth: twitch::TwitchAuth,
+    pub(super) auth: twitch::TwitchAuth,
     pending: Mutex<Option<twitch::DeviceLogin>>,
 }
 
