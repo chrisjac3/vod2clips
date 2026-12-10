@@ -10,7 +10,7 @@ use tokio::sync::watch;
 use super::DbState;
 use super::setup::{self, Settings};
 use crate::config::{self, CorePaths};
-use crate::db::UsageRow;
+use crate::db::{Clip, UsageRow};
 use crate::jobs::{BoxFuture, Jobs, Runner, Snapshot, Store};
 use crate::platform;
 use crate::queue::{self, Change, Job, Outcome, OutcomeTracker};
@@ -121,12 +121,21 @@ async fn run_core(
     let tracker = Arc::new(Mutex::new(OutcomeTracker::default()));
     let sink = {
         let (app, tracker) = (app.clone(), Arc::clone(&tracker));
+        let vod_id = job.vod_id.clone();
         Box::new(move |batch: Vec<crate::protocol::Envelope>| {
             let mut tracker = tracker
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             for envelope in &batch {
                 tracker.observe(envelope);
+                if let Some(clip) = Clip::from_event(envelope, &vod_id, now()) {
+                    let saved = app
+                        .state::<DbState>()
+                        .with_app(|db| db.upsert_clip(&clip).map_err(|e| e.to_string()));
+                    if let Err(e) = saved {
+                        tracing::error!("could not record the clip: {e}");
+                    }
+                }
                 if let Some(row) = UsageRow::from_event(envelope, Some(run_id)) {
                     let saved = app
                         .state::<DbState>()
