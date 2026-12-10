@@ -1,8 +1,45 @@
 # VOD2Clips
 
-Desktop app for Windows that turns your Twitch past broadcasts into ready-to-post vertical clips: download, transcription, highlight selection, facecam-aware 9:16 rendering with subtitles, music and sound effects, plus a DaVinci Resolve package per clip.
+VOD2Clips is a Windows desktop app that turns your Twitch past broadcasts into vertical clips you can post right away. It downloads a VOD and its chat and transcribes the speech. Your local Claude Code then picks the highlights. Each clip is rendered at 9:16 with facecam-aware framing, word-by-word subtitles, a hook title, music and sound effects. You also get a DaVinci Resolve package per clip if you want to edit further.
 
-> Status: early development, not usable yet. See the milestones.
+> **Status:** early development. There is no release yet, and the first one will be a pre-release.
+
+![Dashboard](docs/screenshots/readme-dashboard.png)
+
+## What it does
+
+- **VODs:** lists your channel's past broadcasts, skips streams that are still live, and processes one VOD or all open ones in a queue that you can stop and resume.
+- **Clips:** a gallery with a player, both versions of each clip (with and without music), the caption ready to copy, and a button that opens the folder in Explorer.
+- **Assets:** your music, sound effects, overlay, endcard and subtitle fonts in one place.
+- **Settings:** every pipeline setting with an explanation, live checks, a subtitle preview and a reset per group.
+- **Logs:** search, a level filter, and an export with tokens removed, ready to attach to a bug report.
+- **Tray:** status and quick actions in the notification area, plus a notification when a VOD is done or failed.
+
+| VODs | Clips |
+| --- | --- |
+| ![VOD list](docs/screenshots/readme-vods.png) | ![Clip gallery](docs/screenshots/readme-clips.png) |
+| **Settings** | **First start** |
+| ![Settings](docs/screenshots/readme-settings.png) | ![Setup wizard](docs/screenshots/readme-wizard.png) |
+
+## Requirements
+
+- Windows 10 or 11, 64-bit. The installer adds WebView2 if it is missing.
+- About 15 GB of free disk space for the Python runtime, the tools and the speech model, plus about 4 GB more with an NVIDIA graphics card.
+- An NVIDIA graphics card is optional. Without one, transcription runs on the CPU and covers only the highlight candidates.
+- [Claude Code](https://docs.claude.com/en/docs/claude-code) installed and signed in with your own account. VOD2Clips does not run without it (see the notice below).
+- A Twitch channel. Signing in with Twitch is optional; the channel name is enough.
+
+## Install
+
+Once a release is out, download the installer (`VOD2Clips_<version>_x64-setup.exe`) from the [Releases](https://github.com/chrisjac3/vod2clips/releases) page and run it. It installs for your user only and does not need admin rights.
+
+On first start, a setup wizard checks your system, installs the Python runtime and downloads the tools (FFmpeg, TwitchDownloaderCLI, face detection and noise models). It then connects Twitch, checks Claude Code and asks for the output folder. Clips go to `Videos\VOD2Clips` by default.
+
+## Privacy
+
+- No telemetry. The app only connects to Twitch, GitHub Releases and the download sources of its tools and models.
+- The Twitch token is kept in the Windows Credential Manager, never in a file.
+- Your settings, VOD data and logs stay on your computer. The data locations are listed in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#data-locations).
 
 ## Claude Code notice
 
@@ -10,6 +47,12 @@ VOD2Clips selects highlights by running **your own local Claude Code installatio
 
 VOD2Clips is likewise not affiliated with Twitch Interactive, Inc.
 
+## Contributing
+
+Bug reports, ideas and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to build the app and what a pull request needs. To report a security problem, follow [SECURITY.md](SECURITY.md), not a public issue. Everyone taking part agrees to the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+How the app is built: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and the decision records in [docs/adr/](docs/adr/).
+
 ## License
 
-MIT, see [LICENSE](LICENSE). Third-party components are listed in `THIRD_PARTY_NOTICES.md`.
+MIT, see [LICENSE](LICENSE). Third-party components are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
