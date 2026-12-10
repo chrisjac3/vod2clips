@@ -96,6 +96,10 @@ export const setupApi = {
   settingsLoad: () => invoke<Settings>('settings_load'),
   settingsSave: (config: Config) => invoke<Settings>('settings_save', { config }),
   pickFolder: () => invoke<string | null>('pick_folder'),
+  /** Every pipeline setting at its default value. */
+  settingsDefaults: () => invoke<Config['pipeline']>('settings_defaults'),
+  /** Problems of unsaved settings, each with its field path. */
+  settingsValidate: (config: Config) => invoke<FieldError[]>('settings_validate', { config }),
   importInstallation: (path: string) =>
     invoke<{ settings: Settings; report: ImportReport; saved: boolean }>('import_installation', {
       path,

@@ -355,6 +355,12 @@ fn check_selection(p: &Pipeline, c: &mut Checker) {
         "language",
         "must be a language code like de or en",
     );
+    for (key, model) in [
+        ("whisper_model", &p.whisper_model),
+        ("whisper_model_cpu", &p.whisper_model_cpu),
+    ] {
+        c.check(!model.trim().is_empty(), key, "must not be empty");
+    }
     c.check(
         !p.claude_model.trim().is_empty(),
         "claude_model",
@@ -405,6 +411,21 @@ fn check_video(p: &Pipeline, c: &mut Checker) {
         "facecam_detect.inset",
         "must be between 0 and 0.4",
     );
+    c.check(
+        (0.0..=1.0).contains(&fd.fullcam_face_height),
+        "facecam_detect.fullcam_face_height",
+        "must be between 0 and 1",
+    );
+    c.check(
+        (1.0..=20.0).contains(&fd.cam_zoom),
+        "facecam_detect.cam_zoom",
+        "must be between 1 and 20",
+    );
+    c.check(
+        fd.min_segment_seconds >= 1,
+        "facecam_detect.min_segment_seconds",
+        "must be at least 1",
+    );
     c.one_of(&p.encoder, &["auto", "nvenc", "libx264"], "encoder");
     let s = &p.subtitles;
     c.check(
@@ -429,6 +450,24 @@ fn check_video(p: &Pipeline, c: &mut Checker) {
             "must be an ASS colour like &H00FFFFFF",
         );
     }
+    c.check(s.outline <= 30, "subtitles.outline", "must be at most 30");
+    c.check(
+        !s.font.trim().is_empty(),
+        "subtitles.font",
+        "must not be empty",
+    );
+    let t = &p.title_overlay;
+    c.check(
+        (20..=400).contains(&t.size),
+        "title_overlay.size",
+        "must be between 20 and 400",
+    );
+    c.check(
+        !t.style.trim().is_empty(),
+        "title_overlay.style",
+        "must not be empty",
+    );
+    c.one_of(&t.position, &["above", "below"], "title_overlay.position");
     c.check(
         !p.overlay.enabled || !p.overlay.file.trim().is_empty(),
         "overlay.file",
@@ -450,6 +489,11 @@ fn check_audio(p: &Pipeline, c: &mut Checker) {
         "must be between -60 and -6 LUFS",
     );
     c.one_of(&p.denoise.mode, &["off", "light", "strong"], "denoise.mode");
+    c.check(
+        (1..=97).contains(&p.denoise.light_nr),
+        "denoise.light_nr",
+        "must be between 1 and 97",
+    );
     c.check(
         (0.0..=1.0).contains(&p.denoise.strong_mix),
         "denoise.strong_mix",

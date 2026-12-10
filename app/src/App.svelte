@@ -13,6 +13,7 @@
   import EmptyState from './lib/components/EmptyState.svelte';
   import DashboardView from './lib/dashboard/DashboardView.svelte';
   import Sidebar from './lib/components/Sidebar.svelte';
+  import SettingsView from './lib/settings/SettingsView.svelte';
   import StatusBar from './lib/components/StatusBar.svelte';
   import { t } from './lib/i18n/index.svelte';
   import type { MessageKey } from './lib/i18n/messages';
@@ -72,6 +73,8 @@
           <LogsView />
         {:else if nav.view === 'assets'}
           <AssetsView />
+        {:else if nav.view === 'settings'}
+          <SettingsView />
         {:else if nav.view === 'clips'}
           <ClipsView />
         {:else}

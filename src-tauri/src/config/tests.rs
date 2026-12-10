@@ -182,3 +182,68 @@ fn json_schema_describes_the_settings() {
     assert!(pipeline["audio"].is_object());
     assert!(pipeline["clip_min_seconds"].is_object());
 }
+
+#[test]
+fn the_newer_checks_cover_title_facecam_and_denoise() {
+    let mut p = Pipeline::default();
+    p.title_overlay.position = "left".into();
+    p.title_overlay.size = 5;
+    p.facecam_detect.cam_zoom = 0.5;
+    p.denoise.light_nr = 0;
+    p.subtitles.font = " ".into();
+    p.whisper_model_cpu = String::new();
+    let config = Config {
+        pipeline: p,
+        ..Config::default()
+    };
+    let paths: Vec<_> = validate(&config).into_iter().map(|e| e.path).collect();
+    assert_eq!(
+        paths,
+        [
+            "pipeline.whisper_model_cpu",
+            "pipeline.facecam_detect.cam_zoom",
+            "pipeline.subtitles.font",
+            "pipeline.title_overlay.size",
+            "pipeline.title_overlay.position",
+            "pipeline.denoise.light_nr",
+        ]
+    );
+    assert!(
+        validate(&Config::default()).is_empty(),
+        "the defaults are valid"
+    );
+}
+
+/// Every key of the settings has a field on the settings page, and every field names a key.
+#[test]
+fn the_settings_page_covers_every_key() {
+    fn leaves(prefix: &str, value: &Value, out: &mut Vec<String>) {
+        match value {
+            Value::Object(map) => {
+                for (k, v) in map {
+                    leaves(&format!("{prefix}.{k}"), v, out);
+                }
+            }
+            _ => out.push(prefix.to_owned()),
+        }
+    }
+    let page = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../app/src/lib/settings/fields.ts"),
+    )
+    .unwrap();
+    let fields: Vec<String> = regex::Regex::new(r"\bp\('([^']+)'")
+        .unwrap()
+        .captures_iter(&page)
+        .map(|c| format!("pipeline.{}", &c[1]))
+        .collect();
+    let mut keys = Vec::new();
+    leaves(
+        "pipeline",
+        &serde_json::to_value(Pipeline::default()).unwrap(),
+        &mut keys,
+    );
+    let missing: Vec<_> = keys.iter().filter(|k| !fields.contains(k)).collect();
+    let unknown: Vec<_> = fields.iter().filter(|f| !keys.contains(f)).collect();
+    assert!(missing.is_empty(), "keys without a field: {missing:?}");
+    assert!(unknown.is_empty(), "fields without a key: {unknown:?}");
+}

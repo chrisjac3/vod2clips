@@ -63,3 +63,7 @@ body,
 @utility btn-danger {
   @apply bg-danger rounded-lg px-4 py-2 text-sm font-medium text-black transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40;
 }
+
+@utility input {
+  @apply border-line bg-surface text-fg rounded-lg border px-3 py-2 text-sm;
+}

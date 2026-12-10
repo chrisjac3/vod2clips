@@ -1,0 +1,175 @@
+import { render, screen, waitFor, within } from '@testing-library/svelte';
+import { userEvent } from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import App from '../../App.svelte';
+import { i18n } from '../i18n/index.svelte';
+import { nav } from '../nav.svelte';
+import { wizard } from '../wizard/state.svelte';
+
+const commands = new Map<string, (args?: Record<string, unknown>) => unknown>();
+
+vi.mock('@tauri-apps/api/core', () => ({
+  invoke: vi.fn((cmd: string, args?: Record<string, unknown>) => {
+    const handler = commands.get(cmd);
+    if (!handler) return Promise.reject(`unexpected command ${cmd}`);
+    try {
+      return Promise.resolve(handler(args));
+    } catch (e) {
+      return Promise.reject(e);
+    }
+  }),
+  convertFileSrc: (path: string) => path,
+}));
+vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(() => Promise.resolve(() => {})) }));
+
+const defaults = () => ({
+  channel: '',
+  clip_min_seconds: 15,
+  clip_max_seconds: 45,
+  chat_reactions: [] as string[],
+  subtitles: { size: 140, color: '&H00FFFFFF', highlight_color: '&H00D84FFF', enabled: true },
+  prompt: { channel_name: '', title_examples: [] as string[], chat_hints: [] as string[] },
+});
+const stored = () => ({
+  schema_version: 1,
+  app: { locale: '', output_dir: '', data_dir: '' },
+  pipeline: {
+    ...defaults(),
+    channel: 'examplechannel',
+    clip_max_seconds: 60,
+    subtitles: { ...defaults().subtitles, size: 120, color: '&H80FFFFFF' },
+  },
+});
+let saved: unknown[] = [];
+let validateProblems: (config: unknown) => { path: string; message: string }[] = () => [];
+
+beforeEach(() => {
+  wizard.dismiss();
+  i18n.locale = 'en';
+  nav.go('settings');
+  saved = [];
+  validateProblems = () => [];
+  commands.clear();
+  commands.set('settings_load', () => ({
+    config: stored(),
+    problems: [],
+    exists: true,
+    path: 'C:/cfg/config.json',
+    output_dir: 'C:/Users/Demo/Videos/VOD2Clips',
+  }));
+  commands.set('settings_defaults', defaults);
+  commands.set('settings_validate', (args) => validateProblems(args?.['config']));
+  commands.set('settings_save', (args) => {
+    saved.push(args?.['config']);
+    return { config: args?.['config'], problems: [], exists: true, path: '', output_dir: '' };
+  });
+  commands.set('pick_folder', () => 'E:/Clips');
+});
+
+const savedPipeline = () => (saved.at(-1) as { pipeline: Record<string, unknown> }).pipeline;
+
+describe('settings view', () => {
+  it('shows every group with its values', async () => {
+    render(App);
+    expect(await screen.findByLabelText('Twitch channel')).toHaveValue('examplechannel');
+    expect(screen.getByRole('heading', { name: 'Layout & facecam' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Folders' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+  });
+
+  it('checks typed numbers before saving and saves valid changes', async () => {
+    const user = userEvent.setup();
+    render(App);
+    const longest = await screen.findByLabelText('Longest clip');
+    await user.clear(longest);
+    await user.type(longest, '4.5');
+    expect(screen.getByText('Enter a whole number.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    await user.clear(longest);
+    await user.type(longest, '50');
+    expect(screen.queryByText('Enter a whole number.')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(savedPipeline()['clip_max_seconds']).toBe(50);
+    expect(await screen.findByText('Saved.')).toBeInTheDocument();
+  });
+
+  it('shows the backend checks at the field and in the group list', async () => {
+    const user = userEvent.setup();
+    validateProblems = (config) =>
+      (config as { pipeline: { clip_max_seconds: number } }).pipeline.clip_max_seconds <= 15
+        ? [{ path: 'pipeline.clip_max_seconds', message: 'must be greater than clip_min_seconds' }]
+        : [];
+    render(App);
+    const longest = await screen.findByLabelText('Longest clip');
+    await user.clear(longest);
+    await user.type(longest, '10');
+    expect(await screen.findByText('must be greater than clip_min_seconds')).toBeInTheDocument();
+    expect(longest).toHaveAttribute('aria-invalid', 'true');
+    const groups = screen.getByRole('navigation', { name: 'Setting groups' });
+    expect(within(groups).getByLabelText('Values to fix: 1')).toBeInTheDocument();
+  });
+
+  it('resets one group to the defaults', async () => {
+    const user = userEvent.setup();
+    render(App);
+    expect(
+      await screen.findByLabelText('Size', { selector: '#set-pipeline-subtitles-size' }),
+    ).toHaveValue(120);
+    await user.click(screen.getByRole('button', { name: 'Reset Subtitles to defaults' }));
+    expect(screen.getByLabelText('Size', { selector: '#set-pipeline-subtitles-size' })).toHaveValue(
+      140,
+    );
+    expect(screen.getByLabelText('Longest clip')).toHaveValue(60);
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    const subtitles = savedPipeline()['subtitles'] as Record<string, unknown>;
+    expect(subtitles['size']).toBe(140);
+    expect(subtitles['color']).toBe('&H00FFFFFF');
+  });
+
+  it('edits colours, lists and folders', async () => {
+    const user = userEvent.setup();
+    render(App);
+    const colour = await screen.findByLabelText('Colour');
+    expect(colour).toHaveValue('#ffffff');
+    (colour as HTMLInputElement).value = '#ff0000';
+    colour.dispatchEvent(new Event('input', { bubbles: true }));
+    await user.type(screen.getByLabelText('Title examples'), 'ER KANN ES NICHT{Enter}{Enter}WAS?!');
+    await user.click(
+      within(screen.getByLabelText('Output folder').parentElement as HTMLElement).getByRole(
+        'button',
+        {
+          name: 'Choose…',
+        },
+      ),
+    );
+    expect(screen.getByLabelText('Output folder')).toHaveValue('E:/Clips');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    const pipeline = savedPipeline();
+    expect((pipeline['subtitles'] as Record<string, unknown>)['color']).toBe('&H800000FF');
+    expect((pipeline['prompt'] as Record<string, unknown>)['title_examples']).toEqual([
+      'ER KANN ES NICHT',
+      'WAS?!',
+    ]);
+    expect((saved.at(-1) as { app: Record<string, unknown> }).app['output_dir']).toBe('E:/Clips');
+  });
+
+  it('shows the problems when saving is refused, and discards changes', async () => {
+    const user = userEvent.setup();
+    commands.set('settings_save', () => {
+      throw {
+        kind: 'invalid',
+        problems: [{ path: 'pipeline.channel', message: 'must be a Twitch login name' }],
+      };
+    });
+    render(App);
+    const channel = await screen.findByLabelText('Twitch channel');
+    await user.type(channel, '!');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Not saved');
+    expect(screen.getByText('must be a Twitch login name')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Discard changes' }));
+    expect(screen.getByLabelText('Twitch channel')).toHaveValue('examplechannel');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled());
+  });
+});
