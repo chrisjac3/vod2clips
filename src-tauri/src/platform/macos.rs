@@ -3,7 +3,7 @@
 //! daily check as a launchd agent.
 #![allow(unsafe_code)] // libc calls (killpg, statvfs); each is documented below.
 
-use std::ffi::CString;
+use std::ffi::{CString, OsStr, OsString};
 use std::io;
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
@@ -167,6 +167,15 @@ impl Platform for MacOs {
         false
     }
 
+    fn prepare_environment(&self) {
+        let current = std::env::var_os("PATH").unwrap_or_default();
+        let path = tool_path(&current, Path::is_dir);
+        if path != current {
+            // SAFETY: called first in `run`, before any other thread exists.
+            unsafe { std::env::set_var("PATH", &path) };
+        }
+    }
+
     fn scheduled_task_exists(&self, name: &str) -> bool {
         launchd::agents_dir().is_some_and(|dir| launchd::read(&dir, name, false).is_some())
     }
@@ -206,3 +215,29 @@ fn agents() -> io::Result<PathBuf> {
 
 #[cfg(test)]
 mod tests;
+
+/// `PATH` for the app and the core. Apps started from the Finder or by launchd get only
+/// `/usr/bin:/bin:/usr/sbin:/sbin`, so Homebrew's folders are added when they exist. Homebrew's
+/// `ffmpeg-full` (keg-only, with libass for the subtitles) goes first; its plain `ffmpeg` lacks
+/// the `ass` filter.
+fn tool_path(current: &OsStr, exists: impl Fn(&Path) -> bool) -> OsString {
+    const FIRST: [&str; 2] = [
+        "/opt/homebrew/opt/ffmpeg-full/bin",
+        "/usr/local/opt/ffmpeg-full/bin",
+    ];
+    const LAST: [&str; 2] = ["/opt/homebrew/bin", "/usr/local/bin"];
+    let mut dirs: Vec<PathBuf> = std::env::split_paths(current)
+        .filter(|d| !d.as_os_str().is_empty())
+        .collect();
+    let first: Vec<PathBuf> = FIRST
+        .iter()
+        .map(PathBuf::from)
+        .filter(|d| exists(d) && !dirs.contains(d))
+        .collect();
+    for dir in LAST.iter().map(PathBuf::from) {
+        if exists(&dir) && !dirs.contains(&dir) {
+            dirs.push(dir);
+        }
+    }
+    std::env::join_paths(first.into_iter().chain(dirs)).unwrap_or_else(|_| current.to_owned())
+}

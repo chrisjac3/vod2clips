@@ -110,3 +110,24 @@ fn applescript_strings_are_escaped() {
     assert!(script.contains("do script \\\"echo 'x'\\\"") || script.contains("do script \"echo"));
     assert!(script.contains("'/tmp/d one'"));
 }
+
+#[test]
+fn the_tool_path_adds_homebrew_with_ffmpeg_full_first() {
+    let exists = |d: &Path| {
+        ["/opt/homebrew/opt/ffmpeg-full/bin", "/opt/homebrew/bin"].contains(&d.to_str().unwrap())
+    };
+    let path = super::tool_path(OsStr::new("/usr/bin:/bin:/usr/sbin:/sbin"), exists);
+    assert_eq!(
+        path,
+        "/opt/homebrew/opt/ffmpeg-full/bin:/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin"
+    );
+    // Nothing is added twice, and an existing order is kept.
+    assert_eq!(super::tool_path(&path, exists), path);
+    let shell = OsStr::new("/opt/homebrew/bin:/usr/bin:/opt/homebrew/opt/ffmpeg-full/bin");
+    assert_eq!(super::tool_path(shell, exists), shell);
+    // Without Homebrew nothing changes.
+    assert_eq!(
+        super::tool_path(OsStr::new("/usr/bin"), |_| false),
+        "/usr/bin"
+    );
+}

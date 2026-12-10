@@ -78,6 +78,12 @@ export const en = {
   'wizard.tools.install': 'Download ({size})',
   'wizard.tools.system_ffmpeg': 'Use the ffmpeg already installed ({version})',
   'wizard.tools.name.ffmpeg': 'ffmpeg',
+  'wizard.tools.ffmpeg.not_found': 'ffmpeg was not found.',
+  'wizard.tools.ffmpeg.too_old':
+    'The installed ffmpeg {version} is too old; version 6 or newer is needed.',
+  'wizard.tools.ffmpeg.missing_filters':
+    'The installed ffmpeg lacks filters the clips need: {filters}.',
+  'wizard.tools.ffmpeg.install': 'Install the full ffmpeg build with Homebrew, then try again:',
   'wizard.tools.name.twitch-downloader': 'TwitchDownloaderCLI',
   'wizard.tools.name.yunet': 'Face detection model',
   'wizard.tools.name.rnnoise': 'Noise reduction model',
@@ -622,6 +628,13 @@ export const de: Messages = {
   'wizard.tools.install': 'Herunterladen ({size})',
   'wizard.tools.system_ffmpeg': 'Vorhandenes ffmpeg verwenden ({version})',
   'wizard.tools.name.ffmpeg': 'ffmpeg',
+  'wizard.tools.ffmpeg.not_found': 'ffmpeg wurde nicht gefunden.',
+  'wizard.tools.ffmpeg.too_old':
+    'Das installierte ffmpeg {version} ist zu alt; nötig ist Version 6 oder neuer.',
+  'wizard.tools.ffmpeg.missing_filters':
+    'Dem installierten ffmpeg fehlen Filter, die die Clips brauchen: {filters}.',
+  'wizard.tools.ffmpeg.install':
+    'Installiere das vollständige ffmpeg mit Homebrew und versuche es dann erneut:',
   'wizard.tools.name.twitch-downloader': 'TwitchDownloaderCLI',
   'wizard.tools.name.yunet': 'Gesichtserkennungsmodell',
   'wizard.tools.name.rnnoise': 'Modell zur Rauschunterdrückung',
