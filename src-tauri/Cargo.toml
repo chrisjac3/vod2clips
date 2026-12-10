@@ -37,6 +37,7 @@ sha2 = "0.11.3"
 zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 tauri-plugin-dialog = "2.9.0"
 tauri-plugin-opener = "2.7.3"
+tauri-plugin-single-instance = "2.5.5"
 
 [profile.release]
 codegen-units = 1
