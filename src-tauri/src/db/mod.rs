@@ -67,10 +67,28 @@ const MIGRATIONS: &[&str] = &[
         PRIMARY KEY (vod_id, idx)
     );
     CREATE INDEX clips_created ON clips (created_at DESC);",
+    // 2 → 3: status `review` (#33). SQLite cannot change a CHECK, so the table is copied.
+    "CREATE TABLE vods_new (
+        id          TEXT PRIMARY KEY,
+        channel     TEXT NOT NULL,
+        title       TEXT NOT NULL DEFAULT '',
+        created_at  INTEGER,
+        duration_s  INTEGER,
+        status      TEXT NOT NULL DEFAULT 'open'
+                    CHECK (status IN ('open', 'queued', 'running', 'review', 'done', 'error')),
+        error       TEXT,
+        out_dir     TEXT,
+        updated_at  INTEGER NOT NULL
+    );
+    INSERT INTO vods_new SELECT id, channel, title, created_at, duration_s, status, error, out_dir,
+        updated_at FROM vods;
+    DROP TABLE vods;
+    ALTER TABLE vods_new RENAME TO vods;
+    CREATE INDEX vods_channel_created ON vods (channel, created_at DESC);",
 ];
 
 /// Current schema version.
-pub const SCHEMA_VERSION: u32 = 2;
+pub const SCHEMA_VERSION: u32 = 3;
 
 #[derive(Debug, thiserror::Error)]
 pub enum DbError {
@@ -88,6 +106,8 @@ pub enum VodStatus {
     Open,
     Queued,
     Running,
+    /// The selection is ready and waits for the review before rendering (#33).
+    Review,
     Done,
     Error,
 }
@@ -98,6 +118,7 @@ impl VodStatus {
             Self::Open => "open",
             Self::Queued => "queued",
             Self::Running => "running",
+            Self::Review => "review",
             Self::Done => "done",
             Self::Error => "error",
         }
@@ -107,6 +128,7 @@ impl VodStatus {
         match value {
             "queued" => Self::Queued,
             "running" => Self::Running,
+            "review" => Self::Review,
             "done" => Self::Done,
             "error" => Self::Error,
             _ => Self::Open,

@@ -1,10 +1,7 @@
 use super::*;
 
 fn job(id: &str) -> Job {
-    Job {
-        vod_id: id.to_owned(),
-        reselect: false,
-    }
+    Job::new(id)
 }
 
 fn statuses(changes: &[Change]) -> Vec<(&str, VodStatus)> {
@@ -48,8 +45,8 @@ fn enqueue_marks_queued_and_ignores_duplicates() {
     assert!(q.enqueue(job("1")).is_none());
     assert!(
         q.enqueue(Job {
-            vod_id: "1".into(),
-            reselect: true
+            reselect: true,
+            ..job("1")
         })
         .is_none()
     );
@@ -302,4 +299,44 @@ fn unfinished_vods_are_reset_after_a_restart() {
         [status("1"), status("2"), status("3")],
         [VodStatus::Open, VodStatus::Open, VodStatus::Done]
     );
+}
+
+#[test]
+fn a_waiting_job_grows_to_cover_a_second_request() {
+    let mut q = Queue::default();
+    let clips = |c: &[u32]| Job {
+        clips: c.to_vec(),
+        ..job("1")
+    };
+    q.enqueue(clips(&[3, 1]));
+    q.enqueue(clips(&[2, 3]));
+    assert_eq!(q.pending()[0].clips, [1, 2, 3]);
+    q.enqueue(job("1"));
+    assert!(
+        q.pending()[0].clips.is_empty(),
+        "all clips cover single ones"
+    );
+
+    let mut q = Queue::default();
+    let select = Job {
+        select_only: true,
+        ..job("1")
+    };
+    q.enqueue(select.clone());
+    q.enqueue(select);
+    assert!(q.pending()[0].select_only);
+    q.enqueue(job("1"));
+    assert!(
+        !q.pending()[0].select_only,
+        "a full run covers the selection"
+    );
+}
+
+#[test]
+fn a_select_only_run_ends_in_review() {
+    let mut q = queue_of(&["1"]);
+    q.start_next().unwrap();
+    let changes = q.finish(Outcome::SelectionReady);
+    assert_eq!(statuses(&changes), [("1", VodStatus::Review)]);
+    assert_eq!(*q.state(), QueueState::Idle);
 }

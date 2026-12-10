@@ -13,6 +13,13 @@ export function notificationFor(
   if (change.status === 'done') {
     return { title: t('notify.done.title'), body: t('notify.done.body', { title }), view: 'clips' };
   }
+  if (change.status === 'review') {
+    return {
+      title: t('notify.review.title'),
+      body: t('notify.review.body', { title }),
+      view: 'vods',
+    };
+  }
   if (change.status === 'error') {
     const error = change.error ?? t('notify.error.unknown');
     return {

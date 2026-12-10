@@ -127,6 +127,7 @@ pub fn run() {
             commands::clip_reveal,
             commands::jobs_state,
             commands::jobs_enqueue,
+            commands::jobs_render_clips,
             commands::jobs_stop,
             commands::jobs_resume,
             commands::vods_list,

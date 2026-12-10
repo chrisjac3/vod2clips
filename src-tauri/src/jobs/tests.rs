@@ -55,12 +55,7 @@ fn setup() -> (Arc<Jobs>, mpsc::UnboundedReceiver<Started>, Recorder) {
 }
 
 fn jobs(ids: &[&str]) -> Vec<Job> {
-    ids.iter()
-        .map(|id| Job {
-            vod_id: (*id).to_owned(),
-            reselect: false,
-        })
-        .collect()
+    ids.iter().map(|id| Job::new(*id)).collect()
 }
 
 fn s(id: &str, status: VodStatus) -> (String, VodStatus) {

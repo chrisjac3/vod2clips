@@ -111,6 +111,7 @@
       open: 'text-fg-muted',
       queued: 'text-accent-text',
       running: 'text-accent-text',
+      review: 'text-warning',
       done: 'text-success',
       error: 'text-danger',
     };

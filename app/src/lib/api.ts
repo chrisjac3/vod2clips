@@ -117,7 +117,7 @@ export function saveErrorText(error: unknown): string {
   return errorText(error);
 }
 
-export type VodStatus = 'open' | 'queued' | 'running' | 'done' | 'error';
+export type VodStatus = 'open' | 'queued' | 'running' | 'review' | 'done' | 'error';
 export type Vod = {
   id: string;
   channel: string;
@@ -141,7 +141,8 @@ export type QueueState =
   | { state: 'running'; vod_id: string }
   | { state: 'stopping'; vod_id: string }
   | { state: 'paused'; reason: string };
-export type JobsSnapshot = { state: QueueState; pending: { vod_id: string; reselect: boolean }[] };
+export type Job = { vod_id: string; reselect: boolean; select_only: boolean; clips: number[] };
+export type JobsSnapshot = { state: QueueState; pending: Job[] };
 export type VodChange = {
   vod_id: string;
   status: VodStatus;
@@ -180,6 +181,9 @@ export const vodsApi = {
   jobsState: () => invoke<JobsSnapshot>('jobs_state'),
   enqueue: (vodIds: string[], reselect: boolean) =>
     invoke<JobsSnapshot>('jobs_enqueue', { vodIds, reselect }),
+  /** Render only these clips (1-based) of a VOD. */
+  renderClips: (vodId: string, clips: number[]) =>
+    invoke<JobsSnapshot>('jobs_render_clips', { vodId, clips }),
   stop: () => invoke<JobsSnapshot>('jobs_stop'),
   resume: () => invoke<JobsSnapshot>('jobs_resume'),
 };

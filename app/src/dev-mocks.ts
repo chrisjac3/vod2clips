@@ -37,7 +37,7 @@ const vods = titles.map((title, i) => ({
 const vodList = { channel: 'examplechannel', vods, live: [vods[0]?.id], source: 'helix' };
 const running = {
   state: { state: 'running', vod_id: vods[1]?.id },
-  pending: [{ vod_id: vods[2]?.id, reselect: false }],
+  pending: [{ vod_id: vods[2]?.id, reselect: false, select_only: false, clips: [] }],
 };
 
 const tools = (installed: boolean) => [

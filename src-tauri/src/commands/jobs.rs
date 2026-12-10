@@ -10,7 +10,7 @@ use tokio::sync::watch;
 use super::DbState;
 use super::setup::{self, Settings};
 use crate::config::{self, CorePaths};
-use crate::db::{Clip, UsageRow};
+use crate::db::{Clip, UsageRow, VodStatus};
 use crate::jobs::{BoxFuture, Jobs, Runner, Snapshot, Store};
 use crate::platform;
 use crate::queue::{self, Change, Job, Outcome, OutcomeTracker};
@@ -44,12 +44,58 @@ pub async fn jobs_state(jobs: tauri::State<'_, Arc<Jobs>>) -> Result<Snapshot, S
 /// Process these VODs (in this order) after the ones already waiting.
 #[tauri::command]
 pub async fn jobs_enqueue(
+    app: tauri::AppHandle,
     jobs: tauri::State<'_, Arc<Jobs>>,
     vod_ids: Vec<String>,
     reselect: bool,
 ) -> Result<Snapshot, String> {
-    jobs.enqueue(vod_ids.into_iter().map(|vod_id| Job { vod_id, reselect }));
+    jobs.enqueue(jobs_for(&app, vod_ids, reselect));
     Ok(jobs.snapshot())
+}
+
+/// Render only these clips of a VOD (1-based), e.g. again after editing them in the review.
+#[tauri::command]
+pub async fn jobs_render_clips(
+    jobs: tauri::State<'_, Arc<Jobs>>,
+    vod_id: String,
+    clips: Vec<u32>,
+) -> Result<Snapshot, String> {
+    if clips.is_empty() || clips.contains(&0) {
+        return Err("no clips to render".into());
+    }
+    jobs.enqueue([Job {
+        clips,
+        ..Job::new(vod_id)
+    }]);
+    Ok(jobs.snapshot())
+}
+
+/// The jobs for these VODs. With the review before rendering on, a VOD first only gets its
+/// selection; a VOD that waits for its review is rendered, unless it gets a new selection.
+pub fn jobs_for(app: &tauri::AppHandle, vod_ids: Vec<String>, reselect: bool) -> Vec<Job> {
+    let review = super::app_settings().is_some_and(|a| a.review_before_render);
+    let status = |id: &str| {
+        app.state::<DbState>()
+            .with_app(|db| db.vod(id).map_err(|e| e.to_string()))
+            .ok()
+            .flatten()
+            .map(|v| v.status)
+    };
+    vod_ids
+        .into_iter()
+        .map(|vod_id| {
+            let status = if review { status(&vod_id) } else { None };
+            job_for(vod_id, reselect, review, status)
+        })
+        .collect()
+}
+
+fn job_for(vod_id: String, reselect: bool, review: bool, status: Option<VodStatus>) -> Job {
+    Job {
+        reselect,
+        select_only: review && (reselect || status != Some(VodStatus::Review)),
+        ..Job::new(vod_id)
+    }
 }
 
 /// Stop after the core's current step; the VOD can be resumed later.
@@ -227,6 +273,13 @@ fn prepare_run(
     args.extend(["--vod", &job.vod_id].map(OsString::from));
     if job.reselect {
         args.push("--reselect".into());
+    }
+    if job.select_only {
+        args.push("--select-only".into());
+    }
+    if !job.clips.is_empty() {
+        let clips: Vec<String> = job.clips.iter().map(u32::to_string).collect();
+        args.extend(["--clips".into(), clips.join(",").into()]);
     }
     Ok(CoreCommand {
         program: dirs.core_exe.clone(),

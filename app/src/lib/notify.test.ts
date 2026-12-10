@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { VodStatus } from './api';
 import { i18n } from './i18n/index.svelte';
 import { nav } from './nav.svelte';
 import { listenForNotifications, notificationFor, resetNotifications } from './notify.svelte';
@@ -21,7 +22,7 @@ vi.mock('@tauri-apps/api/event', () => ({
   }),
 }));
 
-const change = (status: 'done' | 'error' | 'running', error: string | null = null) => ({
+const change = (status: VodStatus, error: string | null = null) => ({
   vod_id: '7',
   status,
   error,
@@ -54,6 +55,11 @@ describe('notifications', () => {
       view: 'vods',
     });
     expect(notificationFor(change('error'))?.body).toBe('Late night run: see the logs');
+    expect(notificationFor(change('review'))).toEqual({
+      title: 'Clips to review',
+      body: 'Late night run: the selection is ready, check the clips before rendering.',
+      view: 'vods',
+    });
     expect(notificationFor(change('running'))).toBeNull();
   });
 

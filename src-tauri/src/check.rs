@@ -10,7 +10,7 @@ use tauri::{AppHandle, Manager};
 
 use crate::db::{Vod, VodStatus};
 use crate::jobs::Jobs;
-use crate::queue::{Job, QueueState};
+use crate::queue::QueueState;
 use crate::schedule::{AUTOSTART_ARG, CHECK_ARG};
 
 const MAIN_WINDOW: &str = "main";
@@ -62,10 +62,7 @@ pub async fn check(app: &AppHandle) -> Result<usize, String> {
     let ids = processable(&list.vods, &list.live);
     let n = ids.len();
     if let Some(jobs) = app.try_state::<Arc<Jobs>>() {
-        jobs.enqueue(ids.into_iter().map(|vod_id| Job {
-            vod_id,
-            reselect: false,
-        }));
+        jobs.enqueue(crate::commands::jobs_for(app, ids, false));
     }
     tracing::info!("daily check: {n} VOD(s) queued");
     Ok(n)
