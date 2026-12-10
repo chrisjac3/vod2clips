@@ -53,6 +53,8 @@ pub struct AssetFile {
     pub size: u64,
     /// Why the core cannot use the file, if it cannot.
     pub problem: Option<String>,
+    /// A font's family name, as the subtitles name it (`subtitles.font`).
+    pub family: Option<String>,
 }
 
 #[derive(Debug, Default, PartialEq, Serialize)]
@@ -109,6 +111,63 @@ fn check_font(path: &Path) -> Result<(), String> {
         [0, 1, 0, 0] | b"OTTO" | b"true" => Ok(()),
         _ => Err("not a font file".into()),
     }
+}
+
+/// The family name (name ID 1) from a TrueType/OpenType `name` table; Windows names first.
+#[must_use]
+pub fn font_family(data: &[u8]) -> Option<String> {
+    let u16_at = |at: usize| {
+        data.get(at..at + 2)
+            .map(|b| u16::from_be_bytes([b[0], b[1]]))
+    };
+    let u32_at = |at: usize| {
+        data.get(at..at + 4)
+            .map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]))
+    };
+    let tables = usize::from(u16_at(4)?);
+    let name = (0..tables)
+        .map(|i| 12 + 16 * i)
+        .find(|&rec| data.get(rec..rec + 4) == Some(b"name"))
+        .and_then(|rec| u32_at(rec + 8))? as usize;
+    let count = usize::from(u16_at(name + 2)?);
+    let strings = name + usize::from(u16_at(name + 4)?);
+    let mut mac = None;
+    for i in 0..count {
+        let rec = name + 6 + 12 * i;
+        let (Some(platform), Some(name_id), Some(len), Some(offset)) = (
+            u16_at(rec),
+            u16_at(rec + 6),
+            u16_at(rec + 8),
+            u16_at(rec + 10),
+        ) else {
+            break;
+        };
+        if name_id != 1 {
+            continue;
+        }
+        let start = strings + usize::from(offset);
+        let Some(bytes) = data.get(start..start + usize::from(len)) else {
+            continue;
+        };
+        match platform {
+            // Windows and Unicode: UTF-16 big endian.
+            0 | 3 => {
+                let units: Vec<u16> = bytes
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|&c| u16::from_be_bytes(c))
+                    .collect();
+                if let Ok(family) = String::from_utf16(&units) {
+                    return Some(family);
+                }
+            }
+            // Macintosh: Roman, ASCII for the names that matter here.
+            1 if mac.is_none() => mac = Some(String::from_utf8_lossy(bytes).into_owned()),
+            _ => {}
+        }
+    }
+    mac
 }
 
 /// A PNG of exactly 1080×1920 with an alpha channel (RGBA, grey + alpha, or a `tRNS` chunk).
@@ -168,6 +227,9 @@ pub fn list(assets: &Path, kind: Kind) -> Vec<AssetFile> {
             kind,
             name: slash(rel),
             size: std::fs::metadata(path).map_or(0, |m| m.len()),
+            family: (kind == Kind::Font)
+                .then(|| std::fs::read(path).ok().and_then(|d| font_family(&d)))
+                .flatten(),
             problem: check(kind, path).or_else(|| {
                 (kind == Kind::Font && rel.components().count() > 1)
                     .then(|| "not used: fonts must be directly in the fonts folder".to_owned())
