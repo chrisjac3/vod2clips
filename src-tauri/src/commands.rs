@@ -5,7 +5,7 @@ use std::sync::Arc;
 use serde::Serialize;
 use tokio::sync::Mutex;
 
-use crate::{claude, platform, runtime, twitch};
+use crate::{claude, db, platform, runtime, twitch};
 
 mod tools;
 pub use tools::*;
@@ -219,9 +219,98 @@ impl ProgressThrottle {
     }
 }
 
+/// The state database, opened on first use at `<local data>\state.db`.
+#[derive(Default)]
+pub struct DbState(std::sync::Mutex<Option<db::Db>>);
+
+impl DbState {
+    fn with<T>(
+        &self,
+        folder: impl FnOnce() -> Option<std::path::PathBuf>,
+        f: impl FnOnce(&db::Db) -> Result<T, String>,
+    ) -> Result<T, String> {
+        let mut guard = self.0.lock().map_err(|_| "database lock poisoned")?;
+        if guard.is_none() {
+            let dir = folder().ok_or("no folder for local app data on this system")?;
+            std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+            *guard =
+                Some(db::Db::open(&dir.join("state.db")).map_err(|e| format!("database: {e}"))?);
+        }
+        f(guard.as_ref().expect("opened above"))
+    }
+
+    fn with_app<T>(&self, f: impl FnOnce(&db::Db) -> Result<T, String>) -> Result<T, String> {
+        self.with(|| platform::current().local_data_dir(), f)
+    }
+}
+
+/// Claude usage of the current run (if any), the last 5 hours, today and the last 7 days.
+#[tauri::command]
+pub async fn usage_summary(
+    state: tauri::State<'_, DbState>,
+    run_id: Option<i64>,
+) -> Result<db::UsageSummary, String> {
+    state.with_app(|db| {
+        db.usage_summary(&chrono::Local::now(), run_id)
+            .map_err(|e| format!("database: {e}"))
+    })
+}
+
+/// Import `logs\claude_usage.csv` of the original pipeline; times are read as local time.
+#[tauri::command]
+pub async fn usage_import_csv(
+    state: tauri::State<'_, DbState>,
+    path: std::path::PathBuf,
+) -> Result<db::ImportReport, String> {
+    state.with_app(|db| import_usage_file(db, &path))
+}
+
+fn import_usage_file(db: &db::Db, path: &std::path::Path) -> Result<db::ImportReport, String> {
+    let file = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    db.import_usage_csv(std::io::BufReader::new(file), &chrono::Local)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_database_opens_once_and_imports_usage_files() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = DbState::default();
+        let dir = tmp.path().join("data");
+        let csv = tmp.path().join("claude_usage.csv");
+        std::fs::write(
+            &csv,
+            "zeit;vod;modell;input;cache_write;cache_read;output;kosten_usd;dauer_s
+             2026-12-08 17:35:08;1;sonnet;2;3;4;5;0.5;6.0
+",
+        )
+        .unwrap();
+        let report = state
+            .with(|| Some(dir.clone()), |db| import_usage_file(db, &csv))
+            .unwrap();
+        assert_eq!(report.imported, 1);
+        assert!(dir.join("state.db").is_file());
+        // The second call reuses the open database; the folder callback is not asked again.
+        let again = state
+            .with(|| panic!("opened twice"), |db| import_usage_file(db, &csv))
+            .unwrap();
+        assert_eq!(again.duplicates, 1);
+        let missing = state
+            .with(
+                || None,
+                |db| import_usage_file(db, &tmp.path().join("nope.csv")),
+            )
+            .unwrap_err();
+        assert!(missing.contains("nope.csv"), "{missing}");
+    }
+
+    #[test]
+    fn without_a_data_folder_the_database_reports_it() {
+        let err = DbState::default().with(|| None, |_| Ok(())).unwrap_err();
+        assert!(err.contains("no folder"), "{err}");
+    }
 
     #[test]
     fn progress_is_sent_per_step_and_whole_percent() {

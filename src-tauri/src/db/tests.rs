@@ -242,3 +242,168 @@ fn windows_follow_daylight_saving_changes() {
         "2026-09-06 01:00"
     );
 }
+
+/// Same columns as the original pipeline's `logs/claude_usage.csv`, made-up values.
+const OLD_CSV: &str =
+    "\u{feff}zeit;vod;modell;input;cache_write;cache_read;output;kosten_usd;dauer_s
+2026-12-08 17:35:08;1000000001;sonnet;2;99914;649;9297;0.4926949;60.6
+2026-12-09 00:10:00;1000000002;sonnet;3;100334;649;12089;0.5222949;82.1
+not a date;1;sonnet;1;1;1;1;0.1;1
+2026-12-09 09:00:00;;opus;5;10;0;20;1,25;3.0
+
+";
+
+#[test]
+fn old_csv_imports_once_in_local_time() {
+    let db = Db::open_in_memory().unwrap();
+    let report = db.import_usage_csv(OLD_CSV.as_bytes(), &Berlin).unwrap();
+    assert_eq!(
+        report,
+        ImportReport {
+            imported: 3,
+            duplicates: 0,
+            skipped: 1
+        }
+    );
+    // Importing again adds nothing.
+    let again = db.import_usage_csv(OLD_CSV.as_bytes(), &Berlin).unwrap();
+    assert_eq!(
+        again,
+        ImportReport {
+            imported: 0,
+            duplicates: 3,
+            skipped: 1
+        }
+    );
+
+    // 17:35:08 in Berlin (CET) is 16:35:08 UTC.
+    let first = Utc
+        .with_ymd_and_hms(2026, 12, 8, 16, 35, 8)
+        .unwrap()
+        .timestamp_millis();
+    let all = db
+        .usage_in(TimeRange {
+            from: 0,
+            to: i64::MAX,
+        })
+        .unwrap();
+    assert_eq!(
+        (all.calls, all.input, all.cache_write, all.output),
+        (3, 10, 200_258, 21_406)
+    );
+    assert!(
+        (all.cost_usd - (0.492_694_9 + 0.522_294_9 + 1.25)).abs() < 1e-9,
+        "decimal comma read"
+    );
+    assert_eq!(
+        db.usage_in(TimeRange {
+            from: first,
+            to: first + 1
+        })
+        .unwrap()
+        .calls,
+        1
+    );
+
+    // "Today" on 9 December starts at local midnight: the 00:10 and 09:00 rows count, 17:35 does not.
+    let now = Berlin.with_ymd_and_hms(2026, 12, 9, 12, 0, 0).unwrap();
+    assert_eq!(db.usage_in(TimeRange::today(&now)).unwrap().calls, 2);
+}
+
+#[test]
+fn old_csv_times_on_dst_days() {
+    let db = Db::open_in_memory().unwrap();
+    let csv = "zeit;vod;modell;input;cache_write;cache_read;output;kosten_usd;dauer_s
+2026-03-29 02:30:00;1;sonnet;1;0;0;0;0;0
+2026-10-25 02:30:00;2;sonnet;2;0;0;0;0;0
+";
+    assert_eq!(
+        db.import_usage_csv(csv.as_bytes(), &Berlin)
+            .unwrap()
+            .imported,
+        2
+    );
+    // 02:30 does not exist on 29 March (clocks jump to 03:00): read as 03:30 CEST = 01:30 UTC.
+    let spring = Utc
+        .with_ymd_and_hms(2026, 3, 29, 1, 30, 0)
+        .unwrap()
+        .timestamp_millis();
+    assert_eq!(
+        db.usage_in(TimeRange {
+            from: spring,
+            to: spring + 1
+        })
+        .unwrap()
+        .input,
+        1
+    );
+    // 02:30 happens twice on 25 October: the first one (CEST) = 00:30 UTC.
+    let autumn = Utc
+        .with_ymd_and_hms(2026, 10, 25, 0, 30, 0)
+        .unwrap()
+        .timestamp_millis();
+    assert_eq!(
+        db.usage_in(TimeRange {
+            from: autumn,
+            to: autumn + 1
+        })
+        .unwrap()
+        .input,
+        2
+    );
+}
+
+#[test]
+fn other_files_are_refused() {
+    let db = Db::open_in_memory().unwrap();
+    let err = db
+        .import_usage_csv("a;b;c\n1;2;3\n".as_bytes(), &Berlin)
+        .unwrap_err();
+    assert!(err.contains("column 'zeit' missing"), "{err}");
+}
+
+#[test]
+fn usage_events_become_rows_and_the_summary_covers_all_windows() {
+    let db = Db::open_in_memory().unwrap();
+    let run = db.start_run(T0).unwrap();
+    let line = r#"{"v":1,"ts":"2026-12-08T23:30:00+00:00","vod":"77","type":"usage","model":"sonnet","input":2,"cache_write":100,"cache_read":10,"output":50,"cost_usd":0.5,"duration_s":12.5}"#;
+    let envelope: crate::protocol::Envelope = serde_json::from_str(line).unwrap();
+    let row = UsageRow::from_event(&envelope, Some(run)).unwrap();
+    assert_eq!(
+        (row.vod_id.as_deref(), row.at, row.output),
+        (
+            Some("77"),
+            Utc.with_ymd_and_hms(2026, 12, 8, 23, 30, 0)
+                .unwrap()
+                .timestamp_millis(),
+            50
+        )
+    );
+    db.insert_usage(&row).unwrap();
+    // An older call from yesterday afternoon (Berlin), outside 5 h and today.
+    db.insert_usage(&usage(
+        Utc.with_ymd_and_hms(2026, 12, 8, 14, 0, 0)
+            .unwrap()
+            .timestamp_millis(),
+        None,
+        1000,
+        1.0,
+    ))
+    .unwrap();
+
+    // 00:45 in Berlin on 9 December = 23:45 UTC on the 8th: the event at 00:30 local is today.
+    let now = Berlin.with_ymd_and_hms(2026, 12, 9, 0, 45, 0).unwrap();
+    let s = db.usage_summary(&now, Some(run)).unwrap();
+    assert_eq!(s.current_run.unwrap().calls, 1);
+    assert_eq!(
+        (s.last_5h.calls, s.today.calls, s.last_7_days.calls),
+        (1, 1, 2)
+    );
+    assert_eq!(db.usage_summary(&now, None).unwrap().current_run, None);
+
+    let progress: crate::protocol::Envelope = serde_json::from_str(
+        r#"{"v":1,"ts":"2026-12-08T23:30:00Z","type":"log","level":"info","msg":"x"}"#,
+    )
+    .unwrap();
+    assert_eq!(UsageRow::from_event(&progress, None), None);
+}
