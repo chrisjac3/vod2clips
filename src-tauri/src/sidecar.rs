@@ -19,6 +19,9 @@ use crate::protocol::{Envelope, Event, LineDecoder};
 pub const UI_INTERVAL: Duration = Duration::from_millis(100);
 /// Time the core gets to stop after `cancel` before its process tree is terminated.
 pub const STOP_GRACE: Duration = Duration::from_secs(5);
+/// After the core exited, how long [`RunningJob::wait`] waits for its last events. Bounded, as a
+/// leftover grandchild could keep stdout open.
+const DRAIN: Duration = Duration::from_secs(2);
 
 /// What to run: program, arguments, working directory and extra environment (fixed values from the
 /// runtime, never UI input).
@@ -46,6 +49,8 @@ pub struct RunningJob {
     group: Box<dyn ProcessGroup>,
     exit: watch::Receiver<Option<Exited>>,
     kill: Option<oneshot::Sender<()>>,
+    /// Ends after the sink got the last batch.
+    events: Option<tokio::task::JoinHandle<()>>,
 }
 
 /// Start the core. Must be called inside a tokio runtime.
@@ -86,7 +91,7 @@ pub fn start(
     let stdin = child.stdin.take();
     let (tx, rx) = mpsc::channel(1024);
     tokio::spawn(read_events(stdout, tx));
-    tokio::spawn(coalesce(rx, sink, UI_INTERVAL));
+    let events = tokio::spawn(coalesce(rx, sink, UI_INTERVAL));
     tokio::spawn(forward_stderr(stderr));
 
     let (exit_tx, exit) = watch::channel(None);
@@ -98,6 +103,7 @@ pub fn start(
         group,
         exit,
         kill: Some(kill),
+        events: Some(events),
     })
 }
 
@@ -122,11 +128,26 @@ async fn supervise(
 }
 
 impl RunningJob {
-    /// Wait until the core has exited; returns its exit code (`None` if killed by a signal).
+    /// Wait until the core has exited and the sink has its last events; returns the exit code
+    /// (`None` if killed by a signal).
     pub async fn wait(&mut self) -> Option<i32> {
+        let code = self.exited().await;
+        self.drain().await;
+        code
+    }
+
+    async fn exited(&mut self) -> Option<i32> {
         match self.exit.wait_for(Option::is_some).await {
             Ok(exited) => exited.and_then(|e| e.code),
             Err(_) => None,
+        }
+    }
+
+    async fn drain(&mut self) {
+        if let Some(events) = self.events.take()
+            && tokio::time::timeout(DRAIN, events).await.is_err()
+        {
+            tracing::warn!("core output still open {DRAIN:?} after exit");
         }
     }
 
@@ -137,14 +158,16 @@ impl RunningJob {
             let _ = stdin.write_all(b"cancel\n").await;
             let _ = stdin.flush().await;
         }
-        let code = if let Ok(code) = tokio::time::timeout(grace, self.wait()).await {
+        let code = if let Ok(code) = tokio::time::timeout(grace, self.exited()).await {
             code
         } else {
             tracing::warn!("core did not stop within {grace:?}, terminating");
             self.terminate();
-            self.wait().await
+            self.exited().await
         };
+        // Grandchildren first: they may hold the output open.
         let _ = self.group.terminate();
+        self.drain().await;
         code
     }
 
@@ -492,6 +515,26 @@ mod tests {
                 awake.load(Ordering::SeqCst),
                 0,
                 "keep-awake released after exit"
+            );
+        }
+
+        #[tokio::test(flavor = "multi_thread")]
+        async fn wait_returns_after_the_last_event_reached_the_sink() {
+            let script = "[Console]::Out.WriteLine('{\"v\":1,\"type\":\"done\",\"ts\":\"2026-12-09T14:00:00Z\",\"exit_code\":0,\"summary\":\"last\"}'); exit 0";
+            let cmd = CoreCommand {
+                program: "powershell.exe".into(),
+                args: ["-NoProfile", "-NonInteractive", "-Command", script]
+                    .map(OsString::from)
+                    .to_vec(),
+                ..CoreCommand::default()
+            };
+            let (sink, batches) = collecting();
+            let mut job = start(&cmd, &platform::current(), sink).expect("start");
+            assert_eq!(job.wait().await, Some(0));
+            let seen = batches.lock().unwrap().concat();
+            assert!(
+                matches!(seen.last().map(|e| &e.event), Some(Event::Done { summary, .. }) if summary == "last"),
+                "{seen:?}"
             );
         }
 

@@ -5,6 +5,7 @@ mod commands;
 pub mod config;
 pub mod db;
 pub mod importer;
+pub mod jobs;
 pub mod platform;
 pub mod protocol;
 pub mod queue;
