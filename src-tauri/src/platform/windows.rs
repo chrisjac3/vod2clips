@@ -7,6 +7,7 @@ use std::sync::mpsc;
 
 use windows::Win32::Foundation::{CloseHandle, HANDLE};
 use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, IDXGIFactory1};
+use windows::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
 use windows::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, TH32CS_SNAPTHREAD, THREADENTRY32, Thread32First, Thread32Next,
 };
@@ -124,6 +125,28 @@ impl Platform for Windows {
 
     fn local_data_dir(&self) -> Option<PathBuf> {
         std::env::var_os("LOCALAPPDATA").map(|dir| PathBuf::from(dir).join(crate::APP_NAME))
+    }
+
+    fn config_dir(&self) -> Option<PathBuf> {
+        std::env::var_os("APPDATA").map(|dir| PathBuf::from(dir).join(crate::APP_NAME))
+    }
+
+    fn free_space(&self, path: &Path) -> Option<u64> {
+        use std::os::windows::ffi::OsStrExt as _;
+        let existing = path.ancestors().find(|p| p.exists())?;
+        let wide: Vec<u16> = existing.as_os_str().encode_wide().chain(Some(0)).collect();
+        let mut free = 0u64;
+        // SAFETY: `wide` is a NUL-terminated path that outlives the call; `free` is a valid u64.
+        unsafe {
+            GetDiskFreeSpaceExW(
+                windows::core::PCWSTR(wide.as_ptr()),
+                Some(&raw mut free),
+                None,
+                None,
+            )
+        }
+        .ok()?;
+        Some(free)
     }
 
     fn has_nvidia_gpu(&self) -> bool {

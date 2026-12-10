@@ -41,6 +41,13 @@ pub trait Platform: Send + Sync {
     /// `%LOCALAPPDATA%\VOD2Clips` (ADR 0004). `None` if the OS does not say where.
     fn local_data_dir(&self) -> Option<PathBuf>;
 
+    /// Per-user folder for settings that roam with the profile, e.g. `%APPDATA%\VOD2Clips`
+    /// (ADR 0004). `None` if the OS does not say where.
+    fn config_dir(&self) -> Option<PathBuf>;
+
+    /// Free bytes for the current user on the drive of `path` (or of its nearest existing parent).
+    fn free_space(&self, path: &Path) -> Option<u64>;
+
     /// Whether an NVIDIA GPU is present (decides the CUDA extra of the Python runtime, ADR 0003).
     fn has_nvidia_gpu(&self) -> bool;
 
