@@ -133,6 +133,48 @@ jobs:
         run: cargo test --test e2e --locked -- --ignored --nocapture
         working-directory: src-tauri
 
+  macos:
+    name: macOS (clippy, test, core, unsigned app)
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: pnpm
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: core/uv.lock
+      # tauri::generate_context! embeds the built frontend, so dist/ must exist.
+      - run: pnpm install --frozen-lockfile && pnpm build
+      - run: cargo clippy --all-targets --locked -- -D warnings
+        working-directory: src-tauri
+      - run: cargo test --locked
+        working-directory: src-tauri
+      - run: uv sync --frozen && uv run pytest
+        working-directory: core
+      # Unsigned: signing and notarisation need an Apple Developer account (#37).
+      - run: pnpm tauri build --ci --bundles app,dmg
+      - name: Report bundle size
+        run: |
+          dmg=$(ls src-tauri/target/release/bundle/dmg/*.dmg | head -1)
+          echo "Disk image: $(basename "$dmg") — $(du -m "$dmg" | cut -f1) MB (unsigned)" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: vod2clips-macos-${{ github.sha }}
+          path: src-tauri/target/release/bundle/dmg/*.dmg
+          if-no-files-found: error
+          retention-days: 14
+
   secrets:
     name: Secret scan (gitleaks)
     runs-on: ubuntu-latest
