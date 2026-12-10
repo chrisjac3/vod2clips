@@ -173,8 +173,20 @@ export const GROUPS: Group[] = [
       { path: 'app.data_dir', type: 'folder' },
     ],
   },
-  { id: 'window', fields: [{ path: 'app.close_to_tray', type: 'bool' }] },
+  {
+    id: 'window',
+    fields: [
+      { path: 'app.close_to_tray', type: 'bool' },
+      { path: 'app.notifications', type: 'bool' },
+    ],
+  },
 ];
+
+/** Defaults of the app settings (the pipeline's come from the backend). */
+export const APP_DEFAULTS: Record<string, unknown> = {
+  'app.close_to_tray': false,
+  'app.notifications': true,
+};
 
 /** The value at a dotted path (`pipeline.subtitles.size`). */
 export function getPath(root: unknown, path: string): unknown {

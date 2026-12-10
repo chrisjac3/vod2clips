@@ -42,6 +42,12 @@ fn defaults_match_the_original_pipeline() {
 fn close_to_tray_is_off_by_default_and_round_trips() {
     let config = parse(json!({ "schema_version": 1 })).unwrap();
     assert!(!config.app.close_to_tray);
+    assert!(config.app.notifications, "notifications are on by default");
+    let config = parse(json!({ "schema_version": 1, "app": { "locale": "de" } })).unwrap();
+    assert!(
+        config.app.notifications,
+        "a file without the key keeps them on"
+    );
     let config = parse(json!({ "schema_version": 1, "app": { "close_to_tray": true } })).unwrap();
     assert!(config.app.close_to_tray);
     assert_eq!(

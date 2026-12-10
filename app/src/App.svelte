@@ -19,6 +19,7 @@
   import type { MessageKey } from './lib/i18n/messages';
   import LogsView from './lib/logs/LogsView.svelte';
   import { nav, type View } from './lib/nav.svelte';
+  import { listenForNotifications } from './lib/notify.svelte';
   import { listenToTray, syncTray, trayState } from './lib/tray.svelte';
   import { queue } from './lib/vods/queue.svelte';
   import VodsView from './lib/vods/VodsView.svelte';
@@ -40,10 +41,12 @@
     if (wizard.finished) void queue.start();
   });
 
-  // The tray follows the language and the queue; its actions need a finished setup.
+  // The tray follows the language and the queue; its actions and the notifications need a
+  // finished setup.
   $effect(() => {
     if (!wizard.finished) return;
     void listenToTray();
+    listenForNotifications();
     syncTray(trayState());
   });
 

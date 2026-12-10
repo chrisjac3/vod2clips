@@ -62,6 +62,7 @@ export type Config = {
     output_dir: string;
     data_dir: string;
     close_to_tray?: boolean;
+    notifications?: boolean;
     [key: string]: unknown;
   };
   pipeline: { channel: string; [key: string]: unknown };
@@ -191,6 +192,17 @@ export type TrayUpdate = {
 export const trayApi = {
   update: (u: TrayUpdate) => invoke<null>('tray_update', u),
 };
+
+export const notifyApi = {
+  /** Returns whether it was shown (not when `app.notifications` is off). */
+  show: (title: string, body: string, view: string) =>
+    invoke<boolean>('notify', { title, body, view }),
+};
+
+/** A click on a notification asks to open this view. */
+export function onNavigate(cb: (view: string) => void): Promise<UnlistenFn> {
+  return listen<string>('app://navigate', (e) => cb(e.payload));
+}
 
 /** The tray menu's "process open VODs". */
 export function onTrayProcess(cb: () => void): Promise<UnlistenFn> {

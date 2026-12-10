@@ -7,6 +7,7 @@ pub mod config;
 pub mod db;
 pub mod jobs;
 pub mod logs;
+mod notify;
 pub mod platform;
 pub mod protocol;
 pub mod queue;
@@ -125,6 +126,7 @@ pub fn run() {
             commands::logs_export,
             commands::logs_open_folder,
             tray::tray_update,
+            notify::notify,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the Tauri application");

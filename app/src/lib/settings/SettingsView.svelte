@@ -17,6 +17,7 @@
   import { wizard } from '../wizard/state.svelte';
   import {
     GROUPS,
+    APP_DEFAULTS,
     assToHex,
     belongsTo,
     getPath,
@@ -163,9 +164,7 @@
     if (!defaults) return;
     for (const f of group.fields) {
       const fallback = f.path.startsWith('app.')
-        ? f.type === 'bool'
-          ? false
-          : ''
+        ? (APP_DEFAULTS[f.path] ?? '')
         : getPath({ pipeline: defaults }, f.path);
       set(f.path, structuredClone(fallback));
       forget(f.path);

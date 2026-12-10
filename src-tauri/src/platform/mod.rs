@@ -50,6 +50,19 @@ pub trait Platform: Send + Sync {
 
     /// Whether an NVIDIA GPU is present (decides the CUDA extra of the Python runtime, ADR 0003).
     fn has_nvidia_gpu(&self) -> bool;
+
+    /// Show a desktop notification; `on_click` runs when the user clicks it while the app runs.
+    /// `app_id` is the installed app's identity (the bundle identifier). Returns whether it was
+    /// shown; without an implementation it is not.
+    fn notify(
+        &self,
+        _app_id: &str,
+        _title: &str,
+        _body: &str,
+        _on_click: Box<dyn Fn() + Send>,
+    ) -> bool {
+        false
+    }
 }
 
 /// A process and all of its descendants. Dropping it terminates whatever is still running.

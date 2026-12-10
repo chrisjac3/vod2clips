@@ -39,7 +39,7 @@ const defaults = () => ({
 });
 const stored = () => ({
   schema_version: 1,
-  app: { locale: '', output_dir: '', data_dir: '' },
+  app: { locale: '', output_dir: '', data_dir: '', close_to_tray: false, notifications: true },
   pipeline: {
     ...defaults(),
     channel: 'examplechannel',
@@ -163,19 +163,23 @@ describe('settings view', () => {
     expect(subtitles['color']).toBe('&H00FFFFFF');
   });
 
-  it('turns close-to-tray on and resets it to off', async () => {
+  it('switches the window settings and resets them to their defaults', async () => {
     const user = userEvent.setup();
     render(App);
-    const toggle = await screen.findByRole('checkbox', { name: 'Close to tray' });
-    expect(toggle).not.toBeChecked();
-    await user.click(toggle);
+    const tray = await screen.findByRole('checkbox', { name: 'Close to tray' });
+    const notifications = screen.getByRole('checkbox', { name: 'Notifications' });
+    expect(tray).not.toBeChecked();
+    expect(notifications).toBeChecked();
+    await user.click(tray);
+    await user.click(notifications);
     await user.click(screen.getByRole('button', { name: 'Save' }));
     const app = () => (saved.at(-1) as { app: Record<string, unknown> }).app;
-    expect(app()['close_to_tray']).toBe(true);
+    expect(app()).toMatchObject({ close_to_tray: true, notifications: false });
     await user.click(screen.getByRole('button', { name: 'Reset Window to defaults' }));
-    expect(toggle).not.toBeChecked();
+    expect(tray).not.toBeChecked();
+    expect(notifications).toBeChecked();
     await user.click(screen.getByRole('button', { name: 'Save' }));
-    expect(app()['close_to_tray']).toBe(false);
+    expect(app()).toMatchObject({ close_to_tray: false, notifications: true });
   });
 
   it('edits colours, lists and folders', async () => {
