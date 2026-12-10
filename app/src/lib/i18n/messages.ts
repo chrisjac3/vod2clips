@@ -51,8 +51,8 @@ export const en = {
   'wizard.system.space': '{free} free',
   'wizard.system.space_unknown': 'Free space unknown',
   'wizard.system.space_needed': 'About {needed} needed in {dir}',
-  'wizard.system.webview': 'WebView2 {version}',
-  'wizard.system.webview_unknown': 'WebView2 version unknown',
+  'wizard.system.webview': 'Web view {version}',
+  'wizard.system.webview_unknown': 'Web view version unknown',
   'wizard.system.data_label': 'Data folder',
   'wizard.system.data_hint':
     'The Python environment, tools, downloaded VODs and transcripts go here. A VOD needs tens of GB while it is processed, so pick a drive with room. Nothing already there is moved.',
@@ -77,6 +77,7 @@ export const en = {
   'wizard.tools.installed': 'Installed',
   'wizard.tools.install': 'Download ({size})',
   'wizard.tools.system_ffmpeg': 'Use the ffmpeg already installed ({version})',
+  'wizard.tools.system': 'Installed on this computer',
   'wizard.tools.name.ffmpeg': 'ffmpeg',
   'wizard.tools.ffmpeg.not_found': 'ffmpeg was not found.',
   'wizard.tools.ffmpeg.too_old':
@@ -601,8 +602,8 @@ export const de: Messages = {
   'wizard.system.space': '{free} frei',
   'wizard.system.space_unknown': 'Freier Speicher unbekannt',
   'wizard.system.space_needed': 'Etwa {needed} nötig in {dir}',
-  'wizard.system.webview': 'WebView2 {version}',
-  'wizard.system.webview_unknown': 'WebView2-Version unbekannt',
+  'wizard.system.webview': 'Webansicht {version}',
+  'wizard.system.webview_unknown': 'Version der Webansicht unbekannt',
   'wizard.system.data_label': 'Datenordner',
   'wizard.system.data_hint':
     'Hier landen Python-Umgebung, Tools, heruntergeladene VODs und Transkripte. Ein VOD braucht während der Verarbeitung einige zehn GB, wähle also ein Laufwerk mit Platz. Was schon da liegt, wird nicht verschoben.',
@@ -627,6 +628,7 @@ export const de: Messages = {
   'wizard.tools.installed': 'Installiert',
   'wizard.tools.install': 'Herunterladen ({size})',
   'wizard.tools.system_ffmpeg': 'Vorhandenes ffmpeg verwenden ({version})',
+  'wizard.tools.system': 'Auf diesem Computer installiert',
   'wizard.tools.name.ffmpeg': 'ffmpeg',
   'wizard.tools.ffmpeg.not_found': 'ffmpeg wurde nicht gefunden.',
   'wizard.tools.ffmpeg.too_old':

@@ -32,10 +32,9 @@
   const missing = $derived(needed.filter((tool) => !tool.installed));
   const download = $derived(missing.reduce((sum, tool) => sum + tool.size, 0));
   // Where there is no ffmpeg to download (macOS), the installed one has to do.
+  const ffmpegDownload = $derived(status?.tools.some((tool) => tool.id === 'ffmpeg') ?? false);
   const ffmpegProblem = $derived(
-    status && 'Err' in status.system_ffmpeg && !status.tools.some((tool) => tool.id === 'ffmpeg')
-      ? status.system_ffmpeg.Err
-      : null,
+    status && 'Err' in status.system_ffmpeg && !ffmpegDownload ? status.system_ffmpeg.Err : null,
   );
 
   $effect(() => {
@@ -105,6 +104,9 @@
         />
       {/if}
     {/each}
+    {#if systemFfmpeg && !ffmpegDownload}
+      <Check ok label={`${name('ffmpeg')} ${systemFfmpeg}`} detail={t('wizard.tools.system')} />
+    {/if}
   </ul>
   {#if ffmpegProblem}
     <div role="alert" class="text-danger mb-4 text-sm">
@@ -115,7 +117,7 @@
       </p>
     </div>
   {/if}
-  {#if systemFfmpeg}
+  {#if systemFfmpeg && ffmpegDownload}
     <label class="text-fg mb-4 flex items-center gap-2 text-sm">
       <input type="checkbox" bind:checked={useSystem} disabled={busy} class="accent-accent" />
       {t('wizard.tools.system_ffmpeg', { version: systemFfmpeg })}

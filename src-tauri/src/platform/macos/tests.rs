@@ -131,3 +131,9 @@ fn the_tool_path_adds_homebrew_with_ffmpeg_full_first() {
         "/usr/bin"
     );
 }
+
+#[test]
+fn clips_go_to_the_movies_folder() {
+    let videos = MacOs.videos_dir().unwrap();
+    assert_eq!(videos.file_name().unwrap(), "Movies");
+}

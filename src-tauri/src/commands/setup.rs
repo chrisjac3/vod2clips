@@ -101,7 +101,7 @@ pub(super) fn store(platform: &dyn Platform) -> Result<ConfigStore, String> {
 pub(super) fn load(store: &ConfigStore) -> Result<Settings, String> {
     let config = store.load().map_err(|e| e.to_string())?;
     let output_dir = if config.app.output_dir.trim().is_empty() {
-        default_output_dir(std::env::home_dir().as_deref())
+        default_output_dir(crate::platform::current().videos_dir().as_deref())
     } else {
         Some(PathBuf::from(&config.app.output_dir))
     };
@@ -188,10 +188,10 @@ pub async fn settings_validate(config: Config) -> Vec<FieldError> {
     config::validate(&config)
 }
 
-/// The default output folder: `Videos\VOD2Clips` in the user's profile, if there is one.
+/// The default output folder: `VOD2Clips` in the user's videos folder, if there is one.
 #[must_use]
-pub fn default_output_dir(home: Option<&Path>) -> Option<PathBuf> {
-    home.map(|h| h.join("Videos").join(crate::APP_NAME))
+pub fn default_output_dir(videos: Option<&Path>) -> Option<PathBuf> {
+    videos.map(|v| v.join(crate::APP_NAME))
 }
 
 #[cfg(test)]
@@ -252,7 +252,8 @@ mod tests {
         let store = ConfigStore::new(tmp.path().join("VOD2Clips").join("config.json"));
         let first = load(&store).unwrap();
         assert!(!first.exists);
-        assert!(first.output_dir.unwrap().ends_with("Videos/VOD2Clips"));
+        let videos = crate::platform::current().videos_dir().unwrap();
+        assert_eq!(first.output_dir.unwrap(), videos.join("VOD2Clips"));
         assert_eq!(first.config, Config::default());
 
         let mut config = first.config;
@@ -362,7 +363,7 @@ mod tests {
     #[test]
     fn output_defaults_to_the_videos_folder() {
         assert_eq!(
-            default_output_dir(Some(Path::new("C:/Users/x"))),
+            default_output_dir(Some(Path::new("C:/Users/x/Videos"))),
             Some(PathBuf::from("C:/Users/x/Videos/VOD2Clips"))
         );
         assert_eq!(default_output_dir(None), None);

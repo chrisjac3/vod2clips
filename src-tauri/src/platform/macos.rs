@@ -167,6 +167,10 @@ impl Platform for MacOs {
         false
     }
 
+    fn videos_dir(&self) -> Option<PathBuf> {
+        std::env::home_dir().map(|h| h.join("Movies"))
+    }
+
     fn prepare_environment(&self) {
         let current = std::env::var_os("PATH").unwrap_or_default();
         let path = tool_path(&current, Path::is_dir);
