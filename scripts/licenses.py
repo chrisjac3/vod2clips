@@ -14,6 +14,7 @@ import argparse
 import importlib.metadata as md
 import json
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -69,7 +70,11 @@ CLASSIFIERS = {
 
 
 def run(cmd: list[str], cwd: Path) -> str:
-    return subprocess.run(cmd, cwd=cwd, check=True, capture_output=True, text=True, encoding="utf-8").stdout
+    # On Windows, pnpm is a .cmd shim that CreateProcess only finds with its full path.
+    program = shutil.which(cmd[0]) or cmd[0]
+    return subprocess.run(
+        [program, *cmd[1:]], cwd=cwd, check=True, capture_output=True, text=True, encoding="utf-8"
+    ).stdout
 
 
 def normalize(expr: str) -> str:
