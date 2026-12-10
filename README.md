@@ -1,6 +1,6 @@
 # VOD2Clips
 
-VOD2Clips is a Windows desktop app that turns your Twitch past broadcasts into vertical clips you can post right away. It downloads a VOD and its chat and transcribes the speech. Your local Claude Code then picks the highlights. Each clip is rendered at 9:16 with facecam-aware framing, word-by-word subtitles, a hook title, music and sound effects. You also get a DaVinci Resolve package per clip if you want to edit further.
+VOD2Clips is a desktop app for Windows (macOS as a preview) that turns your Twitch past broadcasts into vertical clips you can post right away. It downloads a VOD and its chat and transcribes the speech. Your local Claude Code then picks the highlights. Each clip is rendered at 9:16 with facecam-aware framing, word-by-word subtitles, a hook title, music and sound effects. You also get a DaVinci Resolve package per clip if you want to edit further.
 
 > **Status:** early development. There is no release yet, and the first one will be a pre-release.
 
@@ -24,6 +24,7 @@ VOD2Clips is a Windows desktop app that turns your Twitch past broadcasts into v
 ## Requirements
 
 - Windows 10 or 11, 64-bit. The installer adds WebView2 if it is missing.
+- Or macOS as a preview, tested on Apple Silicon. See [macOS (preview)](#macos-preview).
 - About 15 GB of free disk space for the Python runtime, the tools and the speech model, plus about 4 GB more with an NVIDIA graphics card.
 - An NVIDIA graphics card is optional. Without one, transcription runs on the CPU and covers only the highlight candidates.
 - [Claude Code](https://docs.claude.com/en/docs/claude-code) installed and signed in with your own account. VOD2Clips does not run without it (see the notice below).
@@ -35,10 +36,19 @@ Once a release is out, download the installer (`VOD2Clips_<version>_x64-setup.ex
 
 On first start, a setup wizard checks your system, installs the Python runtime and downloads the tools (FFmpeg, TwitchDownloaderCLI, face detection and noise models). It then connects Twitch, checks Claude Code and asks for the output folder. Clips go to `Videos\VOD2Clips` by default.
 
+### macOS (preview)
+
+There is no signed macOS release yet; signing and notarisation need an Apple Developer account. Until then:
+
+- Build the app yourself with `pnpm tauri build --bundles app` (see [CONTRIBUTING.md](CONTRIBUTING.md) for the toolchain). CI also builds an unsigned disk image as an artifact of each run.
+- macOS blocks the unsigned app on first start. Allow it under System Settings, Privacy & Security.
+- Install ffmpeg yourself with `brew install ffmpeg-full`. The app does not download ffmpeg on macOS, and Homebrew's plain `ffmpeg` lacks the subtitle filter (libass).
+- Transcription runs on the CPU. Clips go to `Movies/VOD2Clips` by default, and the daily check runs as a launchd agent.
+
 ## Privacy
 
 - No telemetry. The app only connects to Twitch, GitHub Releases and the download sources of its tools and models.
-- The Twitch token is kept in the Windows Credential Manager, never in a file.
+- The Twitch token is kept in the Windows Credential Manager or the macOS Keychain, never in a file.
 - Your settings, VOD data and logs stay on your computer. The data locations are listed in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#data-locations).
 
 ## Claude Code notice

@@ -10,10 +10,10 @@ Thanks for helping. This file covers how to build the app, how the code is organ
 
 ## Toolchain
 
-The app targets Windows. The frontend, Rust and Python tests also run on macOS and Linux, but the installer and the app itself need Windows.
+The app targets Windows, with macOS as a preview (#37). The frontend, Rust and Python tests run on Windows and macOS (both in CI) and on Linux; the installer needs Windows.
 
 - Node.js LTS and pnpm (the version is pinned in `package.json`)
-- Rust stable (MSVC on Windows) and the Visual Studio Build Tools with the C++ workload
+- Rust stable (MSVC on Windows) and the Visual Studio Build Tools with the C++ workload; on macOS the Xcode command line tools
 - [uv](https://docs.astral.sh/uv/) for the Python core
 
 ## Build and test
@@ -28,11 +28,12 @@ pnpm check     # svelte-check, fails on warnings
 pnpm test      # vitest
 ```
 
-The app (on Windows):
+The app:
 
 ```bash
 pnpm tauri dev
-pnpm tauri build   # NSIS installer
+pnpm tauri build                  # Windows: NSIS installer
+pnpm tauri build --bundles app    # macOS: unsigned VOD2Clips.app
 ```
 
 Rust (in `src-tauri/`):
