@@ -10,6 +10,8 @@ export type FieldType =
   | { type: 'list' }
   | { type: 'color' }
   | { type: 'folder' }
+  /** `HH:MM` (24 h). */
+  | { type: 'time' }
   /** A font family from the fonts in the assets (the current value stays selectable). */
   | { type: 'font' };
 
@@ -180,12 +182,21 @@ export const GROUPS: Group[] = [
       { path: 'app.notifications', type: 'bool' },
     ],
   },
+  {
+    id: 'daily',
+    fields: [
+      { path: 'app.daily_check', type: 'select', options: ['off', 'task', 'autostart'] },
+      { path: 'app.daily_check_time', type: 'time' },
+    ],
+  },
 ];
 
 /** Defaults of the app settings (the pipeline's come from the backend). */
 export const APP_DEFAULTS: Record<string, unknown> = {
   'app.close_to_tray': false,
   'app.notifications': true,
+  'app.daily_check': 'off',
+  'app.daily_check_time': '06:00',
 };
 
 /** The value at a dotted path (`pipeline.subtitles.size`). */

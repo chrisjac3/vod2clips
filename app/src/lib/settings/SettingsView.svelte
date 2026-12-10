@@ -6,6 +6,7 @@
   import {
     assetsApi,
     errorText,
+    scheduleApi,
     setupApi,
     type AssetFile,
     type Config,
@@ -13,7 +14,7 @@
     type SaveError,
   } from '../api';
   import { t as translate } from '../i18n/index.svelte';
-  import type { MessageKey } from '../i18n/messages';
+  import { en, type MessageKey } from '../i18n/messages';
   import { wizard } from '../wizard/state.svelte';
   import {
     GROUPS,
@@ -44,6 +45,15 @@
   let error = $state('');
   let notice = $state('');
   let saving = $state(false);
+  /** The original pipeline's scheduled task exists (asked before turning the daily check on). */
+  let legacyTask = $state(false);
+  let confirmLegacy = $state(false);
+
+  /** A translated option label when there is one (`settings.<path>.option.<value>`). */
+  function optionLabel(path: string, option: string): string {
+    const key = `settings.${path}.option.${option}`;
+    return key in en ? t(key) : option;
+  }
 
   const dirty = $derived(draft !== null && JSON.stringify(draft) !== baseline);
   const localCount = $derived(Object.keys(local).length);
@@ -105,6 +115,10 @@
       draft = settings.config;
       baseline = JSON.stringify(settings.config);
       defaults = defs;
+      legacyTask = await scheduleApi.status().then(
+        (s) => s.legacy_task,
+        () => false,
+      );
       problems = settings.problems;
       raw = {};
       local = {};
@@ -181,8 +195,21 @@
     }
   }
 
-  async function save() {
+  /** Turning the daily check on while the original task exists needs a yes first. */
+  function needsLegacyConfirm(): boolean {
+    if (!draft || !legacyTask) return false;
+    const before = (JSON.parse(baseline) as Config).app.daily_check ?? 'off';
+    const after = draft.app.daily_check ?? 'off';
+    return after !== 'off' && after !== before;
+  }
+
+  async function save(confirmed = false) {
     if (!draft || localCount) return;
+    if (!confirmed && needsLegacyConfirm()) {
+      confirmLegacy = true;
+      return;
+    }
+    confirmLegacy = false;
     saving = true;
     try {
       const saved = await setupApi.settingsSave($state.snapshot(draft) as Config);
@@ -275,7 +302,7 @@
             onchange={(e) => set(f.path, e.currentTarget.value)}
           >
             {#each [...new Set([...f.options, current])].filter(Boolean) as option (option)}
-              <option value={option}>{option}</option>
+              <option value={option}>{optionLabel(f.path, option)}</option>
             {/each}
           </select>
         {:else if f.type === 'list'}
@@ -330,6 +357,16 @@
               {t('settings.use_default')}
             </button>
           {/if}
+        {:else if f.type === 'time'}
+          <input
+            id={id(f.path)}
+            type="time"
+            class="input w-32"
+            value={String(value(f.path) ?? '')}
+            aria-invalid={problem ? true : undefined}
+            aria-describedby={describedBy}
+            oninput={(e) => set(f.path, e.currentTarget.value)}
+          />
         {:else}
           <input
             id={id(f.path)}
@@ -442,6 +479,25 @@
     </div>
   </div>
 
+  {#if confirmLegacy}
+    <div
+      role="alertdialog"
+      aria-labelledby="legacy-title"
+      class="border-warning mt-6 rounded-lg border px-4 py-3"
+    >
+      <p id="legacy-title" class="text-fg text-sm font-semibold">{t('settings.legacy.title')}</p>
+      <p class="text-fg-muted mt-1 text-sm">{t('settings.legacy.body')}</p>
+      <div class="mt-3 flex gap-3">
+        <button type="button" class="btn-primary" onclick={() => save(true)}>
+          {t('settings.legacy.confirm')}
+        </button>
+        <button type="button" class="btn-secondary" onclick={() => (confirmLegacy = false)}>
+          {t('settings.legacy.cancel')}
+        </button>
+      </div>
+    </div>
+  {/if}
+
   <div
     class="bg-surface border-line sticky -bottom-8 -mx-8 -mb-8 flex items-center justify-end gap-3 border-t px-8 py-3"
   >
@@ -463,7 +519,7 @@
       type="button"
       class="btn-primary"
       disabled={!dirty || saving || localCount > 0}
-      onclick={save}
+      onclick={() => save()}
     >
       {t('settings.save')}
     </button>

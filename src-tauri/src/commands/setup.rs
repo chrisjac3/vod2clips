@@ -130,12 +130,50 @@ pub async fn settings_load() -> Result<Settings, String> {
     load(&store(platform::current().as_ref())?)
 }
 
-/// Validate and save the settings.
+/// Validate and save the settings. A changed daily check is set up in Windows first, so the
+/// file and the system never disagree.
 #[tauri::command]
 pub async fn settings_save(config: Config) -> Result<Settings, SaveError> {
-    let store =
-        store(platform::current().as_ref()).map_err(|message| SaveError::Other { message })?;
+    let platform = platform::current();
+    let store = store(platform.as_ref()).map_err(|message| SaveError::Other { message })?;
+    let before = store.load().map(|c| c.app).unwrap_or_default();
+    if daily_check_changed(&before, &config.app)
+        && crate::config::parse_time(&config.app.daily_check_time).is_some()
+    {
+        let exe = std::env::current_exe().map_err(|e| SaveError::Other {
+            message: e.to_string(),
+        })?;
+        crate::schedule::apply(
+            platform.as_ref(),
+            config.app.daily_check,
+            &config.app.daily_check_time,
+            &exe,
+        )
+        .map_err(|e| SaveError::Other {
+            message: format!("could not set up the daily check: {e}"),
+        })?;
+    }
     save(&store, &config)
+}
+
+/// Whether the daily check needs setting up again (a time change only matters for the task).
+fn daily_check_changed(before: &crate::config::App, after: &crate::config::App) -> bool {
+    use crate::config::DailyCheck;
+    before.daily_check != after.daily_check
+        || (after.daily_check == DailyCheck::Task
+            && before.daily_check_time.trim() != after.daily_check_time.trim())
+}
+
+/// The daily check as Windows has it, and whether the original pipeline's task exists.
+#[tauri::command]
+pub async fn schedule_status() -> crate::schedule::Status {
+    tokio::task::spawn_blocking(|| crate::schedule::status(platform::current().as_ref()))
+        .await
+        .unwrap_or(crate::schedule::Status {
+            legacy_task: false,
+            task: false,
+            autostart: false,
+        })
 }
 
 /// The default value of every pipeline setting (for "reset to defaults").
@@ -159,6 +197,41 @@ pub fn default_output_dir(home: Option<&Path>) -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_daily_check_is_set_up_again_only_when_it_changed() {
+        use crate::config::{App, DailyCheck};
+        let off = App::default();
+        let task = App {
+            daily_check: DailyCheck::Task,
+            ..App::default()
+        };
+        assert!(!daily_check_changed(&off, &off));
+        assert!(daily_check_changed(&off, &task));
+        assert!(daily_check_changed(&task, &off));
+        let later = App {
+            daily_check_time: "07:15".into(),
+            ..task.clone()
+        };
+        assert!(daily_check_changed(&task, &later));
+        let autostart = App {
+            daily_check: DailyCheck::Autostart,
+            ..App::default()
+        };
+        let autostart_later = App {
+            daily_check_time: "07:15".into(),
+            ..autostart.clone()
+        };
+        assert!(
+            !daily_check_changed(&autostart, &autostart_later),
+            "the time does not matter for autostart"
+        );
+        let other = App {
+            locale: "de".into(),
+            ..App::default()
+        };
+        assert!(!daily_check_changed(&off, &other));
+    }
 
     #[test]
     fn system_check_reports_space_against_the_need() {

@@ -63,6 +63,8 @@ export type Config = {
     data_dir: string;
     close_to_tray?: boolean;
     notifications?: boolean;
+    daily_check?: 'off' | 'task' | 'autostart';
+    daily_check_time?: string;
     [key: string]: unknown;
   };
   pipeline: { channel: string; [key: string]: unknown };
@@ -191,6 +193,12 @@ export type TrayUpdate = {
 
 export const trayApi = {
   update: (u: TrayUpdate) => invoke<null>('tray_update', u),
+};
+
+export type ScheduleStatus = { legacy_task: boolean; task: boolean; autostart: boolean };
+
+export const scheduleApi = {
+  status: () => invoke<ScheduleStatus>('schedule_status'),
 };
 
 export const notifyApi = {
