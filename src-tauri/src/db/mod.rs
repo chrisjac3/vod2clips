@@ -251,6 +251,17 @@ impl Db {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// After a restart: VODs left `queued` or `running` go back to `open`. Returns how many.
+    ///
+    /// # Errors
+    /// SQLite errors.
+    pub fn reset_unfinished(&self, now: i64) -> Result<usize> {
+        Ok(self.conn.execute(
+            "UPDATE vods SET status = 'open', updated_at = ?1 WHERE status IN ('queued', 'running')",
+            [now],
+        )?)
+    }
+
     /// # Errors
     /// SQLite errors.
     pub fn start_run(&self, now: i64) -> Result<i64> {

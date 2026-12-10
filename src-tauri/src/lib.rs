@@ -7,6 +7,7 @@ pub mod db;
 pub mod importer;
 pub mod platform;
 pub mod protocol;
+pub mod queue;
 pub mod runtime;
 pub mod sidecar;
 #[cfg(test)]

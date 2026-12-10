@@ -1,0 +1,275 @@
+//! The job queue (#23): one core run per VOD, one at a time, oldest VOD first.
+//!
+//! [`Queue`] is a plain state machine. Every transition returns the VOD status changes as
+//! [`Change`]s, which [`apply`] writes to the state database. A VOD goes
+//! `open → queued → running → done | error`. Stopping puts it back to `open`; the core keeps
+//! finished steps, so the VOD is resumed next time. When Claude is unavailable the queue pauses,
+//! like the original pipeline: the VOD is kept and no further VOD is started.
+
+use std::collections::VecDeque;
+
+use serde::Serialize;
+
+use crate::db::{self, Db, VodStatus};
+use crate::protocol::{Envelope, Event};
+
+/// Exit code of a core run that was cancelled (`EXIT_CANCELLED` in `main.py`).
+pub const EXIT_CANCELLED: i32 = 130;
+/// The core's error code when Claude cannot be reached.
+const CLAUDE_UNAVAILABLE: &str = "claude_unavailable";
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Job {
+    pub vod_id: String,
+    /// Ask Claude for a new selection instead of reusing the last one (`--reselect`).
+    pub reselect: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum QueueState {
+    Idle,
+    Running {
+        vod_id: String,
+    },
+    /// Stop was requested; the core is finishing its current step.
+    Stopping {
+        vod_id: String,
+    },
+    /// Claude was unavailable; nothing starts until [`Queue::resume`].
+    Paused {
+        reason: String,
+    },
+}
+
+/// How a core run for one VOD ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Outcome {
+    Done { out_dir: Option<String> },
+    Failed { message: String },
+    ClaudeUnavailable { message: String },
+    Cancelled,
+}
+
+/// A VOD status to write; `out_dir` is kept when `None`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Change {
+    pub vod_id: String,
+    pub status: VodStatus,
+    pub error: Option<String>,
+    pub out_dir: Option<String>,
+}
+
+impl Change {
+    fn to(vod_id: &str, status: VodStatus) -> Self {
+        Self {
+            vod_id: vod_id.to_owned(),
+            status,
+            error: None,
+            out_dir: None,
+        }
+    }
+
+    fn failed(vod_id: &str, message: String) -> Self {
+        Self {
+            error: Some(message),
+            ..Self::to(vod_id, VodStatus::Error)
+        }
+    }
+}
+
+#[derive(Debug)]
+pub struct Queue {
+    pending: VecDeque<Job>,
+    state: QueueState,
+}
+
+impl Default for Queue {
+    fn default() -> Self {
+        Self {
+            pending: VecDeque::new(),
+            state: QueueState::Idle,
+        }
+    }
+}
+
+impl Queue {
+    #[must_use]
+    pub fn state(&self) -> &QueueState {
+        &self.state
+    }
+
+    #[must_use]
+    pub fn pending(&self) -> &VecDeque<Job> {
+        &self.pending
+    }
+
+    fn running(&self) -> Option<&str> {
+        match &self.state {
+            QueueState::Running { vod_id } | QueueState::Stopping { vod_id } => Some(vod_id),
+            _ => None,
+        }
+    }
+
+    /// Add a VOD at the end. A VOD that is already waiting keeps its place; `reselect` sticks
+    /// once requested. Returns `None` if nothing changed.
+    pub fn enqueue(&mut self, job: Job) -> Option<Change> {
+        if self.running() == Some(job.vod_id.as_str()) {
+            return None;
+        }
+        if let Some(waiting) = self.pending.iter_mut().find(|j| j.vod_id == job.vod_id) {
+            waiting.reselect |= job.reselect;
+            return None;
+        }
+        let change = Change::to(&job.vod_id, VodStatus::Queued);
+        self.pending.push_back(job);
+        Some(change)
+    }
+
+    /// Take the next job if the queue is idle.
+    pub fn start_next(&mut self) -> Option<(Job, Change)> {
+        if self.state != QueueState::Idle {
+            return None;
+        }
+        let job = self.pending.pop_front()?;
+        self.state = QueueState::Running {
+            vod_id: job.vod_id.clone(),
+        };
+        let change = Change::to(&job.vod_id, VodStatus::Running);
+        Some((job, change))
+    }
+
+    /// Stop: waiting VODs go back to `open`; the running one is told to stop (the caller cancels
+    /// the core) and also ends up `open` once its [`Outcome::Cancelled`] arrives.
+    pub fn stop(&mut self) -> Vec<Change> {
+        if let QueueState::Running { vod_id } = &self.state {
+            self.state = QueueState::Stopping {
+                vod_id: vod_id.clone(),
+            };
+        }
+        self.drain_to_open()
+    }
+
+    /// Leave the paused state; waiting VODs can start again.
+    pub fn resume(&mut self) {
+        if matches!(self.state, QueueState::Paused { .. }) {
+            self.state = QueueState::Idle;
+        }
+    }
+
+    /// The core run of the running VOD ended.
+    pub fn finish(&mut self, outcome: Outcome) -> Vec<Change> {
+        let Some(vod_id) = self.running().map(str::to_owned) else {
+            tracing::warn!(?outcome, "queue: outcome without a running VOD");
+            return Vec::new();
+        };
+        let stopping = matches!(self.state, QueueState::Stopping { .. });
+        self.state = QueueState::Idle;
+        match outcome {
+            Outcome::Done { out_dir } => vec![Change {
+                out_dir,
+                ..Change::to(&vod_id, VodStatus::Done)
+            }],
+            // A failure while stopping is most likely the stop itself.
+            Outcome::Cancelled | Outcome::Failed { .. } if stopping => {
+                vec![Change::to(&vod_id, VodStatus::Open)]
+            }
+            Outcome::Cancelled => {
+                // Cancelled without a stop request (e.g. the core was killed): stop the queue too.
+                let mut changes = vec![Change::to(&vod_id, VodStatus::Open)];
+                changes.extend(self.drain_to_open());
+                changes
+            }
+            Outcome::Failed { message } => vec![Change::failed(&vod_id, message)],
+            Outcome::ClaudeUnavailable { message } => {
+                self.state = QueueState::Paused {
+                    reason: message.clone(),
+                };
+                let mut changes = vec![Change::failed(&vod_id, message)];
+                changes.extend(self.drain_to_open());
+                changes
+            }
+        }
+    }
+
+    fn drain_to_open(&mut self) -> Vec<Change> {
+        self.pending
+            .drain(..)
+            .map(|job| Change::to(&job.vod_id, VodStatus::Open))
+            .collect()
+    }
+}
+
+/// Write the changes to the database.
+///
+/// # Errors
+/// SQLite errors.
+pub fn apply(db: &Db, changes: &[Change], now: i64) -> db::Result<()> {
+    for c in changes {
+        if !db.set_vod_status(
+            &c.vod_id,
+            c.status,
+            c.error.as_deref(),
+            c.out_dir.as_deref(),
+            now,
+        )? {
+            tracing::warn!(vod = %c.vod_id, "queue: VOD is not in the database");
+        }
+    }
+    Ok(())
+}
+
+/// Follows the events of one core run and turns them into its [`Outcome`].
+#[derive(Debug, Default)]
+pub struct OutcomeTracker {
+    out_dir: Option<String>,
+    done: bool,
+    error: Option<(String, String)>,
+}
+
+impl OutcomeTracker {
+    pub fn observe(&mut self, envelope: &Envelope) {
+        match &envelope.event {
+            Event::VodDone { out_dir, .. } => {
+                self.done = true;
+                self.out_dir = Some(out_dir.clone());
+            }
+            Event::Error { code, msg, .. } => {
+                // The first error explains the run best; later ones are often consequences.
+                if self.error.is_none() {
+                    self.error = Some((code.clone(), msg.clone()));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// The outcome once the core exited with `exit_code` (`None`: killed).
+    #[must_use]
+    pub fn finish(self, exit_code: Option<i32>) -> Outcome {
+        if exit_code == Some(EXIT_CANCELLED) {
+            return Outcome::Cancelled;
+        }
+        match self.error {
+            Some((code, message)) if code == CLAUDE_UNAVAILABLE => {
+                Outcome::ClaudeUnavailable { message }
+            }
+            Some((code, message)) => Outcome::Failed {
+                message: format!("{code}: {message}"),
+            },
+            None if self.done && exit_code == Some(0) => Outcome::Done {
+                out_dir: self.out_dir,
+            },
+            None => Outcome::Failed {
+                message: match exit_code {
+                    Some(0) => "the core finished without processing the VOD".to_owned(),
+                    Some(code) => format!("the core exited with code {code}"),
+                    None => "the core was terminated".to_owned(),
+                },
+            },
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;
