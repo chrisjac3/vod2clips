@@ -343,3 +343,47 @@ def test_replacements_fix_the_cached_transcript(tmp_path, cfg, fake_pipeline):
     tr = json.loads((tmp_path / "data" / VOD / "transcript.json").read_text(encoding="utf-8"))
     words = [w["word"] for w in tr["segments"][0]["words"]]
     assert " five" in words and " w5" not in words and " w50" in words
+
+
+def test_second_pass_transcribes_the_chosen_clips_once(tmp_path, cfg, fake_pipeline, monkeypatch):
+    cfg = dict(cfg, clips_per_vod=2, clips_max_per_vod=2, resolve_export={"enabled": False}, keep_vod=True)
+    cfg["transcribe"] = {"second_pass": True, "replacements": ["better = best"]}
+    cfg["paths"] = {
+        "data": "data",
+        "output": "output",
+        "logs": "logs",
+        "assets": "assets",
+        "models": "models",
+    }
+    f = tmp_path / "config.json"
+    f.write_text(json.dumps(cfg), encoding="utf-8")
+    loaded = []
+
+    class Model:
+        def transcribe(self, audio, **kwargs):
+            n = len(audio) // analyze.SR
+            Seg = type("Seg", (), {})
+            seg = Seg()
+            seg.start, seg.end, seg.text = 0.0, float(n), "better"
+            W = type("W", (), {})
+            w = W()
+            w.start, w.end, w.word = 1.0, 1.5, " better"
+            seg.words = [w]
+            return [seg], None
+
+    def load_model(c, cpu_model=None):
+        loaded.append(cpu_model)
+        return Model(), "cpu", cpu_model
+
+    monkeypatch.setattr(transcribe, "load_model", load_model)
+    assert cli(["run", "--config", str(f), "--vod", VOD, "--select-only", "--json"]) == 0
+    tr_file = tmp_path / "data" / VOD / "transcript.json"
+    tr = json.loads(tr_file.read_text(encoding="utf-8"))
+    assert loaded == [cfg["whisper_model"]]
+    assert tr["refined"] == [[3, 27], [28, 52]]
+    words = [w["word"] for s in tr["segments"] for w in s["words"]]
+    assert words.count(" best") == 2
+    assert " w10" not in words and " w2" in words and " w27" in words and " w55" in words
+    # The full render afterwards does not transcribe again
+    assert cli(["run", "--config", str(f), "--vod", VOD, "--json"]) == 0
+    assert loaded == [cfg["whisper_model"]]

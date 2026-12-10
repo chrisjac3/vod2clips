@@ -71,12 +71,13 @@ braces are written as `{{` and `}}`. These keys become part of the app's setting
 
 ## Transcript corrections
 
-Both are optional; empty lists keep the transcription as it was.
+All are optional; with the defaults the transcription stays as it was.
 
 | Key | Type | Default | Effect |
 | --- | --- | --- | --- |
 | `transcribe.hotwords` | list of strings | `[]` | Words Whisper should prefer (faster-whisper `hotwords`); used for new transcriptions |
 | `transcribe.replacements` | list of `wrong = right` | `[]` | Whole-word, case-insensitive corrections. They are applied to `transcript.json` itself, also to a cached one, so Claude's input, the subtitles and the app's review see the same words. A rule with several words on the left only matches segment text, not single subtitle words |
+| `transcribe.second_pass` | bool | `false` | After the selection, the chosen clips are transcribed again with `whisper_model`, also on the CPU, and the transcript is updated there. Skipped for clips with edited words, for windows done before and when the transcript already came from `whisper_model` |
 
 ## Tests against the original pipeline
 

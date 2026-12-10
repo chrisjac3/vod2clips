@@ -229,7 +229,11 @@ const pipelineDefaults = {
     title_examples: ['ER KANN DIE UHR NICHT LESEN', 'DER CHAT HATTE RECHT'],
     chat_hints: ['KEKW: lautes Lachen', 'Copium: Hoffnung wider besseres Wissen'],
   },
-  transcribe: { hotwords: ['Example', 'Creeper'], replacements: ['crieper = Creeper'] },
+  transcribe: {
+    hotwords: ['Example', 'Creeper'],
+    replacements: ['crieper = Creeper'],
+    second_pass: true,
+  },
 };
 
 export function installDevMocks() {
@@ -280,7 +284,7 @@ export function installDevMocks() {
           return {
             ...pipelineDefaults,
             prompt: { channel_name: '', title_examples: [], chat_hints: [] },
-            transcribe: { hotwords: [], replacements: [] },
+            transcribe: { hotwords: [], replacements: [], second_pass: false },
           };
         case 'settings_validate':
           return [];

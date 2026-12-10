@@ -323,6 +323,8 @@ pub struct Transcribe {
     pub hotwords: Vec<String>,
     /// `wrong = right`, applied to whole words of the transcript.
     pub replacements: Vec<String>,
+    /// Transcribe the chosen clips again with `whisper_model`, also on the CPU.
+    pub second_pass: bool,
     #[serde(flatten)]
     pub extra: Extra,
 }
