@@ -4830,6 +4830,7 @@ dependencies = [
  "chrono-tz",
  "jsonschema",
  "keyring-core",
+ "libc",
  "regex",
  "reqwest",
  "rusqlite",
