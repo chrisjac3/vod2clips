@@ -397,6 +397,21 @@ fn check_selection(p: &Pipeline, c: &mut Checker) {
             "must not be empty",
         );
     }
+    for (i, w) in p.transcribe.hotwords.iter().enumerate() {
+        c.check(
+            !w.trim().is_empty(),
+            &format!("transcribe.hotwords[{i}]"),
+            "must not be empty",
+        );
+    }
+    for (i, r) in p.transcribe.replacements.iter().enumerate() {
+        c.check(
+            r.split_once('=')
+                .is_some_and(|(wrong, _)| !wrong.trim().is_empty()),
+            &format!("transcribe.replacements[{i}]"),
+            "must look like wrong = right",
+        );
+    }
     c.one_of(
         &p.transcribe_mode,
         &["auto", "full", "candidates"],

@@ -408,6 +408,12 @@ export const en = {
   'settings.pipeline.whisper_device.help': 'auto uses the graphics card when there is one.',
   'settings.pipeline.language': 'Language',
   'settings.pipeline.language.help': 'Language of the stream as a code, e.g. de or en.',
+  'settings.pipeline.transcribe.hotwords': 'Hotwords',
+  'settings.pipeline.transcribe.hotwords.help':
+    'One per line. Names and words the transcription should recognise, such as the channel, regular guests or game terms. Applies to new transcriptions.',
+  'settings.pipeline.transcribe.replacements': 'Corrections',
+  'settings.pipeline.transcribe.replacements.help':
+    'One per line as wrong = right, e.g. dosie = Dosi. Replaces whole words in the transcript, also in transcripts that already exist. Applies to subtitles, the clip selection and the review.',
   'settings.pipeline.claude_model': 'Model',
   'settings.pipeline.claude_model.help': 'The model Claude Code uses to pick the clips.',
   'settings.pipeline.claude_timeout_seconds': 'Time limit',
@@ -964,6 +970,12 @@ export const de: Messages = {
   'settings.pipeline.whisper_device.help': 'auto nutzt die Grafikkarte, wenn es eine gibt.',
   'settings.pipeline.language': 'Sprache',
   'settings.pipeline.language.help': 'Sprache des Streams als Kürzel, z. B. de oder en.',
+  'settings.pipeline.transcribe.hotwords': 'Hotwords',
+  'settings.pipeline.transcribe.hotwords.help':
+    'Eins pro Zeile. Namen und Wörter, die die Transkription erkennen soll, etwa den Kanal, Stammgäste oder Begriffe aus dem Spiel. Gilt für neue Transkriptionen.',
+  'settings.pipeline.transcribe.replacements': 'Korrekturen',
+  'settings.pipeline.transcribe.replacements.help':
+    'Eine pro Zeile als falsch = richtig, z. B. dosie = Dosi. Ersetzt ganze Wörter im Transkript, auch in schon vorhandenen. Gilt für Untertitel, die Clip-Auswahl und die Prüfung.',
   'settings.pipeline.claude_model': 'Modell',
   'settings.pipeline.claude_model.help': 'Das Modell, mit dem Claude Code die Clips auswählt.',
   'settings.pipeline.claude_timeout_seconds': 'Zeitlimit',

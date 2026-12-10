@@ -86,6 +86,8 @@ export const GROUPS: Group[] = [
       p('whisper_model_cpu', text),
       p('whisper_device', select('auto', 'cuda', 'cpu')),
       p('language', text),
+      p('transcribe.hotwords', list),
+      p('transcribe.replacements', list),
     ],
   },
   {
