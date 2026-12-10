@@ -1,0 +1,177 @@
+import { render, screen, within } from '@testing-library/svelte';
+import { userEvent } from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import App from '../../App.svelte';
+import { i18n } from '../i18n/index.svelte';
+import { nav } from '../nav.svelte';
+import { wizard } from '../wizard/state.svelte';
+
+const commands = new Map<string, (args?: Record<string, unknown>) => unknown>();
+let dropHandler: ((e: { payload: { type: string; paths?: string[] } }) => void) | null = null;
+
+vi.mock('@tauri-apps/api/core', () => ({
+  invoke: vi.fn((cmd: string, args?: Record<string, unknown>) => {
+    const handler = commands.get(cmd);
+    if (!handler) return Promise.reject(`unexpected command ${cmd}`);
+    try {
+      return Promise.resolve(handler(args));
+    } catch (e) {
+      return Promise.reject(e);
+    }
+  }),
+  convertFileSrc: (path: string) => `asset://localhost/${encodeURIComponent(path)}`,
+}));
+vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(() => Promise.resolve(() => {})) }));
+vi.mock('@tauri-apps/api/webview', () => ({
+  getCurrentWebview: () => ({
+    onDragDropEvent: (h: typeof dropHandler) => {
+      dropHandler = h;
+      return Promise.resolve(() => (dropHandler = null));
+    },
+  }),
+}));
+
+const file = (kind: string, name: string, problem: string | null = null) => ({
+  kind,
+  name,
+  path: `D:/data/assets/${kind}/${name}`,
+  size: 3_400_000,
+  problem,
+});
+let files: ReturnType<typeof file>[] = [];
+const calls: { cmd: string; args: Record<string, unknown> | undefined }[] = [];
+const track = (cmd: string, result: (args?: Record<string, unknown>) => unknown) =>
+  commands.set(cmd, (args) => {
+    calls.push({ cmd, args });
+    return result(args);
+  });
+
+beforeEach(() => {
+  wizard.dismiss();
+  i18n.locale = 'en';
+  nav.go('assets');
+  commands.clear();
+  calls.length = 0;
+  dropHandler = null;
+  files = [
+    file('music', 'Chill/lofi.mp3'),
+    file('music', 'upbeat.mp3'),
+    file('sfx', 'whoosh.wav'),
+    file('overlay', 'Overlay.png'),
+    file('overlay', 'small.png', 'the overlay must be 1080×1920 pixels, this one is 540×960'),
+    file('font', 'Anton.ttf'),
+  ];
+  track('assets_list', () => ({
+    dir: 'D:/data/assets',
+    active_overlay: 'overlay/Overlay.png',
+    files,
+  }));
+  track('assets_add', () => ({
+    added: ['new.mp3'],
+    unchanged: ['upbeat.mp3'],
+    rejected: [{ file: 'notes.txt', reason: 'not a supported file type (allowed: mp3, wav)' }],
+  }));
+  track('assets_pick', () => ['C:/Users/Demo/Music/new.mp3', 'C:/Users/Demo/notes.txt']);
+  track('pick_folder', () => 'C:/Users/Demo/Music/Pack');
+  track('assets_remove', () => null);
+  track('assets_open_folder', () => null);
+});
+
+describe('assets view', () => {
+  it('lists the music with players and counts per kind', async () => {
+    render(App);
+    expect(await screen.findByText('Chill/lofi.mp3')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /Music 2/ })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: /Overlay 2/ })).toBeInTheDocument();
+    expect(screen.getByLabelText('Play upbeat.mp3')).toHaveAttribute(
+      'src',
+      `asset://localhost/${encodeURIComponent('D:/data/assets/music/upbeat.mp3')}`,
+    );
+    expect(screen.getAllByText('3.2 MB')).toHaveLength(2);
+  });
+
+  it('shows the overlay in use and why another one cannot be used', async () => {
+    const user = userEvent.setup();
+    render(App);
+    await user.click(await screen.findByRole('tab', { name: /Overlay/ }));
+    const panel = screen.getByRole('tabpanel');
+    expect(within(panel).getByText('In use')).toBeInTheDocument();
+    expect(within(panel).getByText(/must be 1080×1920 pixels/)).toBeInTheDocument();
+    expect(panel.querySelectorAll('img')).toHaveLength(2);
+    await user.click(screen.getByRole('tab', { name: /Fonts/ }));
+    expect(screen.getByText('Used for the hook')).toBeInTheDocument();
+  });
+
+  it('moves between the tabs with the arrow keys', async () => {
+    const user = userEvent.setup();
+    render(App);
+    await user.click(await screen.findByRole('tab', { name: /Music/ }));
+    await user.keyboard('{ArrowLeft}');
+    expect(screen.getByRole('tab', { name: /Fonts/ })).toHaveFocus();
+    expect(screen.getByRole('tab', { name: /Fonts/ })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('copies picked files and folders into the open kind and reports what was rejected', async () => {
+    const user = userEvent.setup();
+    render(App);
+    await user.click(await screen.findByRole('tab', { name: /Sound effects/ }));
+    await user.click(screen.getByRole('button', { name: 'Add files…' }));
+    expect(calls.find((c) => c.cmd === 'assets_pick')?.args).toEqual({ kind: 'sfx' });
+    expect(calls.find((c) => c.cmd === 'assets_add')?.args).toEqual({
+      kind: 'sfx',
+      paths: ['C:/Users/Demo/Music/new.mp3', 'C:/Users/Demo/notes.txt'],
+    });
+    const status = (await screen.findByText('Added: 1, already there: 1')).closest('[role=status]');
+    expect(status).toHaveTextContent('Not added: 1');
+    expect(status).toHaveTextContent('notes.txt: not a supported file type');
+
+    await user.click(screen.getByRole('button', { name: 'Add folder…' }));
+    expect(calls.filter((c) => c.cmd === 'assets_add').at(-1)?.args).toEqual({
+      kind: 'sfx',
+      paths: ['C:/Users/Demo/Music/Pack'],
+    });
+  });
+
+  it('adds dropped files to the open kind', async () => {
+    render(App);
+    await screen.findByText('upbeat.mp3');
+    await vi.waitFor(() => expect(dropHandler).not.toBeNull());
+    dropHandler?.({ payload: { type: 'drop', paths: ['E:/drop/song.mp3'] } });
+    await screen.findByText('Added: 1, already there: 1');
+    expect(calls.find((c) => c.cmd === 'assets_add')?.args).toEqual({
+      kind: 'music',
+      paths: ['E:/drop/song.mp3'],
+    });
+  });
+
+  it('removes a file only after a second click', async () => {
+    const user = userEvent.setup();
+    render(App);
+    await user.click(await screen.findByRole('button', { name: 'Remove upbeat.mp3' }));
+    expect(calls.some((c) => c.cmd === 'assets_remove')).toBe(false);
+    await user.click(screen.getByRole('button', { name: 'Really remove upbeat.mp3?' }));
+    expect(calls.find((c) => c.cmd === 'assets_remove')?.args).toEqual({
+      kind: 'music',
+      name: 'upbeat.mp3',
+    });
+  });
+
+  it('shows an error from the backend', async () => {
+    const user = userEvent.setup();
+    track('assets_open_folder', () => {
+      throw 'could not open the folder: denied';
+    });
+    render(App);
+    await user.click(await screen.findByRole('button', { name: 'Open folder' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('could not open the folder');
+  });
+
+  it('says when a kind has no files yet', async () => {
+    const user = userEvent.setup();
+    files = [];
+    render(App);
+    await user.click(await screen.findByRole('tab', { name: /Overlay/ }));
+    expect(await screen.findByText('No overlay yet.')).toBeInTheDocument();
+  });
+});

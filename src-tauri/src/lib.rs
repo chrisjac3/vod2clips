@@ -1,5 +1,6 @@
 //! VOD2Clips desktop backend.
 
+pub mod assets;
 pub mod claude;
 mod commands;
 pub mod config;
@@ -99,6 +100,11 @@ pub fn run() {
             commands::settings_save,
             commands::pick_folder,
             commands::twitch_open_activation,
+            commands::assets_list,
+            commands::assets_add,
+            commands::assets_pick,
+            commands::assets_remove,
+            commands::assets_open_folder,
             commands::clips_list,
             commands::clip_thumbnail,
             commands::clip_reveal,

@@ -258,3 +258,30 @@ export const clipsApi = {
   thumbnail: (path: string) => invoke<string>('clip_thumbnail', { path }),
   reveal: (path: string) => invoke('clip_reveal', { path }),
 };
+
+export type AssetKind = 'music' | 'sfx' | 'overlay' | 'font';
+export type AssetFile = {
+  kind: AssetKind;
+  /** Path inside the kind's folder, with `/`. */
+  name: string;
+  path: string;
+  size: number;
+  /** Why the pipeline cannot use the file, if it cannot. */
+  problem: string | null;
+};
+export type AssetsView = { dir: string; active_overlay: string; files: AssetFile[] };
+export type AddReport = {
+  added: string[];
+  unchanged: string[];
+  rejected: { file: string; reason: string }[];
+};
+
+/** Music, sound effects, overlay and fonts in the app's assets folder (always copies). */
+export const assetsApi = {
+  list: () => invoke<AssetsView>('assets_list'),
+  add: (kind: AssetKind, paths: string[]) => invoke<AddReport>('assets_add', { kind, paths }),
+  /** File picker for a kind; empty when cancelled. */
+  pick: (kind: AssetKind) => invoke<string[]>('assets_pick', { kind }),
+  remove: (kind: AssetKind, name: string) => invoke('assets_remove', { kind, name }),
+  openFolder: (kind: AssetKind) => invoke('assets_open_folder', { kind }),
+};

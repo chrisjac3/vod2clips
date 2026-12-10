@@ -207,6 +207,37 @@ export const en = {
   'clips.copied': 'Caption copied',
   'clips.reveal': 'Show in Explorer',
   'clips.resolve': 'Open Resolve package',
+  'assets.kinds': 'Asset types',
+  'assets.kind.music': 'Music',
+  'assets.kind.sfx': 'Sound effects',
+  'assets.kind.overlay': 'Overlay',
+  'assets.kind.font': 'Fonts',
+  'assets.hint.music':
+    'Background music. A track is picked per clip; it plays at −30 LUFS and gets quieter under speech.',
+  'assets.hint.sfx': 'Short sound effects that can be placed in a clip.',
+  'assets.hint.overlay':
+    'The image over the split layout: a PNG of 1080×1920 pixels with transparency.',
+  'assets.hint.font':
+    'Fonts for the hook and the subtitles (TTF or OTF). The hook uses the first font by name; the subtitles use the font named in the settings.',
+  'assets.add_files': 'Add files…',
+  'assets.add_folder': 'Add folder…',
+  'assets.open_folder': 'Open folder',
+  'assets.drop':
+    'or drop files onto the window. Files are copied; the originals stay where they are.',
+  'assets.report': 'Added: {added}, already there: {unchanged}',
+  'assets.rejected': 'Not added: {n}',
+  'assets.empty.music': 'No music yet.',
+  'assets.empty.sfx': 'No sound effects yet.',
+  'assets.empty.overlay': 'No overlay yet.',
+  'assets.empty.font': 'No fonts yet.',
+  'assets.in_use': 'In use',
+  'assets.in_use_hook': 'Used for the hook',
+  'assets.font_sample': 'That was close! 123',
+  'assets.play': 'Play {name}',
+  'assets.remove': 'Remove',
+  'assets.remove_confirm': 'Really remove?',
+  'assets.remove_label': 'Remove {name}',
+  'assets.remove_confirm_label': 'Really remove {name}?',
 } as const;
 
 export type MessageKey = keyof typeof en;
@@ -423,4 +454,35 @@ export const de: Messages = {
   'clips.copied': 'Caption kopiert',
   'clips.reveal': 'Im Explorer zeigen',
   'clips.resolve': 'Resolve-Paket öffnen',
+  'assets.kinds': 'Asset-Arten',
+  'assets.kind.music': 'Musik',
+  'assets.kind.sfx': 'Soundeffekte',
+  'assets.kind.overlay': 'Overlay',
+  'assets.kind.font': 'Schriften',
+  'assets.hint.music':
+    'Hintergrundmusik. Pro Clip wird ein Titel gewählt; er läuft mit −30 LUFS und wird unter Sprache leiser.',
+  'assets.hint.sfx': 'Kurze Soundeffekte, die in einen Clip gesetzt werden können.',
+  'assets.hint.overlay':
+    'Das Bild über dem Split-Layout: ein PNG mit 1080×1920 Pixeln und Transparenz.',
+  'assets.hint.font':
+    'Schriften für Hook und Untertitel (TTF oder OTF). Der Hook nutzt die erste Schrift nach Name, die Untertitel die in den Einstellungen genannte.',
+  'assets.add_files': 'Dateien hinzufügen…',
+  'assets.add_folder': 'Ordner hinzufügen…',
+  'assets.open_folder': 'Ordner öffnen',
+  'assets.drop':
+    'oder Dateien aufs Fenster ziehen. Dateien werden kopiert, die Originale bleiben, wo sie sind.',
+  'assets.report': 'Hinzugefügt: {added}, schon vorhanden: {unchanged}',
+  'assets.rejected': 'Nicht hinzugefügt: {n}',
+  'assets.empty.music': 'Noch keine Musik.',
+  'assets.empty.sfx': 'Noch keine Soundeffekte.',
+  'assets.empty.overlay': 'Noch kein Overlay.',
+  'assets.empty.font': 'Noch keine Schriften.',
+  'assets.in_use': 'Wird verwendet',
+  'assets.in_use_hook': 'Für den Hook',
+  'assets.font_sample': 'Das war knapp! 123',
+  'assets.play': '{name} abspielen',
+  'assets.remove': 'Entfernen',
+  'assets.remove_confirm': 'Wirklich entfernen?',
+  'assets.remove_label': '{name} entfernen',
+  'assets.remove_confirm_label': '{name} wirklich entfernen?',
 };
