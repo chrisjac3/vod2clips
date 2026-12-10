@@ -51,24 +51,6 @@ pub async fn jobs_enqueue(
     Ok(jobs.snapshot())
 }
 
-/// Process every open VOD of the channel, oldest first (like `--all`). Returns how many.
-#[tauri::command]
-pub async fn jobs_enqueue_open(
-    jobs: tauri::State<'_, Arc<Jobs>>,
-    db: tauri::State<'_, DbState>,
-) -> Result<usize, String> {
-    let platform = platform::current();
-    let settings = setup::load(&setup::store(platform.as_ref())?)?;
-    let channel = settings.config.pipeline.channel;
-    let open = db.with_app(|db| db.pending_vods(&channel).map_err(|e| e.to_string()))?;
-    let count = open.len();
-    jobs.enqueue(open.into_iter().map(|v| Job {
-        vod_id: v.id,
-        reselect: false,
-    }));
-    Ok(count)
-}
-
 /// Stop after the core's current step; the VOD can be resumed later.
 #[tauri::command]
 pub async fn jobs_stop(jobs: tauri::State<'_, Arc<Jobs>>) -> Result<Snapshot, String> {

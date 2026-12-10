@@ -71,7 +71,6 @@ pub fn run() {
             commands::import_installation,
             commands::jobs_state,
             commands::jobs_enqueue,
-            commands::jobs_enqueue_open,
             commands::jobs_stop,
             commands::jobs_resume,
         ])
