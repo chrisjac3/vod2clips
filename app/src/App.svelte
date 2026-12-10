@@ -8,6 +8,7 @@
     Settings,
   } from '@lucide/svelte';
 
+  import AssetsView from './lib/assets/AssetsView.svelte';
   import ClipsView from './lib/clips/ClipsView.svelte';
   import EmptyState from './lib/components/EmptyState.svelte';
   import DashboardView from './lib/dashboard/DashboardView.svelte';
@@ -69,6 +70,8 @@
           <VodsView />
         {:else if nav.view === 'logs'}
           <LogsView />
+        {:else if nav.view === 'assets'}
+          <AssetsView />
         {:else if nav.view === 'clips'}
           <ClipsView />
         {:else}

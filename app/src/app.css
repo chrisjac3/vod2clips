@@ -59,3 +59,7 @@ body,
 @utility btn-secondary {
   @apply border-line text-fg hover:bg-surface-2 rounded-lg border px-4 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40;
 }
+
+@utility btn-danger {
+  @apply bg-danger rounded-lg px-4 py-2 text-sm font-medium text-black transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40;
+}

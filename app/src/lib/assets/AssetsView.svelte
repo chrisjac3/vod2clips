@@ -1,0 +1,273 @@
+<script lang="ts">
+  import { convertFileSrc } from '@tauri-apps/api/core';
+  import { onDestroy, onMount } from 'svelte';
+
+  import {
+    assetsApi,
+    errorText,
+    setupApi,
+    type AddReport,
+    type AssetFile,
+    type AssetKind,
+    type AssetsView,
+  } from '../api';
+  import { t } from '../i18n/index.svelte';
+
+  const KINDS: AssetKind[] = ['music', 'sfx', 'overlay', 'font'];
+
+  let view = $state<AssetsView | null>(null);
+  let kind = $state<AssetKind>('music');
+  let report = $state<AddReport | null>(null);
+  let error = $state('');
+  let busy = $state(false);
+  let dragging = $state(false);
+  /** The file whose remove button was pressed once and now asks to confirm. */
+  let confirming = $state<string | null>(null);
+
+  const files = $derived(view?.files.filter((f) => f.kind === kind) ?? []);
+  const count = (k: AssetKind) => view?.files.filter((f) => f.kind === k).length ?? 0;
+  /** The core sets the hook in the first font (by name) directly in the fonts folder. */
+  const hookFont = $derived(
+    view?.files.find((f) => f.kind === 'font' && !f.name.includes('/'))?.path ?? null,
+  );
+  const isActive = (f: AssetFile) =>
+    f.path === hookFont || (f.kind === 'overlay' && `overlay/${f.name}` === view?.active_overlay);
+
+  async function load() {
+    try {
+      view = await assetsApi.list();
+      error = '';
+    } catch (e) {
+      error = errorText(e);
+    }
+  }
+
+  async function add(paths: string[]) {
+    if (paths.length === 0) return;
+    busy = true;
+    try {
+      report = await assetsApi.add(kind, paths);
+      error = '';
+      await load();
+    } catch (e) {
+      error = errorText(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function pickFiles() {
+    try {
+      await add(await assetsApi.pick(kind));
+    } catch (e) {
+      error = errorText(e);
+    }
+  }
+
+  async function pickFolder() {
+    try {
+      const folder = await setupApi.pickFolder();
+      if (folder) await add([folder]);
+    } catch (e) {
+      error = errorText(e);
+    }
+  }
+
+  async function remove(file: AssetFile) {
+    if (confirming !== file.path) {
+      confirming = file.path;
+      return;
+    }
+    confirming = null;
+    try {
+      await assetsApi.remove(file.kind, file.name);
+      report = null;
+      await load();
+    } catch (e) {
+      error = errorText(e);
+    }
+  }
+
+  async function openFolder() {
+    try {
+      await assetsApi.openFolder(kind);
+    } catch (e) {
+      error = errorText(e);
+    }
+  }
+
+  function select(next: AssetKind) {
+    kind = next;
+    report = null;
+    confirming = null;
+  }
+
+  function onTabKey(event: KeyboardEvent) {
+    const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+    if (!step) return;
+    event.preventDefault();
+    const next = KINDS[(KINDS.indexOf(kind) + step + KINDS.length) % KINDS.length] ?? 'music';
+    select(next);
+    document.getElementById(`assets-tab-${next}`)?.focus();
+  }
+
+  const size = (bytes: number) =>
+    bytes >= 1024 ** 2
+      ? `${(bytes / 1024 ** 2).toFixed(1)} MB`
+      : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+
+  // Font previews: each font file is loaded once under its own family name.
+  const fontFamilies = $state<Record<string, string>>({});
+  $effect(() => {
+    if (typeof FontFace === 'undefined') return;
+    for (const f of view?.files ?? []) {
+      if (f.kind !== 'font' || f.problem || fontFamilies[f.path]) continue;
+      const family = `asset-font-${Object.keys(fontFamilies).length}`;
+      fontFamilies[f.path] = family;
+      new FontFace(family, `url("${convertFileSrc(f.path)}")`)
+        .load()
+        .then((face) => document.fonts.add(face))
+        .catch(() => {});
+    }
+  });
+
+  // Files dropped onto the window go to the open tab.
+  let unlisten: (() => void) | undefined;
+  onMount(async () => {
+    await load();
+    try {
+      const { getCurrentWebview } = await import('@tauri-apps/api/webview');
+      unlisten = await getCurrentWebview().onDragDropEvent((event) => {
+        const p = event.payload;
+        dragging = p.type === 'enter' || p.type === 'over';
+        if (p.type === 'drop') void add(p.paths);
+      });
+    } catch {
+      // not in the app (browser preview): no drag and drop
+    }
+  });
+  onDestroy(() => unlisten?.());
+</script>
+
+<div class="flex flex-col gap-4">
+  <div role="tablist" aria-label={t('assets.kinds')} class="border-line flex gap-1 border-b">
+    {#each KINDS as k (k)}
+      <button
+        type="button"
+        role="tab"
+        id="assets-tab-{k}"
+        aria-selected={kind === k}
+        aria-controls="assets-panel"
+        tabindex={kind === k ? 0 : -1}
+        class="-mb-px border-b-2 px-3 py-2 text-sm {kind === k
+          ? 'border-accent text-fg'
+          : 'text-fg-muted hover:text-fg border-transparent'}"
+        onclick={() => select(k)}
+        onkeydown={onTabKey}
+      >
+        {t(`assets.kind.${k}`)}
+        <span class="text-fg-muted ml-1 tabular-nums">{count(k)}</span>
+      </button>
+    {/each}
+  </div>
+
+  <div
+    id="assets-panel"
+    role="tabpanel"
+    aria-labelledby="assets-tab-{kind}"
+    class="flex flex-col gap-4 rounded-lg {dragging
+      ? 'ring-accent ring-2 ring-offset-4 ring-offset-transparent'
+      : ''}"
+  >
+    <p class="text-fg-muted text-sm">{t(`assets.hint.${kind}`)}</p>
+
+    <div class="flex flex-wrap gap-2">
+      <button type="button" class="btn-primary" disabled={busy} onclick={pickFiles}>
+        {t('assets.add_files')}
+      </button>
+      <button type="button" class="btn-secondary" disabled={busy} onclick={pickFolder}>
+        {t('assets.add_folder')}
+      </button>
+      <button type="button" class="btn-secondary" onclick={openFolder}>
+        {t('assets.open_folder')}
+      </button>
+      <span class="text-fg-muted self-center text-xs">{t('assets.drop')}</span>
+    </div>
+
+    {#if error}
+      <p role="alert" class="text-danger text-sm break-words">{error}</p>
+    {/if}
+
+    {#if report}
+      <div role="status" class="bg-surface-2 rounded-lg p-3 text-sm">
+        <p class="text-fg">
+          {t('assets.report', { added: report.added.length, unchanged: report.unchanged.length })}
+        </p>
+        {#if report.rejected.length}
+          <p class="text-danger mt-2">{t('assets.rejected', { n: report.rejected.length })}</p>
+          <ul class="text-fg-muted mt-1 max-h-32 overflow-auto text-xs">
+            {#each report.rejected as r (r.file)}
+              <li><span class="text-fg">{r.file}</span>: {r.reason}</li>
+            {/each}
+          </ul>
+        {/if}
+      </div>
+    {/if}
+
+    {#if view && files.length === 0}
+      <p class="text-fg-muted py-8 text-center text-sm">{t(`assets.empty.${kind}`)}</p>
+    {:else}
+      <ul class="divide-line divide-y">
+        {#each files as file (file.path)}
+          <li class="flex items-center gap-4 py-2.5">
+            {#if kind === 'overlay'}
+              <img
+                src={convertFileSrc(file.path)}
+                alt=""
+                class="bg-surface-2 aspect-[9/16] w-12 shrink-0 rounded object-contain"
+              />
+            {/if}
+            <div class="min-w-0 flex-1">
+              <p class="text-fg truncate text-sm" title={file.name}>
+                {file.name}
+                {#if isActive(file)}
+                  <span class="bg-accent/20 text-fg ml-2 rounded px-1.5 py-0.5 text-xs">
+                    {t(kind === 'font' ? 'assets.in_use_hook' : 'assets.in_use')}
+                  </span>
+                {/if}
+              </p>
+              <p class="text-fg-muted text-xs tabular-nums">{size(file.size)}</p>
+              {#if file.problem}
+                <p class="text-danger text-xs">{file.problem}</p>
+              {/if}
+              {#if kind === 'font' && fontFamilies[file.path]}
+                <p class="text-fg mt-1 text-lg" style="font-family: {fontFamilies[file.path]}">
+                  {t('assets.font_sample')}
+                </p>
+              {/if}
+            </div>
+            {#if kind === 'music' || kind === 'sfx'}
+              <audio
+                controls
+                preload="none"
+                src={convertFileSrc(file.path)}
+                class="h-8 w-64 shrink-0"
+                aria-label={t('assets.play', { name: file.name })}
+              ></audio>
+            {/if}
+            <button
+              type="button"
+              class={confirming === file.path ? 'btn-danger' : 'btn-secondary'}
+              aria-label={confirming === file.path
+                ? t('assets.remove_confirm_label', { name: file.name })
+                : t('assets.remove_label', { name: file.name })}
+              onclick={() => remove(file)}
+            >
+              {confirming === file.path ? t('assets.remove_confirm') : t('assets.remove')}
+            </button>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+  </div>
+</div>

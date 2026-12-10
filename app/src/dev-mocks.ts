@@ -3,7 +3,7 @@
 // `?step=<wizard step>` opens the wizard at that step; `?state=busy` shows an install running.
 // `?view=<view>` opens a view with the wizard closed.
 import { emit } from '@tauri-apps/api/event';
-import { mockIPC } from '@tauri-apps/api/mocks';
+import { mockConvertFileSrc, mockIPC } from '@tauri-apps/api/mocks';
 
 import { nav, type View } from './lib/nav.svelte';
 import { STEPS, type Step, wizard } from './lib/wizard/state.svelte';
@@ -97,7 +97,27 @@ const thumb = (path: string) => {
   return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 };
 
+const asset = (kind: string, name: string, size: number, problem: string | null = null) => ({
+  kind,
+  name,
+  path: `D:/VOD2Clips/assets/${kind === 'font' ? 'fonts' : kind}/${name}`,
+  size,
+  problem,
+});
+const assetFiles = [
+  asset('music', 'Chill/Abendlicht.mp3', 4_812_000),
+  asset('music', 'Chill/Nachtfahrt.mp3', 5_230_000),
+  asset('music', 'Hype/Bass Drop.mp3', 3_904_000),
+  asset('music', 'Hype/Endspurt.wav', 21_400_000),
+  asset('music', 'Spannung.m4a', 2_610_000),
+  asset('sfx', 'whoosh.wav', 88_000),
+  asset('sfx', 'vine-boom.mp3', 41_000),
+  asset('overlay', 'Overlay.png', 412_000),
+  asset('font', 'Anton-Regular.ttf', 161_000),
+];
+
 export function installDevMocks() {
+  mockConvertFileSrc('windows');
   mockIPC(
     (cmd, args) => {
       switch (cmd) {
@@ -191,6 +211,14 @@ export function installDevMocks() {
             last_7_days: totals(14, 4.86),
           };
         }
+        case 'assets_list':
+          return {
+            dir: 'D:/VOD2Clips/assets',
+            active_overlay: 'overlay/Overlay.png',
+            files: assetFiles,
+          };
+        case 'assets_pick':
+          return [];
         case 'clips_list':
           return clips;
         case 'clip_thumbnail':
