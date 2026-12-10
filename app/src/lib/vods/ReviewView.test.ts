@@ -1,0 +1,149 @@
+import { render, screen, waitFor, within } from '@testing-library/svelte';
+import { userEvent } from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { ReviewClip, Vod } from '../api';
+import { i18n } from '../i18n/index.svelte';
+import { queue } from './queue.svelte';
+import ReviewView from './ReviewView.svelte';
+
+const commands = new Map<string, (args?: Record<string, unknown>) => unknown>();
+
+vi.mock('@tauri-apps/api/core', () => ({
+  invoke: vi.fn((cmd: string, args?: Record<string, unknown>) => {
+    const handler = commands.get(cmd);
+    if (!handler) return Promise.reject(`unexpected command ${cmd}`);
+    try {
+      return Promise.resolve(handler(args));
+    } catch (e) {
+      return Promise.reject(e);
+    }
+  }),
+}));
+
+const vod = (status: Vod['status']): Vod => ({
+  id: '42',
+  channel: 'examplechannel',
+  title: 'Stream 42',
+  created_at: 0,
+  duration_s: 3600,
+  status,
+  error: null,
+  out_dir: null,
+  updated_at: 0,
+});
+
+const clip = (n: number): ReviewClip => ({
+  start: n * 100,
+  end: n * 100 + 30,
+  title: `clip ${n}`,
+  hook: `HOOK ${n}`,
+  caption: '',
+  reason: 'loud',
+  music: '',
+  sfx: [],
+  words: [
+    { start: n * 100 + 1, end: n * 100 + 1.4, word: ' hello' },
+    { start: n * 100 + 2, end: n * 100 + 2.4, word: ' chat' },
+  ],
+  words_edited: false,
+});
+
+const snapshot = { state: { state: 'idle' }, pending: [] };
+let stored: ReviewClip[];
+let saved: ReviewClip[][];
+let calls: [string, unknown][];
+
+beforeEach(() => {
+  queue.reset();
+  i18n.locale = 'en';
+  commands.clear();
+  stored = [clip(1), clip(2)];
+  saved = [];
+  calls = [];
+  commands.set('review_load', () => structuredClone(stored));
+  commands.set('review_save', (args) => {
+    stored = structuredClone(args?.clips as ReviewClip[]);
+    saved.push(stored);
+    return null;
+  });
+  commands.set('assets_list', () => ({
+    dir: 'D:/assets',
+    active_overlay: '',
+    files: [
+      { kind: 'music', name: 'calm.mp3', path: '', size: 1, problem: null, family: null },
+      { kind: 'sfx', name: 'boom.wav', path: '', size: 1, problem: null, family: null },
+    ],
+  }));
+  commands.set('jobs_enqueue', (args) => (calls.push(['jobs_enqueue', args]), snapshot));
+  commands.set('jobs_render_clips', (args) => (calls.push(['jobs_render_clips', args]), snapshot));
+});
+
+describe('ReviewView', () => {
+  it('saves the edits and renders all clips of a VOD in review', async () => {
+    const onclose = vi.fn();
+    render(ReviewView, { vod: vod('review'), onclose });
+    const first = await screen.findByRole('region', { name: 'Clip 1' });
+    const user = userEvent.setup();
+
+    const hook = within(first).getByLabelText('Hook');
+    await user.clear(hook);
+    await user.type(hook, 'NEW HOOK');
+    const start = within(first).getByLabelText('Start');
+    await user.clear(start);
+    await user.type(start, '1:35');
+    const subtitles = within(first).getByLabelText(/Subtitles/);
+    await user.clear(subtitles);
+    await user.type(subtitles, 'hello there chat');
+    await user.selectOptions(within(first).getByLabelText('Music'), 'calm.mp3');
+    await user.click(within(first).getByRole('button', { name: 'Add sound effect' }));
+
+    await user.click(screen.getByRole('button', { name: 'Render clips' }));
+    await waitFor(() => expect(onclose).toHaveBeenCalledWith('The clips are in the queue.'));
+    const edited = saved[0]?.[0];
+    expect(edited).toMatchObject({
+      hook: 'NEW HOOK',
+      start: 95,
+      music: 'calm.mp3',
+      sfx: [{ file: 'boom.wav', at: 0 }],
+      words_edited: true,
+    });
+    expect(edited?.words.map((w) => w.word)).toEqual([' hello', ' there', ' chat']);
+    expect(saved[0]?.[1]).toEqual(clip(2));
+    expect(calls).toEqual([['jobs_enqueue', { vodIds: ['42'], reselect: false }]]);
+  });
+
+  it('renders only the changed clips of a finished VOD again', async () => {
+    const onclose = vi.fn();
+    render(ReviewView, { vod: vod('done'), onclose });
+    const second = await screen.findByRole('region', { name: 'Clip 2' });
+    const user = userEvent.setup();
+    const changed = screen.getByRole('button', { name: 'Render changed clips (0)' });
+    expect(changed).toBeDisabled();
+
+    await user.type(within(second).getByLabelText('Caption'), 'new caption');
+    await user.click(screen.getByRole('button', { name: 'Render changed clips (1)' }));
+    await waitFor(() => expect(onclose).toHaveBeenCalledWith('Clips in the queue: 1'));
+    expect(calls).toEqual([['jobs_render_clips', { vodId: '42', clips: [2] }]]);
+  });
+
+  it('blocks invalid times and shows save errors', async () => {
+    render(ReviewView, { vod: vod('done'), onclose: vi.fn() });
+    const first = await screen.findByRole('region', { name: 'Clip 1' });
+    const user = userEvent.setup();
+    const end = within(first).getByLabelText('End');
+    await user.clear(end);
+    await user.type(end, '0:10');
+    expect(within(first).getByText(/the end must be after the start/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(within(first).getByRole('button', { name: 'Render this clip again' })).toBeDisabled();
+
+    await user.clear(end);
+    await user.type(end, '2:10');
+    commands.set('review_save', () => {
+      throw 'clip 1: longer than 600 s';
+    });
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('clip 1: longer than 600 s');
+  });
+});

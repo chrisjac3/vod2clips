@@ -62,6 +62,7 @@ export type Config = {
     output_dir: string;
     data_dir: string;
     close_to_tray?: boolean;
+    review_before_render?: boolean;
     notifications?: boolean;
     daily_check?: 'off' | 'task' | 'autostart';
     daily_check_time?: string;
@@ -311,6 +312,29 @@ export type AddReport = {
   added: string[];
   unchanged: string[];
   rejected: { file: string; reason: string }[];
+};
+
+export type ReviewWord = { start: number; end: number; word: string };
+/** One selected clip in the review before rendering (#33); times in seconds of the VOD. */
+export type ReviewClip = {
+  start: number;
+  end: number;
+  title: string;
+  hook: string;
+  caption: string;
+  reason: string;
+  /** Name in the music folder; empty for none. */
+  music: string;
+  /** `at`: seconds after the clip start. */
+  sfx: { file: string; at: number }[];
+  words: ReviewWord[];
+  /** The subtitles were edited; otherwise they come from the transcript. */
+  words_edited: boolean;
+};
+
+export const reviewApi = {
+  load: (vodId: string) => invoke<ReviewClip[]>('review_load', { vodId }),
+  save: (vodId: string, clips: ReviewClip[]) => invoke('review_save', { vodId, clips }),
 };
 
 /** Music, sound effects, overlay and fonts in the app's assets folder (always copies). */

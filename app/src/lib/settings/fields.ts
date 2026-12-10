@@ -182,6 +182,7 @@ export const GROUPS: Group[] = [
       { path: 'app.notifications', type: 'bool' },
     ],
   },
+  { id: 'review', fields: [{ path: 'app.review_before_render', type: 'bool' }] },
   {
     id: 'daily',
     fields: [
@@ -195,6 +196,7 @@ export const GROUPS: Group[] = [
 export const APP_DEFAULTS: Record<string, unknown> = {
   'app.close_to_tray': false,
   'app.notifications': true,
+  'app.review_before_render': false,
   'app.daily_check': 'off',
   'app.daily_check_time': '06:00',
 };
