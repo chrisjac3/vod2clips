@@ -37,8 +37,11 @@ fn core_dir(root: &Path, lock: &str) -> PathBuf {
 #[tokio::test]
 async fn downloads_verifies_and_extracts_uv_flat() {
     let zip = zip_with(&[
-        ("uv-x86_64-pc-windows-msvc/uv.exe", b"uv-binary"),
-        ("uv-x86_64-pc-windows-msvc/uvx.exe", b"uvx-binary"),
+        (&format!("uv-x86_64-pc-windows-msvc/uv{EXE}"), b"uv-binary"),
+        (
+            &format!("uv-x86_64-pc-windows-msvc/uvx{EXE}"),
+            b"uvx-binary",
+        ),
         ("../evil.exe", b"nope"),
         ("README.md", b"docs"),
     ]);
@@ -60,7 +63,7 @@ async fn downloads_verifies_and_extracts_uv_flat() {
 
     assert_eq!(std::fs::read(&layout.uv).unwrap(), b"uv-binary");
     let uv_dir = layout.uv.parent().unwrap();
-    assert!(uv_dir.join("uvx.exe").is_file() || !cfg!(windows));
+    assert!(uv_dir.join(format!("uvx{EXE}")).is_file());
     for dir in [uv_dir, layout.root.as_path(), tmp.path()] {
         assert!(
             !dir.join("evil.exe").exists(),
