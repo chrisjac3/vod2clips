@@ -13,6 +13,7 @@
   import StatusBar from './lib/components/StatusBar.svelte';
   import { t } from './lib/i18n/index.svelte';
   import type { MessageKey } from './lib/i18n/messages';
+  import LogsView from './lib/logs/LogsView.svelte';
   import { nav, type View } from './lib/nav.svelte';
   import { queue } from './lib/vods/queue.svelte';
   import VodsView from './lib/vods/VodsView.svelte';
@@ -62,6 +63,8 @@
         <h1 class="text-fg mb-6 text-xl font-semibold">{t(`nav.${nav.view}`)}</h1>
         {#if nav.view === 'vods'}
           <VodsView />
+        {:else if nav.view === 'logs'}
+          <LogsView />
         {:else}
           <EmptyState
             icon={current.icon}

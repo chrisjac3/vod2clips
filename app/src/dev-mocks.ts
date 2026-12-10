@@ -47,9 +47,23 @@ const tools = (installed: boolean) => [
   { id: 'rnnoise', version: 'cb-2018-08-28', size: 293 * 1024, installed },
 ];
 
+const LOG = [
+  ['app.2026-12-10.log', 'info', 'INFO vod2clips_lib: starting VOD2Clips version="0.1.0"'],
+  ['app.2026-12-10.log', 'info', 'INFO vod2clips_lib::jobs: queued vods=["2599999999"]'],
+  ['app.2026-12-10.log', 'debug', 'DEBUG vod2clips_lib::sidecar: started core pid=18244'],
+  ['core.log', 'info', 'INFO download: 2599999999 at 12.4 MB/s'],
+  ['core.log', 'info', 'INFO transcribe: large-v3 on cuda, 9.4x real time'],
+  ['core.log', 'warn', 'WARNING facecam: no face in 3 of 40 samples, using the last box'],
+  ['core.log', 'info', 'INFO select: 7 highlights, 6 kept after overlap check'],
+  ['core.log', 'error', 'ERROR render: clip 4 failed: ffmpeg exited with code 1'],
+  ['core.log', 'error', '    Error while opening encoder for output stream #0:0'],
+  ['core.log', 'info', 'INFO render: retrying clip 4 with the CPU encoder'],
+  ['app.2026-12-10.log', 'info', 'INFO vod2clips_lib::jobs: done vod="2599999999" clips=6'],
+] as const;
+
 export function installDevMocks() {
   mockIPC(
-    (cmd) => {
+    (cmd, args) => {
       switch (cmd) {
         case 'system_check':
           return {
@@ -122,6 +136,20 @@ export function installDevMocks() {
           return vodList;
         case 'jobs_state':
           return running;
+        case 'logs_search': {
+          const order = ['trace', 'debug', 'info', 'warn', 'error'];
+          const { query, level } = args as { query: string; level: string | null };
+          const lines = LOG.map(([file, lvl, text], i) => ({
+            file,
+            level: lvl,
+            text: `2026-12-10T21:${String(14 + i).padStart(2, '0')}:07Z ${text}`,
+          })).filter(
+            (l) =>
+              l.text.toLowerCase().includes(query.toLowerCase()) &&
+              (level === null || order.indexOf(l.level) >= order.indexOf(level)),
+          );
+          return { lines, total: lines.length, dir: null };
+        }
         default:
           return Promise.reject(`${cmd} is not mocked`);
       }

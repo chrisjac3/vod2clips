@@ -190,3 +190,16 @@ export function onVodChanges(cb: (changes: VodChange[]) => void): Promise<Unlist
 export function onCoreEvents(cb: (batch: CoreEvent[]) => void): Promise<UnlistenFn> {
   return listen<CoreEvent[]>('jobs://events', (e) => cb(e.payload));
 }
+
+export type LogLevel = 'trace' | 'debug' | 'info' | 'warn' | 'error';
+export type LogLine = { file: string; text: string; level: LogLevel | null };
+export type LogPage = { lines: LogLine[]; total: number; dir: string | null };
+
+/** Log files of the app and the core. */
+export const logsApi = {
+  search: (query: string, level: LogLevel | null) =>
+    invoke<LogPage>('logs_search', { query, level }),
+  /** Asks where to save; `null` when cancelled. */
+  exportZip: () => invoke<string | null>('logs_export'),
+  openFolder: () => invoke('logs_open_folder'),
+};

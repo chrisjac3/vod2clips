@@ -158,6 +158,20 @@ export const en = {
   'vods.stage.cleanup': 'Cleaning up',
   'vods.keyboard_hint':
     'Arrow keys move between VODs, Space selects, Shift+Space selects a range, Ctrl+A selects all.',
+  'logs.search': 'Search the logs',
+  'logs.level': 'Level',
+  'logs.level.all': 'All levels',
+  'logs.level.info': 'Info and above',
+  'logs.level.warn': 'Warnings and errors',
+  'logs.level.error': 'Errors only',
+  'logs.reload': 'Reload',
+  'logs.open': 'Open folder',
+  'logs.export': 'Export for a bug report',
+  'logs.export_hint':
+    'The export is a zip of all logs with tokens, e-mail addresses and your user name removed. Check it before you share it.',
+  'logs.exported': 'Saved: {path}',
+  'logs.count': 'Lines: {n}',
+  'logs.count_cut': 'Lines: {n}, showing the newest {shown}',
 } as const;
 
 export type MessageKey = keyof typeof en;
@@ -325,4 +339,18 @@ export const de: Messages = {
   'vods.stage.cleanup': 'Aufräumen',
   'vods.keyboard_hint':
     'Pfeiltasten wechseln zwischen VODs, Leertaste wählt aus, Umschalt+Leertaste wählt einen Bereich, Strg+A wählt alle.',
+  'logs.search': 'Logs durchsuchen',
+  'logs.level': 'Stufe',
+  'logs.level.all': 'Alle Stufen',
+  'logs.level.info': 'Info und höher',
+  'logs.level.warn': 'Warnungen und Fehler',
+  'logs.level.error': 'Nur Fehler',
+  'logs.reload': 'Neu laden',
+  'logs.open': 'Ordner öffnen',
+  'logs.export': 'Für Fehlerbericht exportieren',
+  'logs.export_hint':
+    'Der Export ist ein Zip aller Logs ohne Tokens, E-Mail-Adressen und deinen Benutzernamen. Prüfe ihn, bevor du ihn teilst.',
+  'logs.exported': 'Gespeichert: {path}',
+  'logs.count': 'Zeilen: {n}',
+  'logs.count_cut': 'Zeilen: {n}, angezeigt die neuesten {shown}',
 };
