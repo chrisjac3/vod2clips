@@ -1,5 +1,5 @@
-//! Where the Twitch tokens live: Windows Credential Manager (service `VOD2Clips`, account `twitch`),
-//! never a file. Errors carry our own text only: keyring errors can hold the stored bytes.
+//! Where the Twitch tokens live: Windows Credential Manager or the macOS Keychain (service
+//! `VOD2Clips`, account `twitch`), never a file. Errors carry our own text only: keyring errors can hold the stored bytes.
 
 use std::sync::Mutex;
 
@@ -31,7 +31,15 @@ impl KeyringStore {
     #[must_use]
     pub fn new() -> Self {
         Self {
-            entry: open_entry(),
+            entry: open_entry(ACCOUNT),
+        }
+    }
+
+    /// Another account in the same service, so tests never touch the real login.
+    #[cfg(test)]
+    fn for_account(account: &str) -> Self {
+        Self {
+            entry: open_entry(account),
         }
     }
 
@@ -47,17 +55,26 @@ impl Default for KeyringStore {
 }
 
 #[cfg(windows)]
-fn open_entry() -> Result<keyring_core::Entry, String> {
+fn open_entry(account: &str) -> Result<keyring_core::Entry, String> {
     let store: std::sync::Arc<keyring_core::CredentialStore> =
         windows_native_keyring_store::Store::new()
             .map_err(|_| "Windows Credential Manager is not available".to_owned())?;
-    keyring_core::Entry::new_in_store(&store, SERVICE, ACCOUNT)
+    keyring_core::Entry::new_in_store(&store, SERVICE, account)
         .map_err(|_| "could not open the Twitch credential".to_owned())
 }
 
-#[cfg(not(windows))]
-fn open_entry() -> Result<keyring_core::Entry, String> {
-    let _ = (SERVICE, ACCOUNT);
+#[cfg(target_os = "macos")]
+fn open_entry(account: &str) -> Result<keyring_core::Entry, String> {
+    let store: std::sync::Arc<keyring_core::CredentialStore> =
+        apple_native_keyring_store::keychain::Store::new()
+            .map_err(|_| "the macOS Keychain is not available".to_owned())?;
+    keyring_core::Entry::new_in_store(&store, SERVICE, account)
+        .map_err(|_| "could not open the Twitch credential".to_owned())
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+fn open_entry(account: &str) -> Result<keyring_core::Entry, String> {
+    let _ = (SERVICE, account);
     Err("a credential store is not implemented on this OS yet".to_owned())
 }
 
@@ -104,5 +121,26 @@ impl TokenStore for MemoryStore {
     fn delete(&self) -> Result<(), String> {
         *self.0.lock().unwrap() = None;
         Ok(())
+    }
+}
+
+#[cfg(all(test, any(windows, target_os = "macos")))]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[ignore = "writes to the real OS credential store"]
+    fn tokens_round_trip_through_the_os_store() {
+        let store = KeyringStore::for_account("test-round-trip");
+        let _ = store.delete();
+        assert_eq!(store.load().unwrap(), None);
+        let tokens: Tokens = serde_json::from_str(
+            r#"{"access":"access-token","refresh":"refresh-token","expires_at":1234}"#,
+        )
+        .unwrap();
+        store.save(&tokens).unwrap();
+        assert_eq!(store.load().unwrap(), Some(tokens));
+        store.delete().unwrap();
+        assert_eq!(store.load().unwrap(), None);
     }
 }
