@@ -40,6 +40,36 @@ fn migrations_create_the_schema_once() {
 }
 
 #[test]
+fn version_2_databases_keep_their_vods_and_learn_the_review_status() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("state.db");
+    {
+        let conn = Connection::open(&path).unwrap();
+        for sql in &MIGRATIONS[..2] {
+            conn.execute_batch(sql).unwrap();
+        }
+        conn.pragma_update(None, "user_version", 2).unwrap();
+        conn.execute(
+            "INSERT INTO vods (id, channel, title, status, out_dir, updated_at)
+             VALUES ('1', 'chan', 't', 'done', 'D:/out', 5)",
+            [],
+        )
+        .unwrap();
+    }
+    let db = Db::open(&path).unwrap();
+    assert_eq!(db.schema_version().unwrap(), SCHEMA_VERSION);
+    let vod = db.vod("1").unwrap().unwrap();
+    assert_eq!(vod.status, VodStatus::Done);
+    assert_eq!(vod.out_dir.as_deref(), Some("D:/out"));
+    assert!(
+        db.set_vod_status("1", VodStatus::Review, None, None, T0)
+            .unwrap()
+    );
+    assert_eq!(db.vod("1").unwrap().unwrap().status, VodStatus::Review);
+    assert_eq!(db.vods("chan").unwrap().len(), 1);
+}
+
+#[test]
 fn newer_databases_are_refused() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("state.db");

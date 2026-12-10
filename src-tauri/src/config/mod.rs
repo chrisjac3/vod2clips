@@ -56,6 +56,8 @@ pub struct App {
     pub daily_check: DailyCheck,
     /// When the scheduled task runs, `HH:MM` (24 h).
     pub daily_check_time: String,
+    /// Stop after the selection so the clips can be reviewed before rendering (#33).
+    pub review_before_render: bool,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
@@ -94,6 +96,7 @@ impl Default for App {
             notifications: true,
             daily_check: DailyCheck::Off,
             daily_check_time: "06:00".into(),
+            review_before_render: false,
             extra: Map::new(),
         }
     }

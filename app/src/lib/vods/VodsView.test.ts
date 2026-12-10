@@ -97,7 +97,7 @@ describe('VODs view', () => {
       queued = args;
       return {
         state: { state: 'running', vod_id: '2' },
-        pending: [{ vod_id: '1', reselect: true }],
+        pending: [{ vod_id: '1', reselect: true, select_only: false, clips: [] }],
       };
     });
     render(App);

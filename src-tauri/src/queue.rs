@@ -2,7 +2,9 @@
 //!
 //! [`Queue`] is a plain state machine. Every transition returns the VOD status changes as
 //! [`Change`]s, which [`apply`] writes to the state database. A VOD goes
-//! `open → queued → running → done | error`. Stopping puts it back to `open`; the core keeps
+//! `open → queued → running → done | error`; with the review before rendering (#33) a run that
+//! only selects ends in `review`, and the render run later goes `review → queued → running →
+//! done`. Stopping puts it back to `open`; the core keeps
 //! finished steps, so the VOD is resumed next time. When Claude is unavailable the queue pauses,
 //! like the original pipeline: the VOD is kept and no further VOD is started.
 
@@ -18,11 +20,39 @@ pub const EXIT_CANCELLED: i32 = 130;
 /// The core's error code when Claude cannot be reached.
 const CLAUDE_UNAVAILABLE: &str = "claude_unavailable";
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct Job {
     pub vod_id: String,
     /// Ask Claude for a new selection instead of reusing the last one (`--reselect`).
     pub reselect: bool,
+    /// Stop after the selection so the clips can be reviewed (`--select-only`).
+    pub select_only: bool,
+    /// Render only these clips, 1-based (`--clips`); empty renders all.
+    pub clips: Vec<u32>,
+}
+
+impl Job {
+    /// Process `vod_id` completely, reusing an existing selection.
+    #[must_use]
+    pub fn new(vod_id: impl Into<String>) -> Self {
+        Self {
+            vod_id: vod_id.into(),
+            ..Self::default()
+        }
+    }
+
+    /// Fold a second request for the same VOD into this waiting one: the larger job wins.
+    fn merge(&mut self, other: Job) {
+        self.reselect |= other.reselect;
+        self.select_only &= other.select_only;
+        if self.clips.is_empty() || other.clips.is_empty() {
+            self.clips.clear();
+        } else {
+            self.clips.extend(other.clips);
+            self.clips.sort_unstable();
+            self.clips.dedup();
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -45,9 +75,17 @@ pub enum QueueState {
 /// How a core run for one VOD ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
-    Done { out_dir: Option<String> },
-    Failed { message: String },
-    ClaudeUnavailable { message: String },
+    Done {
+        out_dir: Option<String>,
+    },
+    /// The selection is saved and waits for the review (`--select-only`).
+    SelectionReady,
+    Failed {
+        message: String,
+    },
+    ClaudeUnavailable {
+        message: String,
+    },
     Cancelled,
 }
 
@@ -111,14 +149,14 @@ impl Queue {
         }
     }
 
-    /// Add a VOD at the end. A VOD that is already waiting keeps its place; `reselect` sticks
-    /// once requested. Returns `None` if nothing changed.
+    /// Add a VOD at the end. A VOD that is already waiting keeps its place and its job grows to
+    /// cover both requests (see [`Job::merge`]). Returns `None` if nothing changed.
     pub fn enqueue(&mut self, job: Job) -> Option<Change> {
         if self.running() == Some(job.vod_id.as_str()) {
             return None;
         }
         if let Some(waiting) = self.pending.iter_mut().find(|j| j.vod_id == job.vod_id) {
-            waiting.reselect |= job.reselect;
+            waiting.merge(job);
             return None;
         }
         let change = Change::to(&job.vod_id, VodStatus::Queued);
@@ -170,6 +208,7 @@ impl Queue {
                 out_dir,
                 ..Change::to(&vod_id, VodStatus::Done)
             }],
+            Outcome::SelectionReady => vec![Change::to(&vod_id, VodStatus::Review)],
             // A failure while stopping is most likely the stop itself.
             Outcome::Cancelled | Outcome::Failed { .. } if stopping => {
                 vec![Change::to(&vod_id, VodStatus::Open)]
@@ -224,6 +263,7 @@ pub fn apply(db: &Db, changes: &[Change], now: i64) -> db::Result<()> {
 pub struct OutcomeTracker {
     out_dir: Option<String>,
     done: bool,
+    selection_ready: bool,
     error: Option<(String, String)>,
 }
 
@@ -234,6 +274,7 @@ impl OutcomeTracker {
                 self.done = true;
                 self.out_dir = Some(out_dir.clone());
             }
+            Event::SelectionReady { .. } => self.selection_ready = true,
             Event::Error { code, msg, .. } => {
                 // The first error explains the run best; later ones are often consequences.
                 if self.error.is_none() {
@@ -260,6 +301,7 @@ impl OutcomeTracker {
             None if self.done && exit_code == Some(0) => Outcome::Done {
                 out_dir: self.out_dir,
             },
+            None if self.selection_ready && exit_code == Some(0) => Outcome::SelectionReady,
             None => Outcome::Failed {
                 message: match exit_code {
                     Some(0) => "the core finished without processing the VOD".to_owned(),

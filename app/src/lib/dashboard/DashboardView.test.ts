@@ -42,7 +42,7 @@ const totals = (calls: number, cost: number) => ({
 const idle = { state: { state: 'idle' }, pending: [] };
 const running = {
   state: { state: 'running', vod_id: '7' },
-  pending: [{ vod_id: '8', reselect: false }],
+  pending: [{ vod_id: '8', reselect: false, select_only: false, clips: [] }],
 };
 
 function emit(name: string, payload: unknown) {

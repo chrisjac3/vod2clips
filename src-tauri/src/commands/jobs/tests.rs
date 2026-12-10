@@ -23,8 +23,8 @@ fn settings(root: &std::path::Path, channel: &str) -> Settings {
 
 fn job(reselect: bool) -> Job {
     Job {
-        vod_id: "123".into(),
         reselect,
+        ..Job::new("123")
     }
 }
 
@@ -93,6 +93,56 @@ fn a_run_without_reselect_has_no_flag() {
     )
     .unwrap();
     assert!(!cmd.args.iter().any(|a| a == "--reselect"));
+    assert!(
+        !cmd.args
+            .iter()
+            .any(|a| a == "--select-only" || a == "--clips")
+    );
+}
+
+#[test]
+fn review_runs_pass_select_only_or_the_clips() {
+    let tmp = tempfile::tempdir().unwrap();
+    let args = |job: Job| -> Vec<String> {
+        let cmd = prepare_run(
+            &dirs(tmp.path()),
+            &settings(tmp.path(), "examplechannel"),
+            &job,
+            None,
+        )
+        .unwrap();
+        cmd.args
+            .iter()
+            .skip(5)
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect()
+    };
+    let select = Job {
+        select_only: true,
+        ..Job::new("123")
+    };
+    assert_eq!(args(select), ["123", "--select-only"]);
+    let clips = Job {
+        clips: vec![2, 4],
+        ..Job::new("123")
+    };
+    assert_eq!(args(clips), ["123", "--clips", "2,4"]);
+}
+
+#[test]
+fn with_the_review_a_vod_is_selected_first_and_rendered_from_the_review() {
+    let open = Some(VodStatus::Open);
+    let review = Some(VodStatus::Review);
+    assert!(!job_for("1".into(), false, false, open).select_only);
+    assert!(!job_for("1".into(), true, false, review).select_only);
+    assert!(job_for("1".into(), false, true, open).select_only);
+    assert!(job_for("1".into(), false, true, None).select_only);
+    assert!(!job_for("1".into(), false, true, review).select_only);
+    let again = job_for("1".into(), true, true, review);
+    assert!(
+        again.select_only && again.reselect,
+        "a new selection is reviewed again"
+    );
 }
 
 #[test]
