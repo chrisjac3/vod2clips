@@ -1,6 +1,7 @@
 """Twitch VOD -> vertical clips.
 
-Usage: vod2clips-core run --config <file> [--vod ID] [--reselect] [--dry-run] [--all] [--json]
+Usage: vod2clips-core run --config <file> [--vod ID] [--reselect] [--select-only] [--clips N,M]
+       [--dry-run] [--all] [--json]
 
 With ``--json`` stdout carries only protocol events (ADR 0002) and ``cancel`` on stdin stops the
 run at the next safe point.
@@ -30,7 +31,29 @@ def slug(text: str) -> str:
     return s[:50] or "clip"
 
 
-def process_vod(vod_id: str, cfg: dict, reselect: bool = False) -> int:
+def output_dir(vod_id: str, reuse: bool) -> Path:
+    """``<date>_<vod>`` in the output folder; with ``reuse`` the newest existing one for this VOD."""
+    out = paths.current().output
+    if reuse:
+        existing = sorted(p for p in out.glob(f"*_{vod_id}") if p.is_dir())
+        if existing:
+            return existing[-1]
+    return out / f"{time.strftime('%Y-%m-%d')}_{vod_id}"
+
+
+def process_vod(
+    vod_id: str,
+    cfg: dict,
+    reselect: bool = False,
+    select_only: bool = False,
+    only: set[int] | None = None,
+) -> int | None:
+    """Process one VOD; returns the number of clips, or ``None`` with ``select_only``.
+
+    ``select_only`` stops after the selection (``selection.json``) so the clips can be reviewed.
+    ``only`` renders just these clips (1-based) into the VOD's existing output folder. A clip in
+    ``selection.json`` may carry its own subtitle ``words`` (absolute times), edited in the app.
+    """
     d = paths.current().data / vod_id
     d.mkdir(parents=True, exist_ok=True)
     video, chat_file, wav = d / "vod.mp4", d / "chat.json", d / "audio.wav"
@@ -96,8 +119,15 @@ def process_vod(vod_id: str, cfg: dict, reselect: bool = False) -> int:
             clips += highlights.fallback(cands, cfg, duration, taken=clips, count=missing)
         write_json(sel_file, clips)
         em.stage("select", "end")
+    if select_only:
+        log.info("Selection of VOD %s ready for review: %d clips", vod_id, len(clips))
+        em.selection_ready(clips=len(clips))
+        return None
+    if only and not only <= set(range(1, len(clips) + 1)):
+        raise ValueError(f"no clip {sorted(only - set(range(1, len(clips) + 1)))} in the selection")
+    todo = [i for i in range(1, len(clips) + 1) if not only or i in only]
 
-    out_dir = paths.current().output / f"{time.strftime('%Y-%m-%d')}_{vod_id}"
+    out_dir = output_dir(vod_id, reuse=bool(only))
     clean_dir, music_dir = out_dir / "ohne_musik", out_dir / "mit_musik"
     for p in (clean_dir, music_dir):
         p.mkdir(parents=True, exist_ok=True)
@@ -106,18 +136,22 @@ def process_vod(vod_id: str, cfg: dict, reselect: bool = False) -> int:
     packages = []
     em.stage("render", "start")
     for i, c in enumerate(clips, 1):
+        name = f"{i:02d}_{slug(c['title'])}.mp4"
+        if i not in todo:
+            notes.append(_note(name, c))
+            continue
         em.check_cancel()  # between clips: finished clips stay, the VOD is not marked done
 
-        def clip_progress(pct: float, i: int = i) -> None:
-            em.progress("render", (i - 1 + pct / 100) / len(clips) * 100)
+        def clip_progress(pct: float, n: int = todo.index(i)) -> None:
+            em.progress("render", (n + pct / 100) / len(todo) * 100)
 
         clip_progress(0)
         highlights.ensure_music(c, cfg)
-        name = f"{i:02d}_{slug(c['title'])}.mp4"
         log.info("Render %s (%s - %s)", name, hms(c["start"]), hms(c["end"]))
         work = d / "work" / f"{i:02d}"
         clean = clean_dir / name if both else work / "clean.mp4"
-        segments = render.render_clip(video, c, words, clean, work, cfg, progress=clip_progress)
+        clip_words = c.get("words") or words
+        segments = render.render_clip(video, c, clip_words, clean, work, cfg, progress=clip_progress)
         if not render.add_music(clean, c, music_dir / name, cfg) and not both:
             shutil.copy2(clean, music_dir / name)
         if cfg.get("resolve_export", {}).get("enabled", False):
@@ -126,7 +160,7 @@ def process_vod(vod_id: str, cfg: dict, reselect: bool = False) -> int:
                     resolve_export.export_clip(
                         video,
                         c,
-                        words,
+                        clip_words,
                         segments,
                         out_dir / "resolve" / Path(name).stem,
                         work / "resolve",
@@ -135,13 +169,7 @@ def process_vod(vod_id: str, cfg: dict, reselect: bool = False) -> int:
                 )
             except Exception:  # noqa: BLE001  (finished MP4s matter more than the Resolve package)
                 log.exception("Resolve package for %s failed", name)
-        notes.append(
-            f"## {name}\n- Zeit im VOD: {hms(c['start'])} bis {hms(c['end'])}\n"
-            f"- Titel: {c.get('overlay', '')}\n- Caption: {c.get('caption', '')}\n"
-            f"- Musik: {c.get('music') or '-'}\n"
-            f"- Effekte: {', '.join(x['file'] for x in c.get('sfx_paths', [])) or '-'}\n"
-            f"- Warum: {c.get('reason', '')}\n"
-        )
+        notes.append(_note(name, c))
         em.clip_done(
             index=i,
             title=c.get("title", ""),
@@ -173,6 +201,16 @@ def process_vod(vod_id: str, cfg: dict, reselect: bool = False) -> int:
     return len(clips)
 
 
+def _note(name: str, c: dict) -> str:
+    return (
+        f"## {name}\n- Zeit im VOD: {hms(c['start'])} bis {hms(c['end'])}\n"
+        f"- Titel: {c.get('overlay', '')}\n- Caption: {c.get('caption', '')}\n"
+        f"- Musik: {c.get('music') or '-'}\n"
+        f"- Effekte: {', '.join(x['file'] for x in c.get('sfx_paths', [])) or '-'}\n"
+        f"- Warum: {c.get('reason', '')}\n"
+    )
+
+
 def acquire_lock(vod_id: str):
     """Lock per VOD: different VODs may run in parallel, the same VOD not twice."""
     return platform.try_lock(paths.current().data / vod_id / "run.lock")
@@ -181,11 +219,31 @@ def acquire_lock(vod_id: str):
 EXIT_CANCELLED = 130
 
 
+def _clip_numbers(text: str) -> set[int]:
+    try:
+        numbers = {int(n) for n in text.split(",") if n.strip()}
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not a list of clip numbers: {text}") from None
+    if not numbers or min(numbers) < 1:
+        raise argparse.ArgumentTypeError(f"not a list of clip numbers: {text}")
+    return numbers
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="vod2clips-core run")
     ap.add_argument("--config", required=True, type=Path, help="Einstellungen inkl. paths (JSON)")
     ap.add_argument("--vod", help="process this VOD ID (again, if already done)")
     ap.add_argument("--reselect", action="store_true", help="ask Claude for a new selection")
+    ap.add_argument(
+        "--select-only",
+        action="store_true",
+        help="stop after the selection so the clips can be reviewed (needs --vod)",
+    )
+    ap.add_argument(
+        "--clips",
+        type=_clip_numbers,
+        help="render only these clips, e.g. 2,4, into the VOD's existing output folder (needs --vod)",
+    )
     ap.add_argument("--dry-run", action="store_true", help="only show which VODs would be processed")
     ap.add_argument(
         "--all",
@@ -195,6 +253,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--keep-awake", action="store_true", help="prevent standby (otherwise the app does this)")
     ap.add_argument("--json", action="store_true", help="only protocol events (NDJSON) on stdout")
     args = ap.parse_args(argv)
+    if (args.select_only or args.clips) and not args.vod:
+        ap.error("--select-only and --clips need --vod")
+    if args.select_only and args.clips:
+        ap.error("--select-only and --clips exclude each other")
 
     cfg = load_config(args.config)
     if not args.json:
@@ -273,8 +335,17 @@ def _run(args: argparse.Namespace, cfg: dict) -> tuple[int, str]:
             log.warning("VOD %s is being processed by another run, skipped", vid)
             continue
         try:
-            clip_count += process_vod(vid, cfg, reselect=args.reselect)
+            n = process_vod(
+                vid,
+                cfg,
+                reselect=args.reselect,
+                select_only=getattr(args, "select_only", False),
+                only=getattr(args, "clips", None),
+            )
             processed += 1
+            if n is None:
+                continue  # waits for the review; not done yet
+            clip_count += n
             if vid not in state["done"]:
                 state["done"].append(vid)
                 write_json(state_file(), state)

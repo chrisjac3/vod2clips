@@ -17,6 +17,12 @@ uv run pytest
 uv run vod2clips-core run --config path\to\config.json [--vod ID] [--reselect] [--all] [--dry-run] [--keep-awake] [--json]
 ```
 
+For the review before rendering (#33), `--select-only --vod ID` stops after the selection
+(`selection.json` in the VOD's data folder) and emits `selection_ready`; the VOD is not marked
+done. `--clips 2,4 --vod ID` then renders only those clips into the VOD's existing output folder.
+A clip in `selection.json` may carry its own subtitle `words` (`start`, `end`, `word`, absolute
+times), which replace the transcript's words for that clip.
+
 With `--json` (used by the app), stdout carries only protocol events
 (`protocol/v1/events.schema.json`, one JSON object per line). Logs become `log` events, stray library
 output goes to stderr, and a line `cancel` on stdin stops the run between steps, keeping finished

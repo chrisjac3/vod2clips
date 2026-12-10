@@ -56,6 +56,7 @@ def emit_all(em: events.Emitter):
     em.log("warning", 'Umlaute äöü und "Quotes"\nzweite Zeile')
     em.usage(model="sonnet", input=1, cache_write=2, cache_read=3, output=4, cost_usd=0.5, duration_s=1.5)
     em.clip_done(index=1, title="t", hook="H", caption="c", start=1.0, end=20.5, files=[Path("C:/x/01.mp4")])
+    em.selection_ready(clips=2)
     em.vod_done(clips=1, out_dir="C:/x")
     em.error("claude_timeout", "late", retryable=True)
     em.stage("download", "end")
@@ -67,7 +68,7 @@ def test_every_emitted_event_matches_the_schema():
     out = io.StringIO()
     emit_all(events.Emitter(out))
     raw = out.getvalue().splitlines()
-    assert len(raw) == 12
+    assert len(raw) == 13
     parsed = [json.loads(line) for line in raw]  # one object per line, newlines in msg escaped
     for event in parsed:
         VALIDATOR.validate(event)

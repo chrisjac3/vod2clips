@@ -8,6 +8,7 @@
 {"v":1,"type":"log","ts":"2026-12-09T14:00:07Z","level":"warning","msg":"Musik 'x.mp3' nicht gefunden, ignoriert"}
 {"v":1,"type":"usage","ts":"2026-12-09T14:00:08Z","vod":"1234567890","model":"sonnet","input":12,"cache_write":48210,"cache_read":0,"output":2210,"cost_usd":0.2134,"duration_s":61.4}
 {"v":1,"type":"clip_done","ts":"2026-12-09T14:00:09Z","vod":"1234567890","index":1,"title":"rage moment","hook":"POV: DER BOSS","caption":"Er hat es kommen sehen #twitch","start":1448.19,"end":1482.03,"files":["C:\\Clips\\2026-12-09_1234567890\\01_rage_moment.mp4","C:\\Clips\\2026-12-09_1234567890\\01_rage_moment_clean.mp4"]}
+{"v":1,"type":"selection_ready","ts":"2026-12-09T14:00:09Z","vod":"1234567890","clips":12}
 {"v":1,"type":"vod_done","ts":"2026-12-09T14:00:10Z","vod":"1234567890","clips":12,"out_dir":"C:\\Clips\\2026-12-09_1234567890"}
 {"v":1,"type":"error","ts":"2026-12-09T14:00:11Z","vod":"1234567890","code":"claude_timeout","msg":"claude -p did not answer within 900 s","retryable":true}
 {"v":1,"type":"done","ts":"2026-12-09T14:00:12Z","exit_code":0,"summary":"1 VOD, 12 clips"}
