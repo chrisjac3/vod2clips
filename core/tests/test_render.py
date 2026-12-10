@@ -59,3 +59,13 @@ def test_denoise_modes(cfg, tmp_paths, tmp_path):
     (tmp_paths.models / render.RNNOISE).write_bytes(b"m")
     assert render.denoise_filter(c, tmp_path).startswith(",arnndn=m=denoise.rnnn:mix=0.85,")
     assert (tmp_path / "denoise.rnnn").exists()
+
+
+def test_title_png_falls_back_to_the_system_font(cfg, tmp_paths, tmp_path, monkeypatch):
+    system_font = render.platform.fallback_font()
+    monkeypatch.setattr(render.platform, "fallback_font", lambda: None)
+    assert render.make_title_png("Titel", cfg, tmp_path / "none.png") is False
+    if system_font is not None:  # Windows and macOS
+        monkeypatch.setattr(render.platform, "fallback_font", lambda: system_font)
+        assert render.make_title_png("Titel", cfg, tmp_path / "t.png") is True
+        assert (tmp_path / "t.png").stat().st_size > 0

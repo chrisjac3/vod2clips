@@ -6,7 +6,7 @@ from collections.abc import Callable
 from functools import lru_cache
 from pathlib import Path
 
-from . import paths
+from . import paths, platform
 from .util import ffmpeg, log, run, run_ffmpeg
 
 W, H = 1080, 1920
@@ -61,7 +61,7 @@ def _clean(word: str, upper: bool) -> str:
 
 
 def _font(name: str) -> str:
-    """Use the bundled font, otherwise Impact (present on every Windows)."""
+    """Use the bundled font, otherwise Impact (part of Windows and macOS)."""
     if any(name.lower().replace(" ", "") in f.stem.lower() for f in fonts_dir().glob("*.[ot]tf")):
         return name
     return "Impact"
@@ -76,7 +76,10 @@ def make_title_png(text: str, cfg: dict, path: Path) -> bool:
         return False
     tcfg = cfg.get("title_overlay", {})
     ss = 2  # draw at double size and scale down so the rounding is smooth
-    fonts = sorted(fonts_dir().glob("*.[ot]tf")) or [Path("C:/Windows/Fonts/impact.ttf")]
+    fonts = sorted(fonts_dir().glob("*.[ot]tf")) or [f for f in [platform.fallback_font()] if f]
+    if not fonts:
+        log.warning("No title font found, title without rounded corners")
+        return False
     font = ImageFont.truetype(str(fonts[0]), tcfg.get("size", 110) * ss)
     pad_x, pad_y = tcfg.get("pad_x", 30) * ss, tcfg.get("pad_y", 14) * ss
     radius = tcfg.get("radius", 26) * ss

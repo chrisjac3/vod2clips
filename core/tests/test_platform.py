@@ -50,3 +50,18 @@ def test_keep_awake_starts_caffeinate_once_on_macos():
         ["/usr/bin/pgrep", "-f", f"caffeinate -i -w {platform.os.getpid()}"], capture_output=True
     )
     assert out.returncode == 0
+
+
+@pytest.mark.parametrize(
+    ("system", "expected"),
+    [
+        ("win32", "C:/Windows/Fonts/impact.ttf"),
+        ("darwin", "/System/Library/Fonts/Supplemental/Impact.ttf"),
+        ("linux", None),
+    ],
+)
+def test_fallback_font_is_the_systems_impact(monkeypatch, system, expected):
+    monkeypatch.setattr(sys, "platform", system)
+    monkeypatch.setattr(platform.Path, "is_file", lambda self: True)
+    font = platform.fallback_font()
+    assert (font.as_posix() if font else None) == expected
