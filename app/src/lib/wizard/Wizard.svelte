@@ -5,7 +5,6 @@
   import { t } from '../i18n/index.svelte';
   import type { MessageKey } from '../i18n/messages';
   import ClaudeStep from './ClaudeStep.svelte';
-  import ImportStep from './ImportStep.svelte';
   import OutputStep from './OutputStep.svelte';
   import RuntimeStep from './RuntimeStep.svelte';
   import SystemStep from './SystemStep.svelte';
@@ -19,7 +18,6 @@
   > = {
     system: { component: SystemStep, skippable: false },
     runtime: { component: RuntimeStep, skippable: true },
-    import: { component: ImportStep, skippable: true },
     tools: { component: ToolsStep, skippable: true },
     twitch: { component: TwitchStep, skippable: true },
     claude: { component: ClaudeStep, skippable: true },

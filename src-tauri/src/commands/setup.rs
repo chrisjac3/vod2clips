@@ -255,9 +255,6 @@ mod tests {
         fn has_nvidia_gpu(&self) -> bool {
             false
         }
-        fn scheduled_task_exists(&self, _name: &str) -> bool {
-            false
-        }
     }
 
     #[test]

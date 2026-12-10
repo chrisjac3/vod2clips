@@ -242,20 +242,6 @@ export function installDevMocks() {
           return [];
         case 'pick_folder':
           return String.raw`D:\Streams\TikTok`;
-        case 'import_installation':
-          return {
-            settings: null,
-            report: {
-              copied: Array.from({ length: 284 }, String),
-              unchanged: [],
-              conflicts: [],
-              skipped: [{ path: 'assets/musik/.youtube_archiv.txt', reason: 'hidden file' }],
-              done_vods: Array.from({ length: 11 }, String),
-              prompt: null,
-              config_problems: [],
-              scheduled_task: true,
-            },
-          };
         case 'twitch_status':
           return null;
         case 'twitch_login_start':

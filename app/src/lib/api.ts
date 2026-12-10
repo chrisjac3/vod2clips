@@ -81,17 +81,6 @@ export type ClaudeStatus =
   | { state: 'not_installed' }
   | { state: 'installed'; path: string; version: string | null; auth: ClaudeAuth };
 
-export type ImportReport = {
-  copied: string[];
-  unchanged: string[];
-  conflicts: string[];
-  skipped: { path: string; reason: string }[];
-  done_vods: string[];
-  prompt: string | null;
-  config_problems: FieldError[];
-  scheduled_task: boolean;
-};
-
 export const setupApi = {
   settingsLoad: () => invoke<Settings>('settings_load'),
   settingsSave: (config: Config) => invoke<Settings>('settings_save', { config }),
@@ -100,10 +89,6 @@ export const setupApi = {
   settingsDefaults: () => invoke<Config['pipeline']>('settings_defaults'),
   /** Problems of unsaved settings, each with its field path. */
   settingsValidate: (config: Config) => invoke<FieldError[]>('settings_validate', { config }),
-  importInstallation: (path: string) =>
-    invoke<{ settings: Settings; report: ImportReport; saved: boolean }>('import_installation', {
-      path,
-    }),
   twitchStatus: () => invoke<TwitchUser | null>('twitch_status'),
   twitchLoginStart: () => invoke<TwitchPrompt>('twitch_login_start'),
   twitchLoginWait: () => invoke<TwitchUser>('twitch_login_wait'),

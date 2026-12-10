@@ -120,9 +120,6 @@ describe('first-run wizard', () => {
 
     screen.getByRole('button', { name: 'Next' }).focus();
     await user.keyboard('{Enter}');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Import' })).toBeVisible();
-    screen.getByRole('button', { name: 'Skip for now' }).focus();
-    await user.keyboard('{Enter}');
     const runtimeHeading = await screen.findByRole('heading', { level: 1, name: 'Python runtime' });
     await waitFor(() => expect(runtimeHeading).toHaveFocus());
     expect(await screen.findByText('Not installed yet')).toBeInTheDocument();
@@ -150,7 +147,6 @@ describe('first-run wizard', () => {
     expect(wizard.finished).toBe(true);
     expect(settings.exists).toBe(true);
     expect(wizard.state('runtime')).toBe('skipped');
-    expect(wizard.state('import')).toBe('skipped');
     expect(wizard.state('tools')).toBe('done');
     expect(await screen.findByRole('navigation', { name: 'Main navigation' })).toBeVisible();
   });
@@ -251,35 +247,6 @@ describe('first-run wizard', () => {
     expect(await screen.findByText('120 GB frei')).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Systemcheck');
     expect(screen.getByRole('button', { name: 'Weiter' })).toBeInTheDocument();
-  });
-
-  it('imports an existing installation and warns about its scheduled task', async () => {
-    const user = userEvent.setup();
-    wizard.go('import');
-    commands.set('pick_folder', () => 'I:/old/TikTok');
-    commands.set('import_installation', (args) => {
-      expect(args).toEqual({ path: 'I:/old/TikTok' });
-      return {
-        settings: settingsResult(),
-        report: {
-          copied: ['a', 'b', 'c'],
-          unchanged: [],
-          conflicts: ['assets/sfx/boom.wav'],
-          skipped: [{ path: 'assets/musik/.x', reason: 'hidden file' }],
-          done_vods: ['1', '2'],
-          prompt: null,
-          config_problems: [],
-          scheduled_task: true,
-        },
-      };
-    });
-    render(App);
-    await user.click(await screen.findByRole('button', { name: 'Choose folder…' }));
-    expect(await screen.findByText('Files copied: 3')).toBeInTheDocument();
-    expect(screen.getByText('VODs marked as done: 2')).toBeInTheDocument();
-    expect(screen.getByText(/Files kept as they are here/)).toBeInTheDocument();
-    expect(screen.getByRole('alert')).toHaveTextContent('TwitchTikTokClips');
-    expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled();
   });
 
   it('connects Twitch with a device code and stores the channel', async () => {

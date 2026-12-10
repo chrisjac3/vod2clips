@@ -164,19 +164,6 @@ impl Platform for Windows {
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
 
-    fn scheduled_task_exists(&self, name: &str) -> bool {
-        // `/query` only reads; schtasks exits with 1 when the task does not exist.
-        use std::os::windows::process::CommandExt as _;
-        std::process::Command::new("schtasks.exe")
-            .args(["/query", "/tn", name])
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .creation_flags(CREATE_NO_WINDOW)
-            .status()
-            .is_ok_and(|s| s.success())
-    }
-
     fn open_terminal(&self, program: &Path, args: &[&str]) -> io::Result<tokio::process::Child> {
         // cmd /k keeps the window open after the command so the user can read the result.
         // cmd strips the outer quotes of `/k "…"`, leaving `"program" args`.

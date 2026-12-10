@@ -5,7 +5,6 @@ pub mod claude;
 mod commands;
 pub mod config;
 pub mod db;
-pub mod importer;
 pub mod jobs;
 pub mod logs;
 pub mod platform;
@@ -110,7 +109,6 @@ pub fn run() {
             commands::clips_list,
             commands::clip_thumbnail,
             commands::clip_reveal,
-            commands::import_installation,
             commands::jobs_state,
             commands::jobs_enqueue,
             commands::jobs_stop,

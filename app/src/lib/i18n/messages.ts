@@ -82,19 +82,6 @@ export const en = {
   'wizard.tools.name.yunet': 'Face detection model',
   'wizard.tools.name.rnnoise': 'Noise reduction model',
   'wizard.save': 'Save',
-  'wizard.import.title': 'Import',
-  'wizard.import.intro':
-    'Already using the original clip pipeline? Choose its folder to take over music, sound effects, overlay, settings and the list of finished VODs. Files are copied; nothing in that folder is changed. Skip this step for a fresh start.',
-  'wizard.import.choose': 'Choose folder…',
-  'wizard.import.running': 'Importing…',
-  'wizard.import.copied': 'Files copied: {n}',
-  'wizard.import.done_vods': 'VODs marked as done: {n}',
-  'wizard.import.unchanged': 'Files already here: {n}',
-  'wizard.import.conflicts': 'Files kept as they are here (different from the import): {n}',
-  'wizard.import.skipped': 'Skipped: {n}',
-  'wizard.import.problems': 'Some imported settings need attention',
-  'wizard.import.scheduled_task':
-    'The scheduled task "TwitchTikTokClips" of the original pipeline still exists. If both run, they may process the same VOD. Disable the task in the Windows Task Scheduler once VOD2Clips works for you.',
   'wizard.twitch.title': 'Twitch',
   'wizard.twitch.intro':
     'VOD2Clips looks for new VODs of your channel. Connect your Twitch account, or just enter the channel name.',
@@ -558,19 +545,6 @@ export const de: Messages = {
   'wizard.tools.name.yunet': 'Gesichtserkennungsmodell',
   'wizard.tools.name.rnnoise': 'Modell zur Rauschunterdrückung',
   'wizard.save': 'Speichern',
-  'wizard.import.title': 'Import',
-  'wizard.import.intro':
-    'Du nutzt schon die ursprüngliche Clip-Pipeline? Wähle ihren Ordner, um Musik, Soundeffekte, Overlay, Einstellungen und die Liste der fertigen VODs zu übernehmen. Die Dateien werden kopiert; in dem Ordner wird nichts verändert. Für einen Neustart überspringst du diesen Schritt.',
-  'wizard.import.choose': 'Ordner wählen …',
-  'wizard.import.running': 'Wird importiert …',
-  'wizard.import.copied': 'Kopierte Dateien: {n}',
-  'wizard.import.done_vods': 'Als erledigt markierte VODs: {n}',
-  'wizard.import.unchanged': 'Schon vorhandene Dateien: {n}',
-  'wizard.import.conflicts': 'Unverändert gelassen (weichen vom Import ab): {n}',
-  'wizard.import.skipped': 'Übersprungen: {n}',
-  'wizard.import.problems': 'Einige importierte Einstellungen müssen geprüft werden',
-  'wizard.import.scheduled_task':
-    'Die geplante Aufgabe „TwitchTikTokClips“ der ursprünglichen Pipeline existiert noch. Laufen beide, verarbeiten sie womöglich dasselbe VOD. Deaktiviere die Aufgabe in der Windows-Aufgabenplanung, sobald VOD2Clips für dich funktioniert.',
   'wizard.twitch.title': 'Twitch',
   'wizard.twitch.intro':
     'VOD2Clips sucht nach neuen VODs deines Kanals. Verbinde dein Twitch-Konto oder gib nur den Kanalnamen ein.',
