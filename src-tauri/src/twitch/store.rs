@@ -1,7 +1,7 @@
 //! Where the Twitch tokens live: Windows Credential Manager (service `VOD2Clips`, account `twitch`),
 //! never a file. Errors carry our own text only: keyring errors can hold the stored bytes.
 
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 
 use super::Tokens;
 
@@ -48,8 +48,9 @@ impl Default for KeyringStore {
 
 #[cfg(windows)]
 fn open_entry() -> Result<keyring_core::Entry, String> {
-    let store: Arc<keyring_core::CredentialStore> = windows_native_keyring_store::Store::new()
-        .map_err(|_| "Windows Credential Manager is not available".to_owned())?;
+    let store: std::sync::Arc<keyring_core::CredentialStore> =
+        windows_native_keyring_store::Store::new()
+            .map_err(|_| "Windows Credential Manager is not available".to_owned())?;
     keyring_core::Entry::new_in_store(&store, SERVICE, ACCOUNT)
         .map_err(|_| "could not open the Twitch credential".to_owned())
 }
