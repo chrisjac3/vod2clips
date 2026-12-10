@@ -61,6 +61,42 @@ const LOG = [
   ['app.2026-12-10.log', 'info', 'INFO vod2clips_lib::jobs: done vod="2599999999" clips=6'],
 ] as const;
 
+const clipTitles = [
+  'Der Clutch in der letzten Runde',
+  'Chat entscheidet: falsche Wahl',
+  'Bug lässt mich durch die Wand fallen',
+  'Spontaner Karaoke-Moment',
+  'Zuschauer schlägt mich im 1v1',
+  'Die schnellste Runde des Abends',
+  'Raid mit 200 Leuten',
+];
+const clips = clipTitles.map((title, i) => {
+  const vod = vods[3 + (i >= 4 ? 1 : 0)];
+  const dir = `D:/Clips/2026-12-0${3 + (i >= 4 ? 0 : 2)}_${vod?.id ?? ''}`;
+  const file = `${String(i + 1).padStart(2, '0')}_clip`;
+  return {
+    vod_id: vod?.id ?? '',
+    index: (i % 4) + 1,
+    title,
+    hook: 'Das hat niemand kommen sehen',
+    caption: `${title} 😅 #twitch #gaming`,
+    start: 1800 + i * 640,
+    end: 1800 + i * 640 + 28 + i * 3,
+    clean_file: `${dir}/ohne_musik/${file}.mp4`,
+    music_file: `${dir}/mit_musik/${file}.mp4`,
+    created_at: vod?.created_at ?? 0,
+    clean_exists: true,
+    music_exists: i !== 5,
+    resolve_dir: `${dir}/resolve/${file}`,
+  };
+});
+/** A coloured 9:16 placeholder instead of a video frame. */
+const thumb = (path: string) => {
+  const hue = [...path].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 16"><defs><linearGradient id="g" x2="0" y2="1"><stop offset="0" stop-color="hsl(${hue} 45% 38%)"/><stop offset="1" stop-color="hsl(${(hue + 50) % 360} 40% 16%)"/></linearGradient></defs><rect width="9" height="16" fill="url(#g)"/></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+};
+
 export function installDevMocks() {
   mockIPC(
     (cmd, args) => {
@@ -155,6 +191,12 @@ export function installDevMocks() {
             last_7_days: totals(14, 4.86),
           };
         }
+        case 'clips_list':
+          return clips;
+        case 'clip_thumbnail':
+          return thumb(String((args as { path: string }).path));
+        case 'clip_reveal':
+          return null;
         case 'logs_search': {
           const order = ['trace', 'debug', 'info', 'warn', 'error'];
           const { query, level } = args as { query: string; level: string | null };

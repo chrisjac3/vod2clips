@@ -231,3 +231,30 @@ export const logsApi = {
   exportZip: () => invoke<string | null>('logs_export'),
   openFolder: () => invoke('logs_open_folder'),
 };
+
+export type ClipItem = {
+  vod_id: string;
+  /** 1-based position in the VOD's selection. */
+  index: number;
+  title: string;
+  hook: string;
+  caption: string;
+  /** Position in the VOD, seconds. */
+  start: number;
+  end: number;
+  clean_file: string | null;
+  music_file: string | null;
+  /** UTC milliseconds. */
+  created_at: number;
+  clean_exists: boolean;
+  music_exists: boolean;
+  resolve_dir: string | null;
+};
+
+/** Finished clips. Video files are played through the asset protocol (output folder only). */
+export const clipsApi = {
+  list: () => invoke<ClipItem[]>('clips_list'),
+  /** A `data:` URL of the frame one second in. */
+  thumbnail: (path: string) => invoke<string>('clip_thumbnail', { path }),
+  reveal: (path: string) => invoke('clip_reveal', { path }),
+};

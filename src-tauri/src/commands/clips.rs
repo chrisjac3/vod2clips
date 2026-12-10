@@ -1,0 +1,175 @@
+//! Clips gallery: the finished clips, their thumbnails, and opening them in the file manager.
+//! Video files are played through the asset protocol, whose scope is only the output folder.
+
+use std::path::{Path, PathBuf};
+
+use base64::Engine as _;
+use serde::Serialize;
+use sha2::{Digest, Sha256};
+
+use super::{DbState, setup};
+use crate::db::Clip;
+use crate::platform::{self, Platform};
+use crate::tools;
+
+#[derive(Debug, Serialize)]
+pub struct ClipView {
+    #[serde(flatten)]
+    clip: Clip,
+    /// Whether the files are still there (the user may have moved or deleted them).
+    clean_exists: bool,
+    music_exists: bool,
+    /// The clip's Resolve package folder, if one was exported.
+    resolve_dir: Option<PathBuf>,
+}
+
+fn exists(file: Option<&String>) -> bool {
+    file.is_some_and(|f| Path::new(f).is_file())
+}
+
+/// `<VOD folder>\resolve\<clip name>` next to `ohne_musik` / `mit_musik`.
+fn resolve_dir(clip: &Clip) -> Option<PathBuf> {
+    let file = Path::new(clip.clean_file.as_ref().or(clip.music_file.as_ref())?);
+    let dir = file
+        .parent()?
+        .parent()?
+        .join("resolve")
+        .join(file.file_stem()?);
+    dir.is_dir().then_some(dir)
+}
+
+fn output_dir(platform: &dyn Platform) -> Result<PathBuf, String> {
+    setup::load(&setup::store(platform)?)?
+        .output_dir
+        .ok_or_else(|| "no output folder is set".to_owned())
+}
+
+/// Whether `path` lies inside `dir` (both resolved, so `..` and links cannot leave it).
+fn inside(dir: &Path, path: &Path) -> bool {
+    match (std::fs::canonicalize(dir), std::fs::canonicalize(path)) {
+        (Ok(dir), Ok(path)) => path.starts_with(dir),
+        _ => false,
+    }
+}
+
+/// Let the webview play files from the output folder, and nothing else.
+fn allow_output(app: &tauri::AppHandle, dir: &Path) {
+    use tauri::Manager;
+    if let Err(e) = app.asset_protocol_scope().allow_directory(dir, true) {
+        tracing::warn!("could not allow the output folder for playback: {e}");
+    }
+}
+
+/// All finished clips, newest VOD first.
+#[tauri::command]
+pub async fn clips_list(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, DbState>,
+) -> Result<Vec<ClipView>, String> {
+    if let Ok(dir) = output_dir(platform::current().as_ref()) {
+        allow_output(&app, &dir);
+    }
+    let clips = state.with_app(|db| db.clips().map_err(|e| format!("database: {e}")))?;
+    Ok(clips
+        .into_iter()
+        .map(|clip| ClipView {
+            clean_exists: exists(clip.clean_file.as_ref()),
+            music_exists: exists(clip.music_file.as_ref()),
+            resolve_dir: resolve_dir(&clip),
+            clip,
+        })
+        .collect())
+}
+
+/// Cache file of a video's thumbnail: changes when the video does.
+fn thumb_path(cache: &Path, video: &Path) -> std::io::Result<PathBuf> {
+    let meta = std::fs::metadata(video)?;
+    let modified = meta
+        .modified()?
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis();
+    let mut hash = Sha256::new();
+    hash.update(video.to_string_lossy().as_bytes());
+    hash.update(modified.to_le_bytes());
+    hash.update(meta.len().to_le_bytes());
+    Ok(cache.join(format!(
+        "{}.jpg",
+        &crate::runtime::hex(&hash.finalize())[..32]
+    )))
+}
+
+/// A small JPEG of the frame one second in, made once and kept in `cache`.
+fn thumbnail(ffmpeg: &Path, video: &Path, cache: &Path) -> Result<PathBuf, String> {
+    let thumb = thumb_path(cache, video).map_err(|e| format!("{}: {e}", video.display()))?;
+    if thumb.is_file() {
+        return Ok(thumb);
+    }
+    std::fs::create_dir_all(cache).map_err(|e| e.to_string())?;
+    let part = thumb.with_extension("part.jpg");
+    let mut cmd = std::process::Command::new(ffmpeg);
+    cmd.args(["-v", "error", "-y", "-ss", "1", "-i"])
+        .arg(video)
+        .args(["-frames:v", "1", "-vf", "scale=270:-2", "-q:v", "4"])
+        .arg(&part);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt as _;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    let out = cmd
+        .output()
+        .map_err(|e| format!("could not run ffmpeg: {e}"))?;
+    if !out.status.success() || !part.is_file() {
+        let _ = std::fs::remove_file(&part);
+        let err = String::from_utf8_lossy(&out.stderr);
+        return Err(format!(
+            "ffmpeg could not make a thumbnail: {}",
+            err.lines().last().unwrap_or("no output")
+        ));
+    }
+    std::fs::rename(&part, &thumb).map_err(|e| e.to_string())?;
+    Ok(thumb)
+}
+
+/// The thumbnail of a clip in the output folder, as a `data:` URL.
+#[tauri::command]
+pub async fn clip_thumbnail(path: PathBuf) -> Result<String, String> {
+    let platform = platform::current();
+    if !inside(&output_dir(platform.as_ref())?, &path) {
+        return Err("only clips in the output folder have thumbnails".into());
+    }
+    let data = setup::data_dir(platform.as_ref())?;
+    let installed = tools::binary(&data.join("tools"), "ffmpeg");
+    let ffmpeg = if installed.is_file() {
+        installed
+    } else {
+        PathBuf::from("ffmpeg")
+    };
+    tokio::task::spawn_blocking(move || {
+        let thumb = thumbnail(&ffmpeg, &path, &data.join("thumbs"))?;
+        let bytes = std::fs::read(&thumb).map_err(|e| e.to_string())?;
+        Ok(format!(
+            "data:image/jpeg;base64,{}",
+            base64::engine::general_purpose::STANDARD.encode(bytes)
+        ))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Show a file or folder from the output folder in the file manager.
+#[tauri::command]
+pub async fn clip_reveal(app: tauri::AppHandle, path: PathBuf) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    if !inside(&output_dir(platform::current().as_ref())?, &path) {
+        return Err("only files in the output folder can be shown".into());
+    }
+    app.opener()
+        .reveal_item_in_dir(&path)
+        .map_err(|e| format!("could not open the file manager: {e}"))
+}
+
+#[cfg(test)]
+mod tests;
