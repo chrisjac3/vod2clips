@@ -245,6 +245,10 @@ describe('first-run wizard', () => {
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled());
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    // Nothing to choose: the installed ffmpeg is listed like the other tools.
+    expect(screen.getByText('ffmpeg 9.1')).toBeInTheDocument();
+    expect(screen.getByText('Installed on this computer')).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
   });
 
   it('resumes at the saved step and can be left for later', async () => {

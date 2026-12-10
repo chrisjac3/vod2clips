@@ -100,6 +100,11 @@ pub trait Platform: Send + Sync {
     /// Whether an NVIDIA GPU is present (decides the CUDA extra of the Python runtime, ADR 0003).
     fn has_nvidia_gpu(&self) -> bool;
 
+    /// The user's videos folder (`Videos` in the home folder; `Movies` on macOS).
+    fn videos_dir(&self) -> Option<PathBuf> {
+        std::env::home_dir().map(|h| h.join("Videos"))
+    }
+
     /// Adjust this process's environment so tools the user installed are found, for the app and
     /// the processes it starts. Called once, first thing at startup, while no other thread runs.
     fn prepare_environment(&self) {}

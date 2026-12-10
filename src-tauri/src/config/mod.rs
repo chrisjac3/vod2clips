@@ -43,7 +43,7 @@ impl Default for Config {
 pub struct App {
     /// UI language `de` or `en`; empty follows the OS.
     pub locale: String,
-    /// Where finished clips go; empty means `Videos\VOD2Clips`.
+    /// Where finished clips go; empty means `VOD2Clips` in the user's videos folder.
     pub output_dir: String,
     /// Where the runtime, tools, VOD data, the state DB and logs go; empty means
     /// `%LOCALAPPDATA%\VOD2Clips`.
