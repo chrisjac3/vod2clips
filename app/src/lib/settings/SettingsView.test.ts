@@ -198,7 +198,7 @@ describe('settings view', () => {
     expect([...(how as HTMLSelectElement).options].map((o) => o.text)).toEqual([
       'Off',
       'Scheduled task',
-      'Autostart with Windows',
+      'Start at login',
     ]);
     expect(screen.getByLabelText('Time')).toHaveValue('06:00');
     await user.selectOptions(how, 'task');

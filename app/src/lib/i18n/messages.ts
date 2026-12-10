@@ -278,7 +278,7 @@ export const en = {
     'Closing the window keeps VOD2Clips running in the notification area. Quit it from the tray menu.',
   'settings.app.notifications': 'Notifications',
   'settings.app.notifications.help':
-    'A Windows notification when a VOD is done or failed, while VOD2Clips is in the background. A click opens the clips or the VOD list.',
+    'A desktop notification when a VOD is done or failed, while VOD2Clips is in the background. A click opens the clips or the VOD list.',
   'notify.done.title': 'Clips ready',
   'notify.done.body': '{title}: the clips are in the gallery.',
   'notify.review.title': 'Clips to review',
@@ -291,10 +291,10 @@ export const en = {
     'Look for new VODs once a day and process them, without you starting it.',
   'settings.app.daily_check': 'How',
   'settings.app.daily_check.help':
-    'Scheduled task: Windows starts VOD2Clips at the time below without a window, and it quits when done. Autostart: VOD2Clips starts with Windows into the tray and checks once a day. Both run only while you are logged in, because that is where Claude Code is signed in.',
+    'Scheduled task: the system starts VOD2Clips at the time below without a window, and it quits when done. Autostart: VOD2Clips starts when you log in, into the tray (the menu bar on a Mac), and checks once a day. Both run only while you are logged in, because that is where Claude Code is signed in.',
   'settings.app.daily_check.option.off': 'Off',
   'settings.app.daily_check.option.task': 'Scheduled task',
-  'settings.app.daily_check.option.autostart': 'Autostart with Windows',
+  'settings.app.daily_check.option.autostart': 'Start at login',
   'settings.app.daily_check_time': 'Time',
   'settings.app.daily_check_time.help': 'When the scheduled task runs. Not used for autostart.',
   'settings.legacy.title': 'The original pipeline is still scheduled',
@@ -781,7 +781,7 @@ export const de: Messages = {
     'Beim Schließen des Fensters läuft VOD2Clips im Infobereich der Taskleiste weiter. Beenden über das Tray-Menü.',
   'settings.app.notifications': 'Benachrichtigungen',
   'settings.app.notifications.help':
-    'Eine Windows-Benachrichtigung, wenn ein VOD fertig oder fehlgeschlagen ist, solange VOD2Clips im Hintergrund ist. Ein Klick öffnet die Clips oder die VOD-Liste.',
+    'Eine Desktop-Benachrichtigung, wenn ein VOD fertig oder fehlgeschlagen ist, solange VOD2Clips im Hintergrund ist. Ein Klick öffnet die Clips oder die VOD-Liste.',
   'notify.done.title': 'Clips fertig',
   'notify.done.body': '{title}: Die Clips sind in der Galerie.',
   'notify.review.title': 'Clips prüfen',
@@ -794,10 +794,10 @@ export const de: Messages = {
     'Einmal am Tag nach neuen VODs sehen und sie verarbeiten, ohne dass du es startest.',
   'settings.app.daily_check': 'Wie',
   'settings.app.daily_check.help':
-    'Geplante Aufgabe: Windows startet VOD2Clips zur unten eingestellten Zeit ohne Fenster, danach beendet es sich. Autostart: VOD2Clips startet mit Windows im Infobereich und prüft einmal am Tag. Beides läuft nur, solange du angemeldet bist, denn dort ist Claude Code angemeldet.',
+    'Geplante Aufgabe: Das System startet VOD2Clips zur unten eingestellten Zeit ohne Fenster, danach beendet es sich. Autostart: VOD2Clips startet bei der Anmeldung im Infobereich (auf dem Mac in der Menüleiste) und prüft einmal am Tag. Beides läuft nur, solange du angemeldet bist, denn dort ist Claude Code angemeldet.',
   'settings.app.daily_check.option.off': 'Aus',
   'settings.app.daily_check.option.task': 'Geplante Aufgabe',
-  'settings.app.daily_check.option.autostart': 'Autostart mit Windows',
+  'settings.app.daily_check.option.autostart': 'Bei der Anmeldung starten',
   'settings.app.daily_check_time': 'Uhrzeit',
   'settings.app.daily_check_time.help':
     'Wann die geplante Aufgabe läuft. Für den Autostart ohne Bedeutung.',
