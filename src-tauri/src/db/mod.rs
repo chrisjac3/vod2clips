@@ -309,6 +309,32 @@ impl Db {
             .optional()?)
     }
 
+    /// After a restart: runs that never finished are closed as interrupted. Returns how many.
+    ///
+    /// # Errors
+    /// SQLite errors.
+    pub fn close_unfinished_runs(&self, now: i64) -> Result<usize> {
+        Ok(self.conn.execute(
+            "UPDATE runs SET finished_at = ?1, summary = 'interrupted' WHERE finished_at IS NULL",
+            [now],
+        )?)
+    }
+
+    /// The newest run that has not finished, if any.
+    ///
+    /// # Errors
+    /// SQLite errors.
+    pub fn active_run(&self) -> Result<Option<i64>> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT id FROM runs WHERE finished_at IS NULL ORDER BY id DESC LIMIT 1",
+                [],
+                |r| r.get(0),
+            )
+            .optional()?)
+    }
+
     /// Most recent runs first.
     ///
     /// # Errors

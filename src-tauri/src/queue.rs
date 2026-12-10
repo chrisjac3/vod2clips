@@ -52,7 +52,7 @@ pub enum Outcome {
 }
 
 /// A VOD status to write; `out_dir` is kept when `None`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Change {
     pub vod_id: String,
     pub status: VodStatus,

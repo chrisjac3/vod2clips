@@ -205,6 +205,8 @@ pub struct CorePaths {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ffmpeg: Option<PathBuf>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub ffprobe: Option<PathBuf>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub twitch_downloader: Option<PathBuf>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub claude: Option<PathBuf>,

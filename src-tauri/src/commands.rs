@@ -9,8 +9,10 @@ use crate::{claude, db, platform, runtime, twitch};
 
 mod tools;
 pub use tools::*;
+mod jobs;
 mod setup;
 mod wizard;
+pub use jobs::*;
 pub use setup::*;
 pub use wizard::*;
 
@@ -248,13 +250,18 @@ impl DbState {
     }
 }
 
-/// Claude usage of the current run (if any), the last 5 hours, today and the last 7 days.
+/// Claude usage of a run (`run_id`, or else the run in progress), the last 5 hours, today and
+/// the last 7 days.
 #[tauri::command]
 pub async fn usage_summary(
     state: tauri::State<'_, DbState>,
     run_id: Option<i64>,
 ) -> Result<db::UsageSummary, String> {
     state.with_app(|db| {
+        let run_id = match run_id {
+            Some(id) => Some(id),
+            None => db.active_run().map_err(|e| format!("database: {e}"))?,
+        };
         db.usage_summary(&chrono::Local::now(), run_id)
             .map_err(|e| format!("database: {e}"))
     })
