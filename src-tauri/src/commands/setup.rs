@@ -75,7 +75,7 @@ pub enum SaveError {
     },
 }
 
-fn store(platform: &dyn Platform) -> Result<ConfigStore, String> {
+pub(super) fn store(platform: &dyn Platform) -> Result<ConfigStore, String> {
     Ok(ConfigStore::new(
         platform
             .config_dir()
@@ -84,7 +84,7 @@ fn store(platform: &dyn Platform) -> Result<ConfigStore, String> {
     ))
 }
 
-fn load(store: &ConfigStore) -> Result<Settings, String> {
+pub(super) fn load(store: &ConfigStore) -> Result<Settings, String> {
     let config = store.load().map_err(|e| e.to_string())?;
     let output_dir = if config.app.output_dir.trim().is_empty() {
         default_output_dir(std::env::home_dir().as_deref())
