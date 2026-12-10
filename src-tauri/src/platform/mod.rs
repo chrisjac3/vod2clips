@@ -7,6 +7,8 @@ use std::sync::Arc;
 
 // Built on every target so that Windows CI type-checks the fallback too.
 #[cfg(target_os = "macos")]
+mod launchd;
+#[cfg(target_os = "macos")]
 mod macos;
 #[cfg_attr(any(windows, target_os = "macos"), allow(dead_code))]
 mod other;
