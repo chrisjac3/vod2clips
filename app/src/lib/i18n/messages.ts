@@ -167,6 +167,10 @@ export const en = {
   'review.restore': 'Take back',
   'review.discarded':
     'Discarded: this clip is not rendered. It stays here, so you can take it back.',
+  'review.preview': 'Preview',
+  'review.preview_loading':
+    'Loading the preview: without the downloaded VOD, this part is fetched from Twitch in 480p.',
+  'review.preview_player': 'Preview of clip {n}',
   'review.render_changed': 'Render changed clips ({n})',
   'review.render_one': 'Render this clip again',
   'review.saved': 'Saved.',
@@ -873,6 +877,10 @@ export const de: Messages = {
   'review.restore': 'Zurückholen',
   'review.discarded':
     'Verworfen: Dieser Clip wird nicht gerendert. Er bleibt hier, du kannst ihn zurückholen.',
+  'review.preview': 'Vorschau',
+  'review.preview_loading':
+    'Vorschau wird geladen: Ohne geladenes VOD kommt diese Stelle in 480p von Twitch.',
+  'review.preview_player': 'Vorschau von Clip {n}',
   'review.render_changed': 'Geänderte Clips rendern ({n})',
   'review.render_one': 'Diesen Clip neu rendern',
   'review.saved': 'Gespeichert.',

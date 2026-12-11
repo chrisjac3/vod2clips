@@ -280,6 +280,7 @@ def process_vod(
     em.stage("cleanup", "start")
     shutil.rmtree(d / "work", ignore_errors=True)
     shutil.rmtree(d / "sections", ignore_errors=True)
+    shutil.rmtree(d / "preview", ignore_errors=True)  # review previews (#169)
     if not cfg.get("keep_vod", True):
         del samples  # close the memory map, otherwise Windows locks the WAV file
         freed = sum(f.stat().st_size for f in (video, audio, wav) if f.exists())

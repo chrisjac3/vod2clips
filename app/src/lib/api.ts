@@ -388,6 +388,9 @@ export type ReviewClip = {
 export const reviewApi = {
   load: (vodId: string) => invoke<ReviewClip[]>('review_load', { vodId }),
   save: (vodId: string, clips: ReviewClip[]) => invoke('review_save', { vodId, clips }),
+  /** Where to play clip `number` (1-based) from (#169); may download a 480p section first. */
+  preview: (vodId: string, number: number, start: number, end: number) =>
+    invoke<ClipPreview>('review_preview', { vodId, number, start, end }),
 };
 
 /** A font installed on the computer (#162). */
@@ -397,6 +400,9 @@ export type InstalledFont = { family: string; path: string };
 export const fontsApi = {
   installed: () => invoke<InstalledFont[]>('fonts_installed'),
 };
+
+/** A file to play and the clip's seconds in it. */
+export type ClipPreview = { file: string; start: number; end: number };
 
 /** Music, sound effects, overlay and fonts in the app's assets folder (always copies). */
 export const assetsApi = {

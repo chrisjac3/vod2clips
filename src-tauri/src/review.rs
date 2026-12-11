@@ -244,3 +244,62 @@ fn round2(x: f64) -> f64 {
 
 #[cfg(test)]
 mod tests;
+
+/// Seconds of the VOD before and after a clip in its preview (#169).
+pub const PREVIEW_MARGIN: f64 = 3.0;
+/// Quality of a preview section: enough to judge the moment, quick to fetch.
+pub const PREVIEW_QUALITY: &str = "480p30";
+
+/// Where the preview of a clip plays from: `file`, from `start` to `end` seconds in that file.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Preview {
+    pub file: std::path::PathBuf,
+    pub start: f64,
+    pub end: f64,
+    /// The section of the VOD (whole seconds) to download into `file` first, if it is not there.
+    #[serde(skip)]
+    pub fetch: Option<(u64, u64)>,
+}
+
+/// The preview of clip `number` (1-based) of the VOD in `dir`, for the times shown in the review
+/// (maybe not saved yet): the local `vod.mp4` if there is one, otherwise a section with
+/// [`PREVIEW_MARGIN`] around the clip in `preview/`.
+///
+/// # Errors
+/// Times the review would not accept.
+pub fn preview(dir: &Path, number: usize, start: f64, end: f64) -> Result<Preview, String> {
+    let finite = start.is_finite() && end.is_finite();
+    if !finite || start < 0.0 || end <= start || end - start > MAX_CLIP_SECONDS {
+        return Err("the end must be after the start".into());
+    }
+    let vod = dir.join("vod.mp4");
+    if std::fs::metadata(&vod).is_ok_and(|m| m.len() > 0) {
+        return Ok(Preview {
+            file: vod,
+            start,
+            end,
+            fetch: None,
+        });
+    }
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "checked to be finite and not negative above"
+    )]
+    let (from, to) = (
+        (start - PREVIEW_MARGIN).max(0.0).floor() as u64,
+        (end + PREVIEW_MARGIN).ceil() as u64,
+    );
+    let file = dir
+        .join("preview")
+        .join(format!("{number:02}_{from}_{to}.mp4"));
+    #[expect(clippy::cast_precision_loss, reason = "seconds of a VOD")]
+    let offset = from as f64;
+    let fetch = (!std::fs::metadata(&file).is_ok_and(|m| m.len() > 0)).then_some((from, to));
+    Ok(Preview {
+        file,
+        start: start - offset,
+        end: end - offset,
+        fetch,
+    })
+}

@@ -19,6 +19,7 @@ vi.mock('@tauri-apps/api/core', () => ({
       return Promise.reject(e);
     }
   }),
+  convertFileSrc: (path: string) => `asset://localhost/${encodeURIComponent(path)}`,
 }));
 
 const vod = (status: Vod['status']): Vod => ({
@@ -138,6 +139,44 @@ describe('ReviewView', () => {
     stored = [{ ...clip(1), discarded: true }];
     render(ReviewView, { vod: vod('review'), onclose: vi.fn() });
     expect(await screen.findByRole('button', { name: 'Render kept clips (0)' })).toBeDisabled();
+  });
+
+  it('plays a preview of the clip as it is set now (#169)', async () => {
+    let release: (v: unknown) => void = () => {};
+    const asked: unknown[] = [];
+    commands.set('review_preview', (args) => {
+      asked.push(args);
+      return new Promise((r) => (release = r));
+    });
+    render(ReviewView, { vod: vod('review'), onclose: vi.fn() });
+    const first = await screen.findByRole('region', { name: 'Clip 1' });
+    const user = userEvent.setup();
+    const start = within(first).getByLabelText('Start');
+    await user.clear(start);
+    await user.type(start, '1:35');
+
+    await user.click(within(first).getByRole('button', { name: 'Preview' }));
+    expect(asked).toEqual([{ vodId: '42', number: 1, start: 95, end: 130 }]);
+    expect(within(first).getByRole('status')).toHaveTextContent(/fetched from Twitch in 480p/);
+    expect(within(first).getByRole('button', { name: 'Preview' })).toBeDisabled();
+    release({ file: 'D:/data/42/preview/01_92_133.mp4', start: 3, end: 38 });
+    const video = await within(first).findByLabelText('Preview of clip 1');
+    expect(video.getAttribute('src')).toBe(
+      `asset://localhost/${encodeURIComponent('D:/data/42/preview/01_92_133.mp4')}#t=3,38`,
+    );
+
+    await user.type(start, '0');
+    expect(within(first).queryByLabelText('Preview of clip 1')).toBeNull();
+  });
+
+  it('says why a preview could not be loaded', async () => {
+    commands.set('review_preview', () => {
+      throw 'the preview could not be downloaded: 404';
+    });
+    render(ReviewView, { vod: vod('review'), onclose: vi.fn() });
+    const second = await screen.findByRole('region', { name: 'Clip 2' });
+    await userEvent.setup().click(within(second).getByRole('button', { name: 'Preview' }));
+    expect(await within(second).findByRole('alert')).toHaveTextContent('404');
   });
 
   it('renders only the changed clips of a finished VOD again', async () => {

@@ -194,3 +194,37 @@ fn a_discarded_clip_is_marked_and_can_be_taken_back() {
         "taken back"
     );
 }
+
+#[test]
+fn a_preview_plays_the_local_vod_or_a_section_around_the_clip() {
+    let dir = vod_dir();
+    let p = preview(dir.path(), 2, 20.5, 30.0).unwrap();
+    assert_eq!(
+        p.file,
+        dir.path().join("preview").join("02_17_33.mp4"),
+        "3 s on both sides"
+    );
+    assert_eq!((p.start, p.end, p.fetch), (3.5, 13.0, Some((17, 33))));
+    let early = preview(dir.path(), 1, 1.0, 5.0).unwrap();
+    assert_eq!((early.start, early.fetch), (1.0, Some((0, 8))));
+
+    std::fs::create_dir_all(dir.path().join("preview")).unwrap();
+    std::fs::write(&p.file, b"mp4").unwrap();
+    assert_eq!(
+        preview(dir.path(), 2, 20.5, 30.0).unwrap().fetch,
+        None,
+        "already fetched"
+    );
+
+    std::fs::write(dir.path().join("vod.mp4"), b"video").unwrap();
+    let local = preview(dir.path(), 2, 20.5, 30.0).unwrap();
+    assert_eq!(local.file, dir.path().join("vod.mp4"));
+    assert_eq!((local.start, local.end, local.fetch), (20.5, 30.0, None));
+
+    for (start, end) in [(5.0, 5.0), (-1.0, 3.0), (0.0, f64::NAN), (0.0, 601.0)] {
+        assert!(
+            preview(dir.path(), 1, start, end).is_err(),
+            "{start}..{end}"
+        );
+    }
+}

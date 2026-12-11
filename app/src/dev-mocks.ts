@@ -419,6 +419,14 @@ export function installDevMocks() {
         return reviewClips;
       case 'review_save':
         return null;
+      case 'review_preview':
+        // A section from Twitch takes a few seconds; the file does not exist in the browser
+        return new Promise((resolve) =>
+          setTimeout(
+            () => resolve({ file: 'D:/VOD2Clips/data/preview/01_92_133.mp4', start: 3, end: 38 }),
+            1500,
+          ),
+        );
       case 'clips_list':
         return clips;
       case 'twitch_clips_list':
