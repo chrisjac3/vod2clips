@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../../App.svelte';
 import { i18n } from '../i18n/index.svelte';
 import { nav } from '../nav.svelte';
+import { queue } from '../vods/queue.svelte';
 import { wizard } from '../wizard/state.svelte';
 
 const commands = new Map<string, (args?: Record<string, unknown>) => unknown>();
@@ -53,12 +54,27 @@ const clip = (index: number, over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
+const vod = (id: string, status: string, title: string) => ({
+  id,
+  channel: 'c',
+  title,
+  created_at: Date.UTC(2026, 11, 10),
+  duration_s: 3600,
+  thumbnail: null,
+  status,
+  error: null,
+  out_dir: null,
+  updated_at: 0,
+});
+
 beforeEach(() => {
   wizard.dismiss();
   i18n.locale = 'en';
   nav.go('clips');
   commands.clear();
   listeners.clear();
+  queue.reset();
+  commands.set('jobs_state', () => ({ state: { state: 'idle' }, pending: [] }));
   commands.set('clips_list', () => [
     clip(1),
     clip(2, { music_exists: false, music_file: null, resolve_dir: null }),
@@ -217,6 +233,53 @@ describe('clips gallery', () => {
     await user.keyboard('{ArrowRight}{Shift>}{ArrowRight}{/Shift}');
     expect(start).toHaveAttribute('aria-valuenow', '3731');
     expect(within(trim).getByText('Length 24 s')).toBeInTheDocument();
+  });
+
+  it('says why there are no clips yet when a VOD waits for its review (#168)', async () => {
+    commands.set('clips_list', () => []);
+    commands.set('vods_list', () => ({
+      channel: 'c',
+      live: [],
+      source: 'db',
+      vods: [vod('5', 'review', 'Turnier'), vod('6', 'done', 'Alt')],
+    }));
+    render(App);
+    expect(
+      await screen.findByRole('heading', { name: '“Turnier” is waiting for your review' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('No clips yet')).not.toBeInTheDocument();
+    let opened: unknown;
+    commands.set('review_load', (args) => {
+      opened = args?.['vodId'];
+      return [];
+    });
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Review now' }));
+    expect(nav.view).toBe('vods');
+    await waitFor(() => expect(opened).toBe('5'));
+  });
+
+  it('shows the review hint next to clips until no VOD waits any more (#168)', async () => {
+    let statuses = ['review', 'review'];
+    commands.set('vods_list', () => ({
+      channel: 'c',
+      live: [],
+      source: 'db',
+      vods: statuses.map((s, i) => vod(String(i + 5), s, `VOD ${i + 5}`)),
+    }));
+    render(App);
+    expect(await screen.findByText('Clip title 1')).toBeInTheDocument();
+    const hint = await screen.findByText('2 VODs are waiting for your review');
+    expect(hint).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Go to VODs' })).toBeInTheDocument();
+
+    statuses = ['done', 'open'];
+    emit('jobs://vods', [
+      { vod_id: '5', status: 'queued', error: null, out_dir: null },
+      { vod_id: '6', status: 'open', error: null, out_dir: null },
+    ]);
+    await waitFor(() =>
+      expect(screen.queryByText(/waiting for your review/)).not.toBeInTheDocument(),
+    );
   });
 
   it('shows a clip rendered again without leaving the view (#150)', async () => {

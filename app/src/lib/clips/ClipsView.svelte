@@ -1,12 +1,13 @@
 <script lang="ts">
   import { convertFileSrc } from '@tauri-apps/api/core';
-  import { Clapperboard } from '@lucide/svelte';
+  import { Clapperboard, ListChecks } from '@lucide/svelte';
   import { onMount } from 'svelte';
 
-  import { clipsApi, errorText, onCoreEvents, type ClipItem } from '../api';
+  import { clipsApi, errorText, onCoreEvents, vodsApi, type ClipItem, type Vod } from '../api';
   import EmptyState from '../components/EmptyState.svelte';
   import { i18n, t } from '../i18n/index.svelte';
   import { nav } from '../nav.svelte';
+  import { queue } from '../vods/queue.svelte';
   import TrimPanel from './TrimPanel.svelte';
 
   let clips = $state<ClipItem[] | null>(null);
@@ -17,6 +18,32 @@
   let withMusic = $state(true);
   let error = $state('');
   let notice = $state('');
+  /** VODs whose selection waits for the review: their clips are rendered only after it (#168). */
+  let waiting = $state<Vod[]>([]);
+
+  async function loadWaiting() {
+    try {
+      waiting = (await vodsApi.list()).vods.filter((v) => v.status === 'review');
+    } catch {
+      waiting = []; // no channel yet: nothing can wait
+    }
+  }
+
+  /** One VOD: open its review. Several: the VOD list, where each has a Review button. */
+  function review() {
+    const only = waiting.length === 1 ? waiting[0] : undefined;
+    if (only) nav.openReview(only.id);
+    else nav.go('vods');
+  }
+
+  const waitingText = $derived(
+    waiting.length === 1
+      ? t('clips.waiting.one', { title: waiting[0]?.title ?? '' })
+      : t('clips.waiting.many', { n: waiting.length }),
+  );
+  const reviewLabel = $derived(
+    waiting.length === 1 ? t('clips.waiting.open') : t('view.clips.action'),
+  );
 
   const key = (c: ClipItem) => `${c.vod_id}/${c.index}`;
   /** Changes when the clip is rendered again (#150): the files keep their paths. */
@@ -95,11 +122,20 @@
 
   onMount(() => {
     void load();
+    void loadWaiting();
+    // A VOD reaches or leaves the review: show or hide the hint.
+    const offChanges = queue.onChanges((changes) => {
+      if (changes.some((c) => c.status === 'review' || waiting.some((v) => v.id === c.vod_id)))
+        void loadWaiting();
+    });
     // A finished clip (e.g. one rendered again from the trim panel) shows up without leaving the view.
     const off = onCoreEvents((batch) => {
       if (batch.some((e) => e.type === 'clip_done')) void load();
     });
-    return () => void off.then((f) => f());
+    return () => {
+      offChanges();
+      void off.then((f) => f());
+    };
   });
 </script>
 
@@ -107,7 +143,14 @@
   <p role="alert" class="text-danger mb-4 text-sm break-words">{error}</p>
 {/if}
 
-{#if clips && clips.length === 0}
+{#if clips && clips.length === 0 && waiting.length}
+  <EmptyState
+    icon={ListChecks}
+    title={waitingText}
+    body={t('clips.waiting.body')}
+    action={{ label: reviewLabel, run: review }}
+  />
+{:else if clips && clips.length === 0}
   <EmptyState
     icon={Clapperboard}
     title={t('view.clips.empty')}
@@ -115,6 +158,19 @@
     action={{ label: t('view.clips.action'), run: () => nav.go('vods') }}
   />
 {:else if clips}
+  {#if waiting.length}
+    <div
+      role="status"
+      class="border-line bg-surface mb-4 flex items-center gap-3 rounded-lg border px-4 py-3"
+    >
+      <ListChecks size={18} class="text-accent-text shrink-0" aria-hidden="true" />
+      <div class="min-w-0 flex-1">
+        <p class="text-fg text-sm font-medium">{waitingText}</p>
+        <p class="text-fg-muted text-xs">{t('clips.waiting.body')}</p>
+      </div>
+      <button type="button" class="btn-secondary shrink-0" onclick={review}>{reviewLabel}</button>
+    </div>
+  {/if}
   <div class="flex gap-6">
     <ul class="grid flex-1 auto-rows-min grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-4">
       {#each clips as clip (key(clip))}
