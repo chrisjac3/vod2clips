@@ -299,6 +299,7 @@ export function installDevMocks() {
             expires_in_s: 1800,
           };
         case 'twitch_open_activation':
+        case 'open_support_page':
           return null;
         case 'twitch_login_wait':
           return new Promise(() => {});

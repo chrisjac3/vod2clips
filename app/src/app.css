@@ -1,5 +1,12 @@
 @import 'tailwindcss';
 
+/* Bundled with the app (SIL OFL 1.1, see assets/fonts/Cookie-OFL.txt); no web font is loaded. */
+@font-face {
+  font-family: 'Cookie';
+  src: url('./assets/fonts/Cookie-Regular.ttf') format('truetype');
+  font-display: swap;
+}
+
 /* Design tokens (BRIEF §5). Text pairs are checked for WCAG AA in theme.test.ts. */
 @theme {
   --color-canvas: #0e0f13;

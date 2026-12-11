@@ -40,6 +40,9 @@ export const api = {
     invoke<ToolsStatus>('tools_install', { useSystemFfmpeg }),
 };
 
+/** Opens the maintainer's Buy Me a Coffee page in the browser (the URL is fixed in Rust). */
+export const openSupportPage = () => invoke<null>('open_support_page');
+
 export function onRuntimeProgress(cb: (p: RuntimeProgress) => void): Promise<UnlistenFn> {
   return listen<RuntimeProgress>('runtime://progress', (e) => cb(e.payload));
 }

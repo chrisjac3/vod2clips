@@ -11,6 +11,7 @@
   import { i18n, LOCALES, t, type Locale } from '../i18n/index.svelte';
   import { nav, type View } from '../nav.svelte';
   import { APP_NAME } from '../app-info';
+  import CoffeeButton from './CoffeeButton.svelte';
 
   const items: { view: View; icon: typeof Settings }[] = [
     { view: 'dashboard', icon: LayoutDashboard },
@@ -54,6 +55,9 @@
       {/each}
     </ul>
   </nav>
+  <div class="px-4 pt-4">
+    <CoffeeButton />
+  </div>
   <label class="text-fg-muted flex flex-col gap-1 px-4 py-4 text-xs">
     {t('lang.label')}
     <select

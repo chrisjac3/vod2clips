@@ -16,10 +16,12 @@ pub use tools::*;
 mod jobs;
 mod logs;
 mod setup;
+mod support;
 mod wizard;
 pub use jobs::*;
 pub use logs::*;
 pub use setup::*;
+pub use support::*;
 pub use wizard::*;
 
 /// The app settings as saved, or `None` when they cannot be read.
