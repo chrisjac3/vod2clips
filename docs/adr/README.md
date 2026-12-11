@@ -13,3 +13,4 @@ A changed decision gets a new ADR that supersedes the old one.
 | [0006](0006-twitch-auth.md) | Twitch login via Device Code Flow, public client | Accepted |
 | [0007](0007-process-control-platform.md) | Process control and the platform abstraction | Accepted |
 | [0008](0008-external-tools-licensing.md) | External tools are downloaded, not bundled | Accepted |
+| [0009](0009-stay-on-opencv-4.md) | Stay on OpenCV 4 for facecam detection for now | Accepted |

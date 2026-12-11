@@ -23,7 +23,7 @@ updates:
     groups:
       uv-minor: { update-types: [minor, patch] }
     ignore:
-      # OpenCV 5 changes the DNN engine behind facecam detection; evaluate first (#55).
+      # OpenCV 5: same detection, but macOS wheels only from macOS 15 (ADR 0009, #55).
       - dependency-name: opencv-python-headless
         update-types: [version-update:semver-major]
   - package-ecosystem: github-actions
