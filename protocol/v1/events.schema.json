@@ -22,7 +22,11 @@
       ]
     },
     "ts": { "type": "string", "format": "date-time" },
-    "vod": { "type": "string", "minLength": 1, "description": "Twitch VOD id the event belongs to" },
+    "vod": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Twitch VOD id the event belongs to"
+    },
     "clip": {
       "type": "string",
       "pattern": "^[A-Za-z0-9_-]+$",
