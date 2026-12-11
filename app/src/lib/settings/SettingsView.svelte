@@ -473,6 +473,7 @@
                 family={subtitleFont ? (loaded[subtitleFont.path] ?? null) : null}
                 sample={t('settings.preview.sample')}
                 label={t('settings.preview.label')}
+                offLabel={t('settings.preview.off')}
               />
               <div class="text-fg-muted flex max-w-xs flex-col gap-2 text-xs">
                 <p>{t('settings.preview.hint')}</p>

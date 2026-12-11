@@ -2,6 +2,7 @@
   import { assToHex } from './fields';
 
   type Subtitles = {
+    enabled?: boolean;
     font?: string;
     size?: number;
     y?: number;
@@ -18,6 +19,7 @@
     family,
     sample,
     label,
+    offLabel,
   }: {
     subtitles: Subtitles;
     /** Height of the facecam part in the split layout, for orientation. */
@@ -27,10 +29,15 @@
     /** Example words; as many as `words_per_chunk` are shown, the second highlighted. */
     sample: string;
     label: string;
+    /** Shown on the preview while subtitles are off. */
+    offLabel: string;
   } = $props();
 
   const WIDTH = 216; // preview width in px; the video is 1080×1920
   const scale = WIDTH / 1080;
+  /** libass wraps a chunk centred at x=540 within the frame minus the style's 60 px margins. */
+  const WRAP_WIDTH = (1080 - 2 * 60) * scale;
+  const off = $derived(subtitles.enabled === false);
 
   /** ASS alpha (00 opaque … FF transparent) as CSS opacity. */
   const opacity = (ass: string | undefined) =>
@@ -50,28 +57,37 @@
 <figure class="flex flex-col items-center gap-2">
   <div
     role="img"
-    aria-label={label}
+    aria-label={off ? `${label}: ${offLabel}` : label}
     class="relative overflow-hidden rounded-lg"
     style="width: {WIDTH}px; height: {WIDTH *
       (16 / 9)}px; background: linear-gradient(#2a2f3a 0 {splitHeight *
       scale}px, #1b4b3a {splitHeight * scale}px 100%);"
   >
-    <span
-      class="pointer-events-none absolute left-1/2 -translate-x-1/2 -translate-y-1/2 text-center whitespace-nowrap"
-      style="top: {(subtitles.y ?? 1150) * scale}px; font-family: {family
-        ? `'${family}', `
-        : ''}Impact, sans-serif; font-size: {fontPx}px; line-height: 1; -webkit-text-stroke: {outlinePx}px #000; paint-order: stroke fill; text-shadow: {2 *
-        scale}px {2 * scale}px 0 rgb(0 0 0 / 0.6);"
-    >
-      {#each words as word, i (i)}
-        <span
-          style="color: {assToHex(
-            i === highlighted ? (subtitles.highlight_color ?? '') : (subtitles.color ?? ''),
-          )}; opacity: {opacity(i === highlighted ? subtitles.highlight_color : subtitles.color)}"
-        >
-          {word}
-        </span>{i < words.length - 1 ? ' ' : ''}
-      {/each}
-    </span>
+    {#if off}
+      <span
+        class="absolute inset-x-0 top-1/2 -translate-y-1/2 px-3 text-center text-xs text-white/80"
+      >
+        {offLabel}
+      </span>
+    {:else}
+      <span
+        class="pointer-events-none absolute left-1/2 -translate-x-1/2 -translate-y-1/2 text-center [text-wrap:balance]"
+        style="top: {(subtitles.y ?? 1150) *
+          scale}px; width: max-content; max-width: {WRAP_WIDTH}px; font-family: {family
+          ? `'${family}', `
+          : ''}Impact, sans-serif; font-size: {fontPx}px; line-height: 1; -webkit-text-stroke: {outlinePx}px #000; paint-order: stroke fill; text-shadow: {2 *
+          scale}px {2 * scale}px 0 rgb(0 0 0 / 0.6);"
+      >
+        {#each words as word, i (i)}
+          <span
+            style="color: {assToHex(
+              i === highlighted ? (subtitles.highlight_color ?? '') : (subtitles.color ?? ''),
+            )}; opacity: {opacity(i === highlighted ? subtitles.highlight_color : subtitles.color)}"
+          >
+            {word}
+          </span>{i < words.length - 1 ? ' ' : ''}
+        {/each}
+      </span>
+    {/if}
   </div>
 </figure>

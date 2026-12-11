@@ -22,6 +22,7 @@ describe('subtitle preview', () => {
       family: 'subtitle-font-0',
       sample: 'Das war knapp',
       label: 'Subtitle preview',
+      offLabel: 'Subtitles are off',
     });
     const box = screen.getByRole('img', { name: 'Subtitle preview' });
     expect(box).toHaveTextContent('DAS WAR');
@@ -42,11 +43,45 @@ describe('subtitle preview', () => {
       family: null,
       sample: 'Das war knapp',
       label: 'Subtitle preview',
+      offLabel: 'Subtitles are off',
     });
     const box = screen.getByRole('img', { name: 'Subtitle preview' });
     expect(box).toHaveTextContent('Das war knapp');
     const first = box.querySelector('span > span') as HTMLElement;
     expect(Number(first.style.opacity)).toBeCloseTo(1 - 0x80 / 255);
     expect((box.firstElementChild as HTMLElement).style.fontFamily).not.toContain('subtitle-font');
+  });
+
+  const eight = 'That was so close, we barely made it';
+
+  it('shows up to 8 words and wraps them within the frame like libass (#164)', () => {
+    render(SubtitlePreview, {
+      subtitles: { ...base, words_per_chunk: 8 },
+      splitHeight: 620,
+      family: null,
+      sample: eight,
+      label: 'Subtitle preview',
+      offLabel: 'Subtitles are off',
+    });
+    const box = screen.getByRole('img', { name: 'Subtitle preview' });
+    expect(box).toHaveTextContent('THAT WAS SO CLOSE, WE BARELY MADE IT');
+    const line = box.firstElementChild as HTMLElement;
+    // 1080 px minus the 60 px margins on each side, at the preview's scale of 0.2
+    expect(line.style.maxWidth).toBe(`${960 * 0.2}px`);
+    expect(line.className).toContain('text-wrap:balance');
+  });
+
+  it('says when subtitles are off instead of showing words (#164)', () => {
+    render(SubtitlePreview, {
+      subtitles: { ...base, enabled: false },
+      splitHeight: 620,
+      family: null,
+      sample: eight,
+      label: 'Subtitle preview',
+      offLabel: 'Subtitles are off',
+    });
+    const box = screen.getByRole('img', { name: 'Subtitle preview: Subtitles are off' });
+    expect(box).toHaveTextContent('Subtitles are off');
+    expect(box).not.toHaveTextContent('THAT');
   });
 });
