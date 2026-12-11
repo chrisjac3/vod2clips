@@ -14,6 +14,10 @@ def build_parser() -> argparse.ArgumentParser:
     lst = sub.add_parser("list", help="past broadcasts of a channel as JSON (newest first)")
     lst.add_argument("--channel", required=True)
     lst.add_argument("--limit", type=int, default=50)
+    clips = sub.add_parser("clips", help="Twitch clips of a channel as JSON (most viewed first)")
+    clips.add_argument("--channel", required=True)
+    clips.add_argument("--days", type=int, default=7, help="period: 1, 7, 30 or more (all time)")
+    clips.add_argument("--limit", type=int, default=50)
     return parser
 
 
@@ -36,6 +40,18 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         # ASCII escapes: the console code page (cp1252) cannot print emoji in titles.
         print(json.dumps(vods))
+        return 0
+    if args.command == "clips":
+        import json
+
+        from .twitch import list_clips
+
+        try:
+            clips = list_clips(args.channel, args.days, args.limit)
+        except Exception as e:  # noqa: BLE001
+            print(f"could not list the clips of '{args.channel}': {str(e)[-500:]}", file=sys.stderr)
+            return 2
+        print(json.dumps(clips))
         return 0
     build_parser().print_help()
     return 0
