@@ -39,6 +39,8 @@ const defaults = () => ({
   transcribe: { hotwords: [] as string[], replacements: [] as string[], second_pass: false },
   cuts: { enabled: false, min_pause_seconds: 0.8, padding_seconds: 0.15 },
   camera: { source: '', corner: '' },
+  whisper_model: 'large-v3-turbo',
+  whisper_model_cpu: 'small',
 });
 const stored = () => ({
   schema_version: 1,
@@ -123,6 +125,32 @@ describe('settings view', () => {
     expect(screen.getByRole('heading', { name: 'Layout & facecam' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Folders' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+  });
+
+  it('offers the Whisper models with a description and a recommendation (#163)', async () => {
+    const user = userEvent.setup();
+    const config = stored();
+    config.pipeline.whisper_model_cpu = 'distil-small.en'; // set by hand in the settings file
+    commands.set('settings_load', () => ({ config, problems: [], exists: true, path: '' }));
+    render(App);
+    const gpu = await screen.findByLabelText('Model (GPU)');
+    expect(gpu).toHaveValue('large-v3-turbo');
+    expect(
+      within(gpu).getByRole('option', { name: 'large-v3-turbo (recommended)' }),
+    ).toBeInTheDocument();
+    expect(gpu).toHaveAccessibleDescription(/nearly as accurate as large-v3/);
+
+    await user.selectOptions(gpu, 'large-v3');
+    expect(gpu).toHaveAccessibleDescription(/the most accurate/);
+
+    const cpu = screen.getByLabelText('Model (CPU)');
+    expect(cpu).toHaveValue('distil-small.en');
+    expect(within(cpu).getByRole('option', { name: 'small (recommended)' })).toBeInTheDocument();
+    expect(cpu).toHaveAccessibleDescription(/set by hand in the settings file/);
+
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(savedPipeline()['whisper_model']).toBe('large-v3');
+    expect(savedPipeline()['whisper_model_cpu']).toBe('distil-small.en');
   });
 
   it('checks typed numbers before saving and saves valid changes', async () => {
