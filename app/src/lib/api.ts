@@ -142,8 +142,8 @@ export type VodList = {
 };
 export type QueueState =
   | { state: 'idle' }
-  | { state: 'running'; vod_id: string }
-  | { state: 'stopping'; vod_id: string }
+  | { state: 'running'; vod_id: string; select_only?: boolean }
+  | { state: 'stopping'; vod_id: string; select_only?: boolean }
   | { state: 'paused'; reason: string };
 export type Job = {
   /** The VOD id, or `clip:<slug>` for a Twitch clip. */

@@ -449,7 +449,13 @@ export function installDevMocks() {
     if (group) setTimeout(() => document.getElementById(`group-${group}`)?.scrollIntoView(), 1500);
     // The running VOD's progress, as the queue would send it.
     setTimeout(() => {
+      const vod = vods[1]?.id;
       void emit('jobs://events', [
+        { type: 'stage', vod, name: 'download', state: 'start' },
+        { type: 'stage', vod, name: 'download', state: 'end' },
+        { type: 'stage', vod, name: 'audio', state: 'start' },
+        { type: 'stage', vod, name: 'audio', state: 'end' },
+        { type: 'stage', vod, name: 'transcribe', state: 'start' },
         {
           type: 'progress',
           vod: vods[1]?.id,
