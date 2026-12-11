@@ -7,6 +7,7 @@
 import { emit } from '@tauri-apps/api/event';
 import { mockConvertFileSrc, mockIPC } from '@tauri-apps/api/mocks';
 
+import type { ClipItem } from './lib/api';
 import { nav, type View } from './lib/nav.svelte';
 import { STEPS, type Step, wizard } from './lib/wizard/state.svelte';
 
@@ -38,6 +39,27 @@ const vods = titles.map((title, i) => ({
   updated_at: 0,
 }));
 const vodList = { channel: 'examplechannel', vods, live: [vods[0]?.id], source: 'helix' };
+const twitchClipTitles = [
+  'Der Moment, als alles schiefging',
+  'Clip von zuschauer42',
+  '1v4 Clutch in der letzten Runde',
+  'Chat rastet aus',
+  'Bester Fail des Monats',
+  'Ungeplante Gesangseinlage',
+];
+const twitchClips = twitchClipTitles.map((title, i) => ({
+  slug: `MockClip${i}-Ab_${i}`,
+  channel: 'examplechannel',
+  title,
+  created_at: Date.UTC(2026, 11, 10, 20) - i * 0.7 * DAY,
+  duration_s: 18 + i * 7,
+  views: Math.round(4800 / (i + 1)),
+  thumbnail: null,
+  status: ['done', 'open', 'open', 'error', 'open', 'open'][i],
+  error: i === 3 ? 'clip_failed: the clip was deleted on Twitch' : null,
+  out_dir: null,
+  updated_at: 0,
+}));
 const running = {
   state: { state: 'running', vod_id: vods[1]?.id },
   pending: [{ vod_id: vods[2]?.id, reselect: false, select_only: false, clips: [], title: null }],
@@ -73,13 +95,14 @@ const clipTitles = [
   'Die schnellste Runde des Abends',
   'Raid mit 200 Leuten',
 ];
-const clips = clipTitles.map((title, i) => {
+const fromTwitch = twitchClips[0];
+const clips: ClipItem[] = clipTitles.map((title, i) => {
   const vod = vods[3 + (i >= 4 ? 1 : 0)];
   const dir = `D:/Clips/2026-12-0${3 + (i >= 4 ? 0 : 2)}_${vod?.id ?? ''}`;
   const file = `${String(i + 1).padStart(2, '0')}_clip`;
   return {
     vod_id: vod?.id ?? '',
-    source: 'vod' as const,
+    source: 'vod',
     index: (i % 4) + 1,
     title,
     hook: 'Das hat niemand kommen sehen',
@@ -94,6 +117,26 @@ const clips = clipTitles.map((title, i) => {
     resolve_dir: `${dir}/resolve/${file}`,
   };
 });
+// One clip made from a Twitch clip (#136), shown first like the newest source.
+if (fromTwitch) {
+  const dir = `D:/Clips/2026-12-10_clip_${fromTwitch.slug}`;
+  clips.unshift({
+    vod_id: `clip:${fromTwitch.slug}`,
+    source: 'twitch_clip',
+    index: 1,
+    title: fromTwitch.title,
+    hook: fromTwitch.title,
+    caption: fromTwitch.title,
+    start: 0,
+    end: fromTwitch.duration_s,
+    clean_file: `${dir}/ohne_musik/01_clip.mp4`,
+    music_file: `${dir}/mit_musik/01_clip.mp4`,
+    created_at: fromTwitch.created_at,
+    clean_exists: true,
+    music_exists: true,
+    resolve_dir: `${dir}/resolve/01_clip`,
+  });
+}
 /** A coloured 9:16 placeholder instead of a video frame. */
 const thumb = (path: string) => {
   const hue = [...path].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
