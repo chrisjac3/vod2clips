@@ -33,8 +33,10 @@ pub fn app_settings() -> Option<crate::config::App> {
         .map(|c| c.app)
 }
 mod review;
+mod twitch_clips;
 mod vods;
 pub use review::*;
+pub use twitch_clips::*;
 pub use vods::*;
 
 /// Claude Code location, version and login state for the settings card and the setup wizard.

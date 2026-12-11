@@ -2,6 +2,7 @@
 //! migrations via `PRAGMA user_version`. Times are stored as UTC milliseconds since the epoch.
 
 mod clips;
+mod twitch_clips;
 mod usage;
 mod usage_import;
 
@@ -10,7 +11,8 @@ use std::path::Path;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 
-pub use clips::Clip;
+pub use clips::{Clip, ClipSource};
+pub use twitch_clips::{TWITCH_CLIP_PREFIX, TwitchClip, TwitchClipInfo, twitch_clip_slug};
 pub use usage::{TimeRange, UsageRow, UsageTotals};
 pub use usage_import::{ImportReport, UsageSummary};
 
@@ -85,10 +87,27 @@ const MIGRATIONS: &[&str] = &[
     DROP TABLE vods;
     ALTER TABLE vods_new RENAME TO vods;
     CREATE INDEX vods_channel_created ON vods (channel, created_at DESC);",
+    // 3 → 4: the channel's Twitch clips (#136). Their rendered clips are in `clips` with
+    // `vod_id = 'clip:<slug>'`.
+    "CREATE TABLE twitch_clips (
+        slug        TEXT PRIMARY KEY,
+        channel     TEXT NOT NULL,
+        title       TEXT NOT NULL DEFAULT '',
+        created_at  INTEGER,
+        duration_s  REAL,
+        views       INTEGER NOT NULL DEFAULT 0,
+        thumbnail   TEXT,
+        status      TEXT NOT NULL DEFAULT 'open'
+                    CHECK (status IN ('open', 'queued', 'running', 'done', 'error')),
+        error       TEXT,
+        out_dir     TEXT,
+        updated_at  INTEGER NOT NULL
+    );
+    CREATE INDEX twitch_clips_channel_created ON twitch_clips (channel, created_at DESC);",
 ];
 
 /// Current schema version.
-pub const SCHEMA_VERSION: u32 = 3;
+pub const SCHEMA_VERSION: u32 = 4;
 
 #[derive(Debug, thiserror::Error)]
 pub enum DbError {
@@ -113,7 +132,7 @@ pub enum VodStatus {
 }
 
 impl VodStatus {
-    fn as_str(self) -> &'static str {
+    pub(crate) fn as_str(self) -> &'static str {
         match self {
             Self::Open => "open",
             Self::Queued => "queued",
@@ -124,7 +143,7 @@ impl VodStatus {
         }
     }
 
-    fn parse(value: &str) -> Self {
+    pub(crate) fn parse(value: &str) -> Self {
         match value {
             "queued" => Self::Queued,
             "running" => Self::Running,
@@ -292,15 +311,22 @@ impl Db {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// After a restart: VODs left `queued` or `running` go back to `open`. Returns how many.
+    /// After a restart: VODs and Twitch clips left `queued` or `running` go back to `open`.
+    /// Returns how many.
     ///
     /// # Errors
     /// SQLite errors.
     pub fn reset_unfinished(&self, now: i64) -> Result<usize> {
-        Ok(self.conn.execute(
+        let vods = self.conn.execute(
             "UPDATE vods SET status = 'open', updated_at = ?1 WHERE status IN ('queued', 'running')",
             [now],
-        )?)
+        )?;
+        let clips = self.conn.execute(
+            "UPDATE twitch_clips SET status = 'open', updated_at = ?1
+             WHERE status IN ('queued', 'running')",
+            [now],
+        )?;
+        Ok(vods + clips)
     }
 
     /// # Errors

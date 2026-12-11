@@ -145,7 +145,15 @@ export type QueueState =
   | { state: 'running'; vod_id: string }
   | { state: 'stopping'; vod_id: string }
   | { state: 'paused'; reason: string };
-export type Job = { vod_id: string; reselect: boolean; select_only: boolean; clips: number[] };
+export type Job = {
+  /** The VOD id, or `clip:<slug>` for a Twitch clip. */
+  vod_id: string;
+  reselect: boolean;
+  select_only: boolean;
+  clips: number[];
+  /** A Twitch clip's title (hook and caption). */
+  title: string | null;
+};
 export type JobsSnapshot = { state: QueueState; pending: Job[] };
 export type VodChange = {
   vod_id: string;
@@ -271,8 +279,13 @@ export const logsApi = {
   openFolder: () => invoke('logs_open_folder'),
 };
 
+/** What a clip was made from: a VOD highlight or one of the channel's Twitch clips (#136). */
+export type ClipSource = 'vod' | 'twitch_clip';
+
 export type ClipItem = {
+  /** The VOD id, or `clip:<slug>` for a Twitch clip. */
   vod_id: string;
+  source: ClipSource;
   /** 1-based position in the VOD's selection. */
   index: number;
   title: string;

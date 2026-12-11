@@ -10,7 +10,7 @@ use tokio::sync::watch;
 use super::DbState;
 use super::setup::{self, Settings};
 use crate::config::{self, CorePaths};
-use crate::db::{Clip, UsageRow, VodStatus};
+use crate::db::{Clip, TwitchClip, UsageRow, VodStatus};
 use crate::jobs::{BoxFuture, Jobs, Runner, Snapshot, Store};
 use crate::platform;
 use crate::queue::{self, Change, Job, Outcome, OutcomeTracker};
@@ -96,6 +96,37 @@ fn job_for(vod_id: String, reselect: bool, review: bool, status: Option<VodStatu
         select_only: review && (reselect || status != Some(VodStatus::Review)),
         ..Job::new(vod_id)
     }
+}
+
+/// Render these Twitch clips (#136) after the jobs already waiting. Their titles come from the
+/// list, so the clips must have been listed with `twitch_clips_list` first.
+#[tauri::command]
+pub async fn jobs_enqueue_twitch_clips(
+    db: tauri::State<'_, DbState>,
+    jobs: tauri::State<'_, Arc<Jobs>>,
+    slugs: Vec<String>,
+) -> Result<Snapshot, String> {
+    if let Some(bad) = slugs.iter().find(|s| !super::valid_slug(s)) {
+        return Err(format!("not a Twitch clip: {bad}"));
+    }
+    let found = db.with_app(|db| {
+        slugs
+            .iter()
+            .map(|slug| db.twitch_clip(slug).map_err(|e| e.to_string()))
+            .collect::<Result<Vec<_>, _>>()
+    })?;
+    let mut batch = Vec::with_capacity(found.len());
+    for (slug, clip) in slugs.iter().zip(found) {
+        let clip = clip.ok_or_else(|| format!("unknown Twitch clip: {slug}"))?;
+        batch.push(twitch_clip_job(&clip));
+    }
+    jobs.enqueue(batch);
+    Ok(jobs.snapshot())
+}
+
+fn twitch_clip_job(clip: &TwitchClip) -> Job {
+    let title = Some(clip.title.trim().to_owned()).filter(|t| !t.is_empty());
+    Job::twitch_clip(&clip.slug, title)
 }
 
 /// Stop after the core's current step; the VOD can be resumed later.
@@ -271,7 +302,14 @@ fn prepare_run(
 
     let mut args: Vec<OsString> = ["run", "--json", "--config"].map(OsString::from).to_vec();
     args.push(config_file.into_os_string());
-    args.extend(["--vod", &job.vod_id].map(OsString::from));
+    if let Some(slug) = job.twitch_clip_slug() {
+        args.extend(["--twitch-clip", slug].map(OsString::from));
+        if let Some(title) = job.title.as_deref().filter(|t| !t.trim().is_empty()) {
+            args.extend(["--title", title].map(OsString::from));
+        }
+    } else {
+        args.extend(["--vod", &job.vod_id].map(OsString::from));
+    }
     if job.reselect {
         args.push("--reselect".into());
     }

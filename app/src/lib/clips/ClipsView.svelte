@@ -223,9 +223,11 @@
         {#if notice}
           <p role="status" class="text-fg-muted text-xs">{notice}</p>
         {/if}
-        {#key version(clip)}
-          <TrimPanel {clip} />
-        {/key}
+        {#if clip.source === 'vod'}
+          {#key version(clip)}
+            <TrimPanel {clip} />
+          {/key}
+        {/if}
       </section>
     {/if}
   </div>

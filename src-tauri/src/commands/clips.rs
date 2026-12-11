@@ -8,7 +8,7 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 
 use super::{DbState, setup};
-use crate::db::Clip;
+use crate::db::{Clip, ClipSource};
 use crate::platform::{self, Platform};
 use crate::tools;
 
@@ -16,6 +16,8 @@ use crate::tools;
 pub struct ClipView {
     #[serde(flatten)]
     clip: Clip,
+    /// A VOD highlight or a Twitch clip (#136); Twitch clips cannot be shortened or extended.
+    source: ClipSource,
     /// Whether the files are still there (the user may have moved or deleted them).
     clean_exists: bool,
     music_exists: bool,
@@ -76,6 +78,7 @@ pub async fn clips_list(
             clean_exists: exists(clip.clean_file.as_ref()),
             music_exists: exists(clip.music_file.as_ref()),
             resolve_dir: resolve_dir(&clip),
+            source: clip.source(),
             clip,
         })
         .collect())

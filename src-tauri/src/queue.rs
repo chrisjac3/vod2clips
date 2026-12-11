@@ -7,12 +7,15 @@
 //! done`. Stopping puts it back to `open`; the core keeps
 //! finished steps, so the VOD is resumed next time. When Claude is unavailable the queue pauses,
 //! like the original pipeline: the VOD is kept and no further VOD is started.
+//!
+//! A Twitch clip (#136) is a job too: its id is `clip:<slug>` (see [`Job::twitch_clip`]) and its
+//! status changes go to the `twitch_clips` table. It has no selection and no review.
 
 use std::collections::VecDeque;
 
 use serde::Serialize;
 
-use crate::db::{self, Db, VodStatus};
+use crate::db::{self, Db, TWITCH_CLIP_PREFIX, VodStatus, twitch_clip_slug};
 use crate::protocol::{Envelope, Event};
 
 /// Exit code of a core run that was cancelled (`EXIT_CANCELLED` in `main.py`).
@@ -29,6 +32,8 @@ pub struct Job {
     pub select_only: bool,
     /// Render only these clips, 1-based (`--clips`); empty renders all.
     pub clips: Vec<u32>,
+    /// A Twitch clip's title, used as its hook and caption (`--title`).
+    pub title: Option<String>,
 }
 
 impl Job {
@@ -41,10 +46,28 @@ impl Job {
         }
     }
 
+    /// Render the Twitch clip `slug` (`--twitch-clip`).
+    #[must_use]
+    pub fn twitch_clip(slug: &str, title: Option<String>) -> Self {
+        Self {
+            title,
+            ..Self::new(format!("{TWITCH_CLIP_PREFIX}{slug}"))
+        }
+    }
+
+    /// The slug if this job renders a Twitch clip.
+    #[must_use]
+    pub fn twitch_clip_slug(&self) -> Option<&str> {
+        twitch_clip_slug(&self.vod_id)
+    }
+
     /// Fold a second request for the same VOD into this waiting one: the larger job wins.
     fn merge(&mut self, other: Job) {
         self.reselect |= other.reselect;
         self.select_only &= other.select_only;
+        if other.title.is_some() {
+            self.title = other.title;
+        }
         if self.clips.is_empty() || other.clips.is_empty() {
             self.clips.clear();
         } else {
@@ -239,20 +262,19 @@ impl Queue {
     }
 }
 
-/// Write the changes to the database.
+/// Write the changes to the database: VODs to `vods`, Twitch clips to `twitch_clips`.
 ///
 /// # Errors
 /// SQLite errors.
 pub fn apply(db: &Db, changes: &[Change], now: i64) -> db::Result<()> {
     for c in changes {
-        if !db.set_vod_status(
-            &c.vod_id,
-            c.status,
-            c.error.as_deref(),
-            c.out_dir.as_deref(),
-            now,
-        )? {
-            tracing::warn!(vod = %c.vod_id, "queue: VOD is not in the database");
+        let (error, out_dir) = (c.error.as_deref(), c.out_dir.as_deref());
+        let known = match twitch_clip_slug(&c.vod_id) {
+            Some(slug) => db.set_twitch_clip_status(slug, c.status, error, out_dir, now)?,
+            None => db.set_vod_status(&c.vod_id, c.status, error, out_dir, now)?,
+        };
+        if !known {
+            tracing::warn!(vod = %c.vod_id, "queue: VOD or Twitch clip is not in the database");
         }
     }
     Ok(())

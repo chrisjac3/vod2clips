@@ -273,6 +273,7 @@ mod tests {
             v: 1,
             ts: "2026-12-09T14:00:00Z".into(),
             vod: Some("1".into()),
+            clip: None,
             event,
         }
     }

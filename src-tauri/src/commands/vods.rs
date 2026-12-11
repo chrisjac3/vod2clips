@@ -75,7 +75,7 @@ pub async fn refresh_vods(app: &tauri::AppHandle) -> Result<VodList, String> {
     })
 }
 
-fn channel() -> Result<String, String> {
+pub(super) fn channel() -> Result<String, String> {
     let platform = platform::current();
     let channel = setup::load(&setup::store(platform.as_ref())?)?
         .config

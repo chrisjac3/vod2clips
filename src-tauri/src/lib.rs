@@ -131,6 +131,8 @@ pub fn run() {
             commands::jobs_state,
             commands::jobs_enqueue,
             commands::jobs_render_clips,
+            commands::jobs_enqueue_twitch_clips,
+            commands::twitch_clips_list,
             commands::review_load,
             commands::review_save,
             commands::jobs_stop,
