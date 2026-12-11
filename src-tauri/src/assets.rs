@@ -116,19 +116,48 @@ fn check_font(path: &Path) -> Result<(), String> {
 /// The family name (name ID 1) from a TrueType/OpenType `name` table; Windows names first.
 #[must_use]
 pub fn font_family(data: &[u8]) -> Option<String> {
+    let (offset, len) = name_table(data)?;
+    family_in_name_table(data.get(offset..offset.checked_add(len)?)?)
+}
+
+/// Offset and length of the `name` table, from the table directory at the start of the file.
+fn name_table(head: &[u8]) -> Option<(usize, usize)> {
+    let u32_at = |at: usize| {
+        head.get(at..at + 4)
+            .map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]))
+    };
+    let tables = usize::from(u16::from_be_bytes([*head.get(4)?, *head.get(5)?]));
+    let rec = (0..tables)
+        .map(|i| 12 + 16 * i)
+        .find(|&rec| head.get(rec..rec + 4) == Some(b"name"))?;
+    Some((u32_at(rec + 8)? as usize, u32_at(rec + 12)? as usize))
+}
+
+/// The family name from a font file, reading only its table directory and `name` table, so that
+/// listing hundreds of installed fonts stays fast.
+#[must_use]
+pub fn font_family_of_file(path: &Path) -> Option<String> {
+    use std::io::{Read as _, Seek as _, SeekFrom};
+    let mut file = std::fs::File::open(path).ok()?;
+    let mut head = vec![0; 12];
+    file.read_exact(&mut head).ok()?;
+    let tables = usize::from(u16::from_be_bytes([head[4], head[5]]));
+    head.resize(12 + 16 * tables, 0);
+    file.read_exact(&mut head[12..]).ok()?;
+    let (offset, len) = name_table(&head)?;
+    let mut table = vec![0; len.min(1 << 20)];
+    file.seek(SeekFrom::Start(offset as u64)).ok()?;
+    file.read_exact(&mut table).ok()?;
+    family_in_name_table(&table)
+}
+
+/// Name ID 1 from the bytes of a `name` table.
+fn family_in_name_table(data: &[u8]) -> Option<String> {
     let u16_at = |at: usize| {
         data.get(at..at + 2)
             .map(|b| u16::from_be_bytes([b[0], b[1]]))
     };
-    let u32_at = |at: usize| {
-        data.get(at..at + 4)
-            .map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]))
-    };
-    let tables = usize::from(u16_at(4)?);
-    let name = (0..tables)
-        .map(|i| 12 + 16 * i)
-        .find(|&rec| data.get(rec..rec + 4) == Some(b"name"))
-        .and_then(|rec| u32_at(rec + 8))? as usize;
+    let name = 0;
     let count = usize::from(u16_at(name + 2)?);
     let strings = name + usize::from(u16_at(name + 4)?);
     let mut mac = None;
@@ -420,6 +449,67 @@ pub fn remove_folder(assets: &Path, kind: Kind, folder: &str) -> Result<(), Stri
         parent = d.parent();
     }
     Ok(())
+}
+
+/// A font installed on the computer (#162).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct InstalledFont {
+    pub family: String,
+    pub path: PathBuf,
+}
+
+/// The fonts in `dirs` (and one level of subfolders), one per family, sorted by family. Of
+/// several files of a family, the one with the shortest file name is kept: usually the regular
+/// style (`arial.ttf` before `arialbd.ttf`).
+#[must_use]
+pub fn installed_fonts(dirs: &[PathBuf]) -> Vec<InstalledFont> {
+    let mut files = Vec::new();
+    for dir in dirs {
+        collect_fonts(dir, 1, &mut files);
+    }
+    let mut by_family: std::collections::BTreeMap<String, PathBuf> =
+        std::collections::BTreeMap::new();
+    for path in files {
+        let Some(family) =
+            font_family_of_file(&path).filter(|f| !f.trim().is_empty() && !f.starts_with('.'))
+        else {
+            continue;
+        };
+        let shorter = |old: &PathBuf| {
+            let len = |p: &Path| p.file_name().map_or(usize::MAX, std::ffi::OsStr::len);
+            len(&path) < len(old)
+        };
+        match by_family.get(&family) {
+            Some(old) if !shorter(old) => {}
+            _ => {
+                by_family.insert(family, path);
+            }
+        }
+    }
+    let mut fonts: Vec<_> = by_family
+        .into_iter()
+        .map(|(family, path)| InstalledFont { family, path })
+        .collect();
+    fonts.sort_by_key(|f| f.family.to_lowercase());
+    fonts
+}
+
+fn collect_fonts(dir: &Path, depth: u8, found: &mut Vec<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for path in entries.filter_map(Result::ok).map(|e| e.path()) {
+        if hidden(&path) {
+            continue;
+        }
+        if path.is_dir() {
+            if depth > 0 {
+                collect_fonts(&path, depth - 1, found);
+            }
+        } else if has_extension(Kind::Font, &path) {
+            found.push(path);
+        }
+    }
 }
 
 #[cfg(test)]

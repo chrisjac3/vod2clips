@@ -157,11 +157,12 @@ fn fonts_from_a_folder_land_directly_in_the_fonts_folder() {
 fn font_with_names(names: &[(u16, u16, Vec<u8>)]) -> Vec<u8> {
     let mut d = vec![0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0];
     let name_at: u32 = 12 + 16;
+    let count = u16::try_from(names.len()).unwrap();
+    let table_len = 6 + 12 * names.len() + names.iter().map(|n| n.2.len()).sum::<usize>();
     d.extend(b"name");
     d.extend([0; 4]);
     d.extend(name_at.to_be_bytes());
-    d.extend([0; 4]);
-    let count = u16::try_from(names.len()).unwrap();
+    d.extend(u32::try_from(table_len).unwrap().to_be_bytes());
     let strings = 6 + 12 * count;
     d.extend(0u16.to_be_bytes());
     d.extend(count.to_be_bytes());
@@ -261,4 +262,76 @@ fn removing_a_folder_stays_inside_the_kind_folder() {
     assert!(!assets.join("music/Pack").exists(), "empty parents removed");
     assert!(assets.join("music/keep.mp3").is_file());
     assert!(outside.is_file());
+}
+
+#[test]
+fn installed_fonts_are_listed_once_per_family_from_their_name_table() {
+    let tmp = tempfile::tempdir().unwrap();
+    let system = tmp.path().join("Fonts");
+    let user = tmp.path().join("UserFonts");
+    write(
+        &system.join("arial.ttf"),
+        &font_with_names(&[(3, 1, utf16("Arial"))]),
+    );
+    write(
+        &system.join("arialbd.ttf"),
+        &font_with_names(&[(3, 1, utf16("Arial"))]),
+    );
+    write(
+        &system.join("Supplemental/Impact.ttf"),
+        &font_with_names(&[(3, 1, utf16("Impact"))]),
+    );
+    write(
+        &system.join("a/b/Deep.ttf"),
+        &font_with_names(&[(3, 1, utf16("Deep"))]),
+    );
+    write(&system.join("broken.ttf"), b"not a font");
+    write(&system.join("readme.txt"), b"x");
+    write(
+        &user.join("Anton-Regular.otf"),
+        &font_with_names(&[(3, 1, utf16("anton"))]),
+    );
+
+    let fonts = installed_fonts(&[system.clone(), user.clone(), tmp.path().join("missing")]);
+    let listed: Vec<_> = fonts
+        .iter()
+        .map(|f| {
+            (
+                f.family.as_str(),
+                f.path.file_name().unwrap().to_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        listed,
+        [
+            ("anton", "Anton-Regular.otf"),
+            ("Arial", "arial.ttf"),
+            ("Impact", "Impact.ttf")
+        ],
+        "one level of subfolders, sorted by family, the shortest file per family"
+    );
+    assert_eq!(
+        font_family_of_file(&system.join("arial.ttf")).as_deref(),
+        Some("Arial")
+    );
+}
+
+#[test]
+#[ignore = "reads the fonts installed on this computer"]
+fn lists_the_fonts_installed_here() {
+    let dirs = crate::platform::current().font_dirs();
+    let started = std::time::Instant::now();
+    let fonts = installed_fonts(&dirs);
+    println!(
+        "{} families from {dirs:?} in {:?}; e.g. {:?}",
+        fonts.len(),
+        started.elapsed(),
+        fonts.iter().take(5).map(|f| &f.family).collect::<Vec<_>>()
+    );
+    assert!(
+        fonts
+            .iter()
+            .any(|f| f.family == "Impact" || f.family == "Arial")
+    );
 }

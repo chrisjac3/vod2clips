@@ -167,6 +167,17 @@ impl Platform for Windows {
         Ok(Box::new(job))
     }
 
+    fn font_dirs(&self) -> Vec<PathBuf> {
+        let windir =
+            std::env::var_os("WINDIR").map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from);
+        let mut dirs = vec![windir.join("Fonts")];
+        // Fonts installed for the current user only.
+        if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+            dirs.push(PathBuf::from(local).join(r"Microsoft\Windows\Fonts"));
+        }
+        dirs
+    }
+
     fn local_data_dir(&self) -> Option<PathBuf> {
         std::env::var_os("LOCALAPPDATA").map(|dir| PathBuf::from(dir).join(crate::APP_NAME))
     }
