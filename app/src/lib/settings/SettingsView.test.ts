@@ -37,6 +37,7 @@ const defaults = () => ({
   },
   prompt: { channel_name: '', title_examples: [] as string[], chat_hints: [] as string[] },
   transcribe: { hotwords: [] as string[], replacements: [] as string[], second_pass: false },
+  cuts: { enabled: false, min_pause_seconds: 0.8, padding_seconds: 0.15 },
 });
 const stored = () => ({
   schema_version: 1,

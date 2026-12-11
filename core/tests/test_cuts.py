@@ -1,3 +1,6 @@
+import shutil
+import subprocess
+
 import numpy as np
 import pytest
 
@@ -60,3 +63,50 @@ def test_time_mapping_duration_and_trim():
 
 def test_pauses_cover_leading_and_trailing_silence():
     assert cuts.pauses(WORDS, 9.0, 20.0) == [(9.0, 10.0), (12.0, 15.0), (17.0, 17.4), (19.0, 20.0)]
+
+
+def test_remap_moves_words_and_sfx_onto_the_cut_timeline():
+    pieces = [(10.0, 12.1), (14.9, 19.0)]
+    clip = {"start": 10.0, "end": 19.0, "sfx_paths": [{"file": "a", "at": 1.0}, {"file": "b", "at": 3.5}]}
+    words = [w(10.0, 11.0), w(11.8, 12.5), w(13.0, 13.5), w(15.0, 16.0)]
+    rc, rw = cuts.remap(clip, words, pieces)
+    assert (rc["start"], rc["end"]) == (0.0, 6.2)
+    assert [s["file"] for s in rc["sfx_paths"]] == ["a"]  # 13.5 s lies in the cut
+    assert [(x["start"], x["end"]) for x in rw] == [(0.0, 1.0), (1.8, 2.1), (2.2, pytest.approx(3.2))]
+    assert clip["start"] == 10.0  # the original clip is not changed
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not on PATH")
+def test_cut_source_joins_the_kept_pieces(tmp_path, tmp_paths):
+    src = tmp_path / "vod.mp4"
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-y",
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=size=160x90:rate=25:duration=12",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440:duration=12",
+            "-shortest",
+            "-c:v",
+            "mpeg4",
+            "-c:a",
+            "aac",
+            str(src),
+        ],
+        check=True,
+    )
+    out = cuts.cut_source(src, [(1.0, 3.0), (6.0, 9.0)], tmp_path / "cut.mkv")
+    probe = subprocess.run(
+        ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(out)],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert float(probe.stdout) == pytest.approx(5.0, abs=0.15)

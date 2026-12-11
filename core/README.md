@@ -79,6 +79,16 @@ All are optional; with the defaults the transcription stays as it was.
 | `transcribe.replacements` | list of `wrong = right` | `[]` | Whole-word, case-insensitive corrections. They are applied to `transcript.json` itself, also to a cached one, so Claude's input, the subtitles and the app's review see the same words. A rule with several words on the left only matches segment text, not single subtitle words |
 | `transcribe.second_pass` | bool | `false` | After the selection, the chosen clips are transcribed again with `whisper_model`, also on the CPU, and the transcript is updated there. Skipped for clips with edited words, for windows done before and when the transcript already came from `whisper_model` |
 
+## Jump cuts
+
+Off by default; with `cuts.enabled` false the clips stay as they were.
+
+| Key | Type | Default | Effect |
+| --- | --- | --- | --- |
+| `cuts.enabled` | bool | `false` | Quiet gaps between words are cut out of each clip before it is rendered (`cuts.py`). A gap stays when it is loud (game audio without speech) or when cutting would leave the clip below `clip_min_seconds` |
+| `cuts.min_pause_seconds` | number | `0.8` | Shortest gap that is cut |
+| `cuts.padding_seconds` | number | `0.15` | Kept on the speech side of each cut |
+
 ## Tests against the original pipeline
 
 `tests/test_equivalence.py` imports the original modules from `.local-fixtures/original-pipeline/`

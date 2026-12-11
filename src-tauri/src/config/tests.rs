@@ -23,7 +23,7 @@ fn original_config_round_trips_without_losing_anything() {
         .keys()
         .filter(|k| !orig.as_object().unwrap().contains_key(*k))
         .collect();
-    assert_eq!(added, ["prompt", "transcribe"]);
+    assert_eq!(added, ["cuts", "prompt", "transcribe"]);
     assert_eq!(parse(out).unwrap(), config);
 }
 
@@ -301,6 +301,22 @@ fn transcript_corrections_need_a_wrong_word() {
             "pipeline.transcribe.hotwords[1]",
             "pipeline.transcribe.replacements[1]",
             "pipeline.transcribe.replacements[2]",
+        ]
+    );
+}
+
+#[test]
+fn cut_padding_must_leave_part_of_the_pause() {
+    let mut config = Config::default();
+    assert_eq!(validate(&config), []);
+    config.pipeline.cuts.min_pause_seconds = 0.2;
+    config.pipeline.cuts.padding_seconds = 0.5;
+    let fields: Vec<_> = validate(&config).into_iter().map(|e| e.path).collect();
+    assert_eq!(
+        fields,
+        [
+            "pipeline.cuts.min_pause_seconds",
+            "pipeline.cuts.padding_seconds"
         ]
     );
 }
