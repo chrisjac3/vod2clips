@@ -134,7 +134,7 @@ fn state_follows_the_manifest() {
     std::fs::write(layout.core_exe(), "").unwrap();
     assert_eq!(state(&layout, "h1", false), RuntimeState::Ready);
     assert!(
-        matches!(state(&layout, "h2", false), RuntimeState::Outdated { reason } if reason.contains("dependencies"))
+        matches!(state(&layout, "h2", false), RuntimeState::Outdated { reason } if reason.contains("core was updated"))
     );
     assert!(
         matches!(state(&layout, "h1", true), RuntimeState::Outdated { reason } if reason.contains("NVIDIA"))
@@ -248,7 +248,7 @@ async fn install_runs_uv_inside_the_runtime_folder_and_writes_the_manifest() {
     assert_eq!(
         log[1][0],
         format!(
-            "sync --frozen --no-dev --no-editable --project {} --extra cuda",
+            "sync --frozen --no-dev --no-editable --reinstall-package vod2clips-core --project {} --extra cuda",
             core.display()
         )
     );
@@ -444,4 +444,18 @@ fn uv_is_pinned_where_there_is_a_build() {
     } else {
         assert!(asset.is_none());
     }
+}
+
+#[test]
+fn a_changed_core_source_needs_a_new_install() {
+    let tmp = tempfile::tempdir().unwrap();
+    let core = core_dir(tmp.path(), "lock");
+    let src = core.join("src").join("vod2clips_core");
+    std::fs::create_dir_all(src.join("__pycache__")).unwrap();
+    std::fs::write(src.join("main.py"), "v1").unwrap();
+    let before = lock_hash(&core).unwrap();
+    std::fs::write(src.join("__pycache__").join("main.pyc"), "cache").unwrap();
+    assert_eq!(lock_hash(&core).unwrap(), before, "caches do not count");
+    std::fs::write(src.join("main.py"), "v2").unwrap();
+    assert_ne!(lock_hash(&core).unwrap(), before);
 }
