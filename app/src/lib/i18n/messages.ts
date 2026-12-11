@@ -700,6 +700,11 @@ export const en = {
   'settings.app.output_dir': 'Output folder',
   'settings.app.output_dir.help': 'Where the finished clips go. Default: Videos\\VOD2Clips.',
   'settings.hook_preview.label': 'Hook preview',
+  'settings.preview_clip.label': 'Preview clip',
+  'settings.preview_clip.newest': 'Newest clip',
+  'settings.preview_clip.none': 'No clip (plain background)',
+  'settings.preview_clip.hint':
+    'The previews show a frame of this clip, from its Resolve package: the picture without hook and subtitles.',
   'settings.hook_preview.sample': 'Nobody saw that coming',
   'settings.hook_preview.off': 'The hook is off',
   'settings.hook_preview.hint':
@@ -1431,6 +1436,11 @@ export const de: Messages = {
   'settings.app.output_dir': 'Ausgabeordner',
   'settings.app.output_dir.help': 'Wohin die fertigen Clips kommen. Standard: Videos\\VOD2Clips.',
   'settings.hook_preview.label': 'Hook-Vorschau',
+  'settings.preview_clip.label': 'Vorschau-Clip',
+  'settings.preview_clip.newest': 'Neuester Clip',
+  'settings.preview_clip.none': 'Kein Clip (neutraler Hintergrund)',
+  'settings.preview_clip.hint':
+    'Die Vorschauen zeigen ein Bild aus diesem Clip, aus seinem Resolve-Paket: das Bild ohne Hook und Untertitel.',
   'settings.hook_preview.sample': 'Das hat niemand kommen sehen',
   'settings.hook_preview.off': 'Der Hook ist aus',
   'settings.hook_preview.hint':

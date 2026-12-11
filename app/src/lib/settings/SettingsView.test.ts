@@ -413,6 +413,59 @@ describe('settings view', () => {
     expect(within(preview).getByTestId('hook').className).not.toContain('-translate-y-full');
   });
 
+  it('draws the previews on a frame of the chosen clip and remembers the choice (#165)', async () => {
+    const user = userEvent.setup();
+    const asked: unknown[] = [];
+    const item = (vod: string, index: number, title: string, created: number) => ({
+      vod_id: vod,
+      source: 'vod',
+      index,
+      title,
+      hook: '',
+      caption: '',
+      start: 0,
+      end: 30,
+      clean_file: null,
+      music_file: null,
+      created_at: created,
+      clean_exists: true,
+      music_exists: false,
+      resolve_dir: `C:/out/${vod}/resolve/0${index}`,
+    });
+    commands.set('clips_list', () => [
+      item('7', 1, 'Old clip', Date.UTC(2026, 11, 1)),
+      item('8', 2, 'New clip', Date.UTC(2026, 11, 9)),
+      { ...item('9', 1, 'No package', Date.UTC(2026, 11, 10)), resolve_dir: null },
+    ]);
+    commands.set('clip_thumbnail', (args) => {
+      asked.push(args);
+      return `data:image/jpeg;base64,${String(args?.['path']).length}`;
+    });
+    render(App);
+    const preview = await screen.findByRole('img', { name: 'Hook preview' });
+    await waitFor(() => expect(preview.getAttribute('style')).toContain('url('));
+    expect(asked.at(-1)).toEqual({ path: 'C:/out/8/resolve/02/video.mp4', width: 432 });
+
+    const picker = screen.getAllByLabelText('Preview clip')[0] as HTMLSelectElement;
+    expect([...picker.options].map((o) => o.textContent?.split(' · ')[0])).toEqual([
+      'Newest clip',
+      'New clip',
+      'Old clip',
+      'No clip (plain background)',
+    ]);
+    await user.selectOptions(picker, '7/1');
+    await waitFor(() =>
+      expect(asked.at(-1)).toEqual({ path: 'C:/out/7/resolve/01/video.mp4', width: 432 }),
+    );
+    await user.selectOptions(picker, 'none');
+    await waitFor(() => expect(preview.getAttribute('style')).toContain('linear-gradient'));
+
+    await user.selectOptions(picker, '7/1');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(saved).toHaveLength(1));
+    expect((saved[0] as { app: Record<string, unknown> }).app['preview_clip']).toBe('7/1');
+  });
+
   it('warns when the subtitle font is not in the assets', async () => {
     commands.set('assets_list', () => ({ dir: 'D:/assets', active_overlay: '', files: [] }));
     render(App);

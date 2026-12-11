@@ -20,6 +20,7 @@
     sample,
     label,
     offLabel,
+    background = null,
   }: {
     subtitles: Subtitles;
     /** Height of the facecam part in the split layout, for orientation. */
@@ -31,6 +32,8 @@
     label: string;
     /** Shown on the preview while subtitles are off. */
     offLabel: string;
+    /** A frame of a clip (`data:` URL) to draw on instead of the plain background (#165). */
+    background?: string | null;
   } = $props();
 
   const WIDTH = 216; // preview width in px; the video is 1080×1920
@@ -59,9 +62,9 @@
     role="img"
     aria-label={off ? `${label}: ${offLabel}` : label}
     class="relative overflow-hidden rounded-lg"
-    style="width: {WIDTH}px; height: {WIDTH *
-      (16 / 9)}px; background: linear-gradient(#2a2f3a 0 {splitHeight *
-      scale}px, #1b4b3a {splitHeight * scale}px 100%);"
+    style="width: {WIDTH}px; height: {WIDTH * (16 / 9)}px; background: {background
+      ? `center / cover no-repeat url('${background}')`
+      : `linear-gradient(#2a2f3a 0 ${splitHeight * scale}px, #1b4b3a ${splitHeight * scale}px 100%)`};"
   >
     {#if off}
       <span

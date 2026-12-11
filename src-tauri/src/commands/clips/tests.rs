@@ -77,22 +77,40 @@ fn a_thumbnail_is_made_once_and_remade_when_the_video_changes() {
         .unwrap();
     assert!(made.success());
     let cache = tmp.path().join("thumbs");
-    let first = thumbnail(&ffmpeg, &video, &cache).unwrap();
+    let first = thumbnail(&ffmpeg, &video, &cache, THUMB_WIDTH).unwrap();
     assert!(first.is_file());
     let bytes = std::fs::read(&first).unwrap();
     assert_eq!(&bytes[..2], [0xFF, 0xD8], "a JPEG");
     // Cached: the same file, not rendered again.
     std::fs::write(&first, b"cached").unwrap();
-    assert_eq!(thumbnail(&ffmpeg, &video, &cache).unwrap(), first);
+    assert_eq!(
+        thumbnail(&ffmpeg, &video, &cache, THUMB_WIDTH).unwrap(),
+        first
+    );
     assert_eq!(std::fs::read(&first).unwrap(), b"cached");
+
+    // A larger one for the settings previews (#165) is its own file.
+    let large = thumbnail(&ffmpeg, &video, &cache, 432).unwrap();
+    assert_ne!(large, first);
+    assert_eq!(jpeg_width(&std::fs::read(&large).unwrap()), Some(432));
+    std::fs::remove_file(&large).unwrap();
 
     let broken = tmp.path().join("broken.mp4");
     std::fs::write(&broken, b"not a video").unwrap();
-    let err = thumbnail(&ffmpeg, &broken, &cache).unwrap_err();
+    let err = thumbnail(&ffmpeg, &broken, &cache, THUMB_WIDTH).unwrap_err();
     assert!(err.contains("thumbnail"), "{err}");
     assert_eq!(
         std::fs::read_dir(&cache).unwrap().count(),
         1,
         "no half files left"
     );
+}
+
+/// Width in a baseline JPEG's start-of-frame header.
+fn jpeg_width(bytes: &[u8]) -> Option<u16> {
+    let at = bytes.windows(2).position(|w| w == [0xFF, 0xC0])?;
+    Some(u16::from_be_bytes([
+        *bytes.get(at + 7)?,
+        *bytes.get(at + 8)?,
+    ]))
 }

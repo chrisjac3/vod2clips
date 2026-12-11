@@ -64,6 +64,9 @@ pub struct App {
     pub review_before_render: bool,
     /// The dashboard shows Claude Code's token usage (#166); the usage log is written either way.
     pub show_usage: bool,
+    /// The clip whose frame the subtitle and hook previews show, as `<vod id>/<number>` (#165):
+    /// empty is the newest clip, `none` the plain background.
+    pub preview_clip: String,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
@@ -104,6 +107,7 @@ impl Default for App {
             daily_check_time: "06:00".into(),
             review_before_render: false,
             show_usage: false,
+            preview_clip: String::new(),
             extra: Map::new(),
         }
     }

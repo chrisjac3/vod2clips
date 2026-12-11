@@ -70,6 +70,8 @@ export type Config = {
     notifications?: boolean;
     daily_check?: 'off' | 'task' | 'autostart';
     daily_check_time?: string;
+    /** `<vod id>/<number>` of the clip behind the previews; empty: the newest, `none`: no clip. */
+    preview_clip?: string;
     [key: string]: unknown;
   };
   pipeline: { channel: string; [key: string]: unknown };
@@ -340,7 +342,9 @@ export type ClipItem = {
 export const clipsApi = {
   list: () => invoke<ClipItem[]>('clips_list'),
   /** A `data:` URL of the frame one second in. */
-  thumbnail: (path: string) => invoke<string>('clip_thumbnail', { path }),
+  /** A frame of a clip as a `data:` URL; `width` in pixels, by default the gallery's 270. */
+  thumbnail: (path: string, width?: number) =>
+    invoke<string>('clip_thumbnail', { path, width: width ?? null }),
   reveal: (path: string) => invoke('clip_reveal', { path }),
 };
 
