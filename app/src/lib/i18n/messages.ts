@@ -661,6 +661,13 @@ export const en = {
     'Write a project package per clip into the resolve folder.',
   'settings.app.output_dir': 'Output folder',
   'settings.app.output_dir.help': 'Where the finished clips go. Default: Videos\\VOD2Clips.',
+  'settings.hook_preview.label': 'Hook preview',
+  'settings.hook_preview.sample': 'Nobody saw that coming',
+  'settings.hook_preview.off': 'The hook is off',
+  'settings.hook_preview.hint':
+    'Preview of the hook on the line between camera and game, with style, size, corners, padding, position and gap. Sizes are close to the video, not exact.',
+  'settings.hook_preview.font': 'Font: {font} (the first font in Assets → Fonts).',
+  'settings.hook_preview.no_font': 'Font: Impact, as there is no font in Assets → Fonts.',
   'settings.preview.label': 'Subtitle preview',
   'settings.preview.sample': 'That was so close, we barely made it',
   'settings.preview.off': 'Subtitles are off',
@@ -1346,6 +1353,14 @@ export const de: Messages = {
     'Pro Clip ein Projektpaket in den resolve-Ordner schreiben.',
   'settings.app.output_dir': 'Ausgabeordner',
   'settings.app.output_dir.help': 'Wohin die fertigen Clips kommen. Standard: Videos\\VOD2Clips.',
+  'settings.hook_preview.label': 'Hook-Vorschau',
+  'settings.hook_preview.sample': 'Das hat niemand kommen sehen',
+  'settings.hook_preview.off': 'Der Hook ist aus',
+  'settings.hook_preview.hint':
+    'Vorschau des Hooks auf der Linie zwischen Kamera und Spiel, mit Stil, Größe, Ecken, Abstand innen, Position und Abstand. Größen sind nah am Video, aber nicht exakt.',
+  'settings.hook_preview.font': 'Schrift: {font} (die erste Schrift unter Assets → Schriften).',
+  'settings.hook_preview.no_font':
+    'Schrift: Impact, da unter Assets → Schriften keine Schrift liegt.',
   'settings.preview.label': 'Untertitel-Vorschau',
   'settings.preview.sample': 'Das war wirklich knapp, gerade eben noch geschafft',
   'settings.preview.off': 'Untertitel sind aus',

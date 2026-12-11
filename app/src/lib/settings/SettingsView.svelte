@@ -28,6 +28,7 @@
     type Field,
     type Group,
   } from './fields';
+  import HookPreview from './HookPreview.svelte';
   import SubtitlePreview from './SubtitlePreview.svelte';
 
   /** Keys built from field paths; the test checks that every one exists. */
@@ -90,6 +91,11 @@
   const subtitles = $derived(
     (draft ? getPath(draft, 'pipeline.subtitles') : {}) as Record<string, unknown>,
   );
+  const titleOverlay = $derived(
+    ((draft ? getPath(draft, 'pipeline.title_overlay') : null) ?? {}) as Record<string, unknown>,
+  );
+  /** The core sets the hook in the first font file directly in the fonts folder. */
+  const hookFont = $derived(fonts.find((f) => !f.name.includes('/')) ?? null);
   const subtitleFont = $derived(fonts.find((f) => f.family === subtitles['font']) ?? null);
 
   async function loadFonts() {
@@ -482,6 +488,26 @@
                     {t('settings.preview.no_font', { font: String(subtitles['font'] ?? '') })}
                   </p>
                 {/if}
+              </div>
+            </div>
+          {/if}
+          {#if group.id === 'title'}
+            <div class="mt-4 flex items-start gap-6">
+              <HookPreview
+                title={titleOverlay}
+                splitHeight={Number(value('pipeline.split_cam_height') ?? 620)}
+                family={hookFont ? (loaded[hookFont.path] ?? null) : null}
+                text={t('settings.hook_preview.sample')}
+                label={t('settings.hook_preview.label')}
+                offLabel={t('settings.hook_preview.off')}
+              />
+              <div class="text-fg-muted flex max-w-xs flex-col gap-2 text-xs">
+                <p>{t('settings.hook_preview.hint')}</p>
+                <p>
+                  {hookFont
+                    ? t('settings.hook_preview.font', { font: hookFont.family ?? hookFont.name })
+                    : t('settings.hook_preview.no_font')}
+                </p>
               </div>
             </div>
           {/if}
