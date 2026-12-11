@@ -317,7 +317,7 @@ describe('settings view', () => {
       ]),
     );
     const preview = screen.getByRole('img', { name: 'Subtitle preview' });
-    expect(preview).toHaveTextContent('DAS WAR');
+    expect(preview).toHaveTextContent('THAT WAS');
     expect(screen.queryByText(/No font named/)).not.toBeInTheDocument();
     await user.selectOptions(font, 'Bebas Neue');
     await user.click(screen.getByRole('button', { name: 'Save' }));

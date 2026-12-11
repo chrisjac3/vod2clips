@@ -662,7 +662,8 @@ export const en = {
   'settings.app.output_dir': 'Output folder',
   'settings.app.output_dir.help': 'Where the finished clips go. Default: Videos\\VOD2Clips.',
   'settings.preview.label': 'Subtitle preview',
-  'settings.preview.sample': 'Das war knapp',
+  'settings.preview.sample': 'That was so close, we barely made it',
+  'settings.preview.off': 'Subtitles are off',
   'settings.preview.hint':
     'Preview of the subtitles with the chosen font, colours, outline and position. Sizes are close to the video, not exact.',
   'settings.preview.no_font':
@@ -1346,7 +1347,8 @@ export const de: Messages = {
   'settings.app.output_dir': 'Ausgabeordner',
   'settings.app.output_dir.help': 'Wohin die fertigen Clips kommen. Standard: Videos\\VOD2Clips.',
   'settings.preview.label': 'Untertitel-Vorschau',
-  'settings.preview.sample': 'Das war knapp',
+  'settings.preview.sample': 'Das war wirklich knapp, gerade eben noch geschafft',
+  'settings.preview.off': 'Untertitel sind aus',
   'settings.preview.hint':
     'Vorschau der Untertitel mit gewählter Schrift, Farben, Umriss und Position. Größen sind nah am Video, aber nicht exakt.',
   'settings.preview.no_font':
