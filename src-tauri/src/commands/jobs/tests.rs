@@ -162,3 +162,49 @@ fn a_run_needs_a_channel_and_the_runtime() {
     .unwrap_err();
     assert!(err.contains("Python environment"), "{err}");
 }
+
+#[test]
+fn a_twitch_clip_run_passes_its_slug_and_title() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dirs = dirs(tmp.path());
+    let settings = settings(tmp.path(), "examplechannel");
+    let args = |job: &Job| -> Vec<String> {
+        prepare_run(&dirs, &settings, job, None)
+            .unwrap()
+            .args
+            .iter()
+            .skip(4)
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect()
+    };
+    assert_eq!(
+        args(&Job::twitch_clip("Ab-1", Some("Big play".into()))),
+        ["--twitch-clip", "Ab-1", "--title", "Big play"]
+    );
+    assert_eq!(
+        args(&Job::twitch_clip("Ab-1", Some("  ".into()))),
+        ["--twitch-clip", "Ab-1"]
+    );
+}
+
+#[test]
+fn a_twitch_clip_job_takes_its_title_from_the_list() {
+    let clip = |title: &str| crate::db::TwitchClip {
+        slug: "Ab".into(),
+        channel: "c".into(),
+        title: title.into(),
+        created_at: None,
+        duration_s: None,
+        views: 0,
+        thumbnail: None,
+        status: VodStatus::Open,
+        error: None,
+        out_dir: None,
+        updated_at: 0,
+    };
+    let job = twitch_clip_job(&clip(" Big play "));
+    assert_eq!(job.vod_id, "clip:Ab");
+    assert_eq!(job.title.as_deref(), Some("Big play"));
+    assert!(!job.select_only && !job.reselect);
+    assert_eq!(twitch_clip_job(&clip("")).title, None);
+}

@@ -525,3 +525,125 @@ fn a_clip_done_event_becomes_a_clip() {
     .unwrap();
     assert_eq!(Clip::from_event(&progress, "77", 5), None);
 }
+
+fn twitch_clip_info(slug: &str, created_at: i64) -> TwitchClipInfo {
+    TwitchClipInfo {
+        slug: slug.into(),
+        title: format!("Clip {slug}"),
+        created_at: Some(created_at),
+        duration_s: Some(30.0),
+        views: 3,
+        thumbnail: None,
+    }
+}
+
+#[test]
+fn version_3_databases_get_the_twitch_clips_table() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("state.db");
+    {
+        let conn = rusqlite::Connection::open(&path).unwrap();
+        for sql in &MIGRATIONS[..3] {
+            conn.execute_batch(sql).unwrap();
+        }
+        conn.pragma_update(None, "user_version", 3).unwrap();
+        conn.execute(
+            "INSERT INTO vods (id, channel, updated_at) VALUES ('9', 'c', 0)",
+            [],
+        )
+        .unwrap();
+    }
+    let db = Db::open(&path).unwrap();
+    assert_eq!(db.schema_version().unwrap(), 4);
+    assert!(db.vod("9").unwrap().is_some());
+    db.upsert_twitch_clip("c", &twitch_clip_info("Ab-1", 5), 1)
+        .unwrap();
+    assert_eq!(db.twitch_clips("c").unwrap().len(), 1);
+}
+
+#[test]
+fn twitch_clips_keep_their_status_and_reset_after_a_restart() {
+    let db = Db::open_in_memory().unwrap();
+    db.upsert_twitch_clip("c", &twitch_clip_info("old", 1), 1)
+        .unwrap();
+    db.upsert_twitch_clip("c", &twitch_clip_info("new", 2), 1)
+        .unwrap();
+    assert!(
+        db.set_twitch_clip_status("new", VodStatus::Running, None, None, 2)
+            .unwrap()
+    );
+    assert!(
+        !db.set_twitch_clip_status("gone", VodStatus::Done, None, None, 2)
+            .unwrap()
+    );
+    db.set_twitch_clip_status("old", VodStatus::Done, None, Some("D:/out/old"), 2)
+        .unwrap();
+    db.upsert_twitch_clip("c", &twitch_clip_info("old", 1), 3)
+        .unwrap();
+    let old = db.twitch_clip("old").unwrap().unwrap();
+    assert_eq!(
+        old.status,
+        VodStatus::Done,
+        "a new listing keeps the status"
+    );
+    assert_eq!(old.out_dir.as_deref(), Some("D:/out/old"));
+
+    assert_eq!(db.reset_unfinished(4).unwrap(), 1);
+    let slugs: Vec<_> = db
+        .twitch_clips("c")
+        .unwrap()
+        .into_iter()
+        .map(|c| (c.slug, c.status))
+        .collect();
+    assert_eq!(
+        slugs,
+        [
+            ("new".to_owned(), VodStatus::Open),
+            ("old".to_owned(), VodStatus::Done)
+        ]
+    );
+}
+
+#[test]
+fn twitch_clip_results_are_sorted_in_by_their_date() {
+    let db = Db::open_in_memory().unwrap();
+    db.upsert_vod("1", "c", "old stream", Some(1_000), Some(60), 1)
+        .unwrap();
+    db.upsert_vod("2", "c", "new stream", Some(3_000), Some(60), 1)
+        .unwrap();
+    db.upsert_twitch_clip("c", &twitch_clip_info("Ab", 2_000), 1)
+        .unwrap();
+    for vod in ["1", "2", "clip:Ab"] {
+        db.upsert_clip(&clip(vod, 1, 10)).unwrap();
+    }
+    let clips = db.clips().unwrap();
+    let order: Vec<_> = clips.iter().map(|c| c.vod_id.as_str()).collect();
+    assert_eq!(order, ["2", "clip:Ab", "1"]);
+    let sources: Vec<_> = clips.iter().map(Clip::source).collect();
+    assert_eq!(
+        sources,
+        [ClipSource::Vod, ClipSource::TwitchClip, ClipSource::Vod]
+    );
+}
+
+#[test]
+fn a_twitch_clip_event_becomes_a_clip_of_that_twitch_clip() {
+    let envelope: crate::protocol::Envelope = serde_json::from_value(serde_json::json!({
+        "v": 1,
+        "ts": "2026-12-11T14:00:20Z",
+        "clip": "FunnyClipSlug-_Ab1",
+        "type": "clip_done",
+        "index": 1,
+        "title": "Clip title",
+        "hook": "",
+        "caption": "",
+        "start": 0,
+        "end": 31,
+        "files": ["C:\\Clips\\2026-12-11_clip_FunnyClipSlug-_Ab1\\ohne_musik\\01_Clip_title.mp4"]
+    }))
+    .unwrap();
+    let clip = Clip::from_event(&envelope, "clip:other", 5).unwrap();
+    assert_eq!(clip.vod_id, "clip:FunnyClipSlug-_Ab1");
+    assert_eq!(clip.source(), ClipSource::TwitchClip);
+    assert!(clip.clean_file.is_some());
+}

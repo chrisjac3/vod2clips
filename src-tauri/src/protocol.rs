@@ -19,6 +19,9 @@ pub struct Envelope {
     pub ts: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vod: Option<String>,
+    /// Slug of the Twitch clip the event belongs to (protocol 1.2, #136); never with `vod`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clip: Option<String>,
     #[serde(flatten)]
     pub event: Event,
 }

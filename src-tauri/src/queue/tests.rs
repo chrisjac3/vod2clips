@@ -152,6 +152,7 @@ fn envelope(event: Event) -> Envelope {
         v: 1,
         ts: "2026-12-10T00:00:00Z".into(),
         vod: Some("1".into()),
+        clip: None,
         event,
     }
 }
@@ -339,4 +340,89 @@ fn a_select_only_run_ends_in_review() {
     let changes = q.finish(Outcome::SelectionReady);
     assert_eq!(statuses(&changes), [("1", VodStatus::Review)]);
     assert_eq!(*q.state(), QueueState::Idle);
+}
+
+#[test]
+fn twitch_clip_jobs_write_to_the_twitch_clips_table() {
+    let db = Db::open_in_memory().unwrap();
+    let info = crate::db::TwitchClipInfo {
+        slug: "Ab-1".into(),
+        title: "Funny".into(),
+        created_at: None,
+        duration_s: None,
+        views: 0,
+        thumbnail: None,
+    };
+    db.upsert_twitch_clip("c", &info, 0).unwrap();
+    db.upsert_vod("Ab-1", "c", "a VOD with the same id", None, None, 0)
+        .unwrap();
+
+    let job = Job::twitch_clip("Ab-1", Some("Funny".into()));
+    assert_eq!(job.vod_id, "clip:Ab-1");
+    assert_eq!(job.twitch_clip_slug(), Some("Ab-1"));
+    assert_eq!(Job::new("1").twitch_clip_slug(), None);
+
+    let mut q = Queue::default();
+    let queued = q.enqueue(job).unwrap();
+    apply(&db, &[queued], 1).unwrap();
+    assert_eq!(
+        db.twitch_clip("Ab-1").unwrap().unwrap().status,
+        VodStatus::Queued
+    );
+    apply(&db, &[q.start_next().unwrap().1], 2).unwrap();
+    let changes = q.finish(Outcome::Done {
+        out_dir: Some("D:/out/2026-12-11_clip_Ab-1".into()),
+    });
+    apply(&db, &changes, 3).unwrap();
+    let clip = db.twitch_clip("Ab-1").unwrap().unwrap();
+    assert_eq!(
+        (clip.status, clip.out_dir.as_deref()),
+        (VodStatus::Done, Some("D:/out/2026-12-11_clip_Ab-1"))
+    );
+    assert_eq!(
+        db.vod("Ab-1").unwrap().unwrap().status,
+        VodStatus::Open,
+        "the VOD table is not touched"
+    );
+}
+
+#[test]
+fn a_second_request_for_a_twitch_clip_keeps_one_job_with_the_newest_title() {
+    let mut q = Queue::default();
+    q.enqueue(Job::twitch_clip("Ab", Some("old".into())));
+    assert!(q.enqueue(Job::twitch_clip("Ab", None)).is_none());
+    assert_eq!(q.pending().len(), 1);
+    assert_eq!(q.pending()[0].title.as_deref(), Some("old"));
+    q.enqueue(Job::twitch_clip("Ab", Some("new".into())));
+    assert_eq!(q.pending()[0].title.as_deref(), Some("new"));
+}
+
+#[test]
+fn a_twitch_clip_run_is_done_after_its_vod_done_event() {
+    let ev = |event: Event| Envelope {
+        clip: Some("Ab".into()),
+        vod: None,
+        ..envelope(event)
+    };
+    let events = [
+        ev(Event::ClipDone {
+            index: 1,
+            title: "t".into(),
+            hook: String::new(),
+            caption: String::new(),
+            start: 0.0,
+            end: 31.0,
+            files: vec![],
+        }),
+        ev(Event::VodDone {
+            clips: 1,
+            out_dir: "D:/out/c".into(),
+        }),
+    ];
+    assert_eq!(
+        outcome(&events, Some(0)),
+        Outcome::Done {
+            out_dir: Some("D:/out/c".into())
+        }
+    );
 }

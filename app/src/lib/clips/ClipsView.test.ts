@@ -37,6 +37,7 @@ function emit(name: string, payload: unknown) {
 
 const clip = (index: number, over: Record<string, unknown> = {}) => ({
   vod_id: '7',
+  source: 'vod',
   index,
   title: `Clip title ${index}`,
   hook: `Hook ${index}`,
@@ -183,6 +184,18 @@ describe('clips gallery', () => {
     const trim = screen.getByRole('region', { name: 'Shorten or extend' });
     expect(within(trim).getByText('Length 20 s')).toBeInTheDocument();
     await waitFor(() => expect(thumbs.count).toBe(1)); // the old thumbnail is not kept
+  });
+
+  it('offers no shortening for a clip made from a Twitch clip', async () => {
+    const user = userEvent.setup();
+    commands.set('settings_load', () => ({ config: { pipeline: {} } }));
+    commands.set('clips_list', () => [
+      clip(1, { vod_id: 'clip:Funny-Ab1', source: 'twitch_clip', start: 0, end: 31 }),
+    ]);
+    render(App);
+    await user.click(await screen.findByRole('button', { name: /Clip title 1/ }));
+    expect(screen.getByText('Hook 1')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Shorten or extend' })).toBeNull();
   });
 
   it('shows an empty state without clips', async () => {

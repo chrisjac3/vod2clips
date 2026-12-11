@@ -38,7 +38,7 @@ const vods = titles.map((title, i) => ({
 const vodList = { channel: 'examplechannel', vods, live: [vods[0]?.id], source: 'helix' };
 const running = {
   state: { state: 'running', vod_id: vods[1]?.id },
-  pending: [{ vod_id: vods[2]?.id, reselect: false, select_only: false, clips: [] }],
+  pending: [{ vod_id: vods[2]?.id, reselect: false, select_only: false, clips: [], title: null }],
 };
 
 const tools = (installed: boolean) => [
@@ -77,6 +77,7 @@ const clips = clipTitles.map((title, i) => {
   const file = `${String(i + 1).padStart(2, '0')}_clip`;
   return {
     vod_id: vod?.id ?? '',
+    source: 'vod' as const,
     index: (i % 4) + 1,
     title,
     hook: 'Das hat niemand kommen sehen',

@@ -1,10 +1,10 @@
 //! Finished clips, one row per `clip_done` event of the core. Rendering a VOD again replaces its
-//! rows by index.
+//! rows by index. A clip made from a Twitch clip (#136) has `vod_id = "clip:<slug>"`.
 
 use rusqlite::params;
 use serde::Serialize;
 
-use super::{Db, Result};
+use super::{Db, Result, TWITCH_CLIP_PREFIX, twitch_clip_slug};
 use crate::protocol::{Envelope, Event};
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -27,8 +27,28 @@ pub struct Clip {
     pub created_at: i64,
 }
 
+/// What a clip was made from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ClipSource {
+    /// A highlight of a past broadcast.
+    Vod,
+    /// One of the channel's Twitch clips (#136).
+    TwitchClip,
+}
+
 impl Clip {
-    /// The clip of a `clip_done` event; `vod_id` is used when the event names no VOD.
+    #[must_use]
+    pub fn source(&self) -> ClipSource {
+        if twitch_clip_slug(&self.vod_id).is_some() {
+            ClipSource::TwitchClip
+        } else {
+            ClipSource::Vod
+        }
+    }
+
+    /// The clip of a `clip_done` event; `vod_id` is used when the event names neither a VOD nor a
+    /// Twitch clip.
     #[must_use]
     pub fn from_event(envelope: &Envelope, vod_id: &str, now: i64) -> Option<Self> {
         let Event::ClipDone {
@@ -45,7 +65,11 @@ impl Clip {
         };
         let (clean_file, music_file) = Self::split_files(files);
         Some(Self {
-            vod_id: envelope.vod.clone().unwrap_or_else(|| vod_id.to_owned()),
+            vod_id: match (&envelope.vod, &envelope.clip) {
+                (Some(vod), _) => vod.clone(),
+                (None, Some(slug)) => format!("{TWITCH_CLIP_PREFIX}{slug}"),
+                (None, None) => vod_id.to_owned(),
+            },
             index: *index,
             title: title.clone(),
             hook: hook.clone(),
@@ -99,7 +123,7 @@ impl Db {
         Ok(())
     }
 
-    /// Clips, newest VOD first and in their order within a VOD.
+    /// Clips, newest VOD or Twitch clip first and in their order within a VOD.
     ///
     /// # Errors
     /// SQLite errors.
@@ -107,8 +131,10 @@ impl Db {
         let mut stmt = self.conn.prepare(
             "SELECT c.vod_id, c.idx, c.title, c.hook, c.caption, c.start_s, c.end_s,
                     c.clean_file, c.music_file, c.created_at
-             FROM clips c LEFT JOIN vods v ON v.id = c.vod_id
-             ORDER BY COALESCE(v.created_at, 0) DESC, c.vod_id DESC, c.idx",
+             FROM clips c
+             LEFT JOIN vods v ON v.id = c.vod_id
+             LEFT JOIN twitch_clips t ON 'clip:' || t.slug = c.vod_id
+             ORDER BY COALESCE(v.created_at, t.created_at, 0) DESC, c.vod_id DESC, c.idx",
         )?;
         let rows = stmt.query_map([], |r| {
             Ok(Clip {
