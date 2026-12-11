@@ -410,6 +410,15 @@ export const en = {
   'settings.pipeline.whisper_device.help': 'auto uses the graphics card when there is one.',
   'settings.pipeline.language': 'Language',
   'settings.pipeline.language.help': 'Language of the stream as a code, e.g. de or en.',
+  'settings.pipeline.cuts.enabled': 'Cut out pauses',
+  'settings.pipeline.cuts.enabled.help':
+    'Removes quiet pauses between sentences from the clips (jump cuts). Loud moments without speech stay. The maximum clip length applies after cutting.',
+  'settings.pipeline.cuts.min_pause_seconds': 'Minimum pause',
+  'settings.pipeline.cuts.min_pause_seconds.help':
+    'Quiet gaps between words at least this long are cut out.',
+  'settings.pipeline.cuts.padding_seconds': 'Margin',
+  'settings.pipeline.cuts.padding_seconds.help':
+    'Kept before and after the speech at each cut, so words are not clipped.',
   'settings.pipeline.transcribe.hotwords': 'Hotwords',
   'settings.pipeline.transcribe.hotwords.help':
     'One per line. Names and words the transcription should recognise, such as the channel, regular guests or game terms. Applies to new transcriptions.',
@@ -977,6 +986,15 @@ export const de: Messages = {
   'settings.pipeline.whisper_device.help': 'auto nutzt die Grafikkarte, wenn es eine gibt.',
   'settings.pipeline.language': 'Sprache',
   'settings.pipeline.language.help': 'Sprache des Streams als Kürzel, z. B. de oder en.',
+  'settings.pipeline.cuts.enabled': 'Pausen herausschneiden',
+  'settings.pipeline.cuts.enabled.help':
+    'Entfernt stille Pausen zwischen Sätzen aus den Clips (Jump Cuts). Laute Momente ohne Sprache bleiben. Die maximale Clip-Länge gilt nach dem Schneiden.',
+  'settings.pipeline.cuts.min_pause_seconds': 'Mindestpause',
+  'settings.pipeline.cuts.min_pause_seconds.help':
+    'Stille Lücken zwischen Wörtern ab dieser Länge werden herausgeschnitten.',
+  'settings.pipeline.cuts.padding_seconds': 'Rand',
+  'settings.pipeline.cuts.padding_seconds.help':
+    'Bleibt an jedem Schnitt vor und nach der Sprache stehen, damit keine Wörter abgeschnitten werden.',
   'settings.pipeline.transcribe.hotwords': 'Hotwords',
   'settings.pipeline.transcribe.hotwords.help':
     'Eins pro Zeile. Namen und Wörter, die die Transkription erkennen soll, etwa den Kanal, Stammgäste oder Begriffe aus dem Spiel. Gilt für neue Transkriptionen.',

@@ -325,6 +325,7 @@ pub fn validate(config: &Config) -> Vec<FieldError> {
     check_source(&config.pipeline, &mut c);
     check_selection(&config.pipeline, &mut c);
     check_video(&config.pipeline, &mut c);
+    check_cuts(&config.pipeline, &mut c);
     check_audio(&config.pipeline, &mut c);
     let mut errors = c.0;
     if parse_time(&config.app.daily_check_time).is_none() {
@@ -442,6 +443,20 @@ fn check_selection(p: &Pipeline, c: &mut Checker) {
         p.claude_timeout_seconds >= 30,
         "claude_timeout_seconds",
         "must be at least 30",
+    );
+}
+
+fn check_cuts(p: &Pipeline, c: &mut Checker) {
+    c.check(
+        (0.3..=5.0).contains(&p.cuts.min_pause_seconds),
+        "cuts.min_pause_seconds",
+        "must be between 0.3 and 5",
+    );
+    c.check(
+        (0.0..=1.0).contains(&p.cuts.padding_seconds)
+            && p.cuts.padding_seconds * 2.0 < p.cuts.min_pause_seconds,
+        "cuts.padding_seconds",
+        "must be between 0 and 1 and less than half the minimum pause",
     );
 }
 

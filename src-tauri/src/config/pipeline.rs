@@ -59,6 +59,8 @@ pub struct Pipeline {
     pub prompt: PromptStyle,
     /// Hotwords and corrections for the transcript (#41).
     pub transcribe: Transcribe,
+    /// Jump cuts: speech pauses cut out of the clips (#124).
+    pub cuts: Cuts,
     #[serde(flatten)]
     pub extra: Extra,
 }
@@ -112,6 +114,7 @@ impl Default for Pipeline {
             },
             prompt: PromptStyle::default(),
             transcribe: Transcribe::default(),
+            cuts: Cuts::default(),
             extra: Extra::new(),
         }
     }
@@ -327,4 +330,28 @@ pub struct Transcribe {
     pub second_pass: bool,
     #[serde(flatten)]
     pub extra: Extra,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct Cuts {
+    /// Off by default: the clips stay as they were (CLAUDE.md rule 8).
+    pub enabled: bool,
+    /// A quiet gap between words at least this long is cut out.
+    pub min_pause_seconds: f64,
+    /// Kept on the speech side of each cut.
+    pub padding_seconds: f64,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+impl Default for Cuts {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            min_pause_seconds: 0.8,
+            padding_seconds: 0.15,
+            extra: Extra::new(),
+        }
+    }
 }

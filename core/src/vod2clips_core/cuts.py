@@ -4,13 +4,18 @@ All times are in VOD seconds. A clip without cuts is one piece ``[(start, end)]`
 downstream (render, subtitles, SFX, Resolve export) maps VOD time to clip time with
 :func:`to_clip_time`, so a clip with cuts and one without go through the same code.
 
-Not wired into the pipeline yet: with ``cuts.enabled`` off (the default) nothing changes.
+With ``cuts.enabled`` off (the default) nothing changes. With it on, :func:`cut_source` joins the
+kept pieces into one intermediate file and :func:`remap` moves the clip, its words and its sound
+effects onto that file's timeline, so the render itself stays the same.
 """
 
 import math
 from collections.abc import Iterable, Sequence
+from pathlib import Path
 
 import numpy as np
+
+from .util import ffmpeg, run
 
 DEFAULTS = {"enabled": False, "min_pause_seconds": 0.8, "padding_seconds": 0.15}
 # A kept piece shorter than this is joined to the one before it, so cuts do not flicker.
@@ -137,4 +142,80 @@ def trim(pieces: Sequence[Piece], max_seconds: float) -> list[Piece]:
             break
         out.append((s, round(min(e, s + left), 2)))
         left -= e - s
+    return out
+
+
+def _piece_end(t: float, pieces: Sequence[Piece]) -> float | None:
+    """Clip time of the end of the piece that holds VOD time ``t``."""
+    offset = 0.0
+    for s, e in pieces:
+        if s <= t <= e:
+            return round(offset + e - s, 3)
+        offset += e - s
+    return None
+
+
+def remap(clip: dict, words: Sequence[dict], pieces: Sequence[Piece]) -> tuple[dict, list[dict]]:
+    """The clip and its words on the timeline of :func:`cut_source` (starting at 0).
+
+    Words starting inside a cut are dropped; a word running into a cut ends with its piece. Sound
+    effects (``at`` relative to the clip start) that fall into a cut are dropped.
+    """
+    out_words = []
+    for w in words:
+        s = to_clip_time(w["start"], pieces)
+        if s is None:
+            continue
+        e = to_clip_time(w["end"], pieces)
+        out_words.append(
+            {**w, "start": s, "end": e if e is not None and e >= s else _piece_end(w["start"], pieces)}
+        )
+    sfx = []
+    for x in clip.get("sfx_paths") or []:
+        at = to_clip_time(clip["start"] + x["at"], pieces)
+        if at is not None:
+            sfx.append({**x, "at": round(at, 2)})
+    return {**clip, "start": 0.0, "end": duration(pieces), "sfx_paths": sfx}, out_words
+
+
+def cut_source(video: Path, pieces: Sequence[Piece], out: Path) -> Path:
+    """Join the kept pieces of ``video`` into ``out`` (near-lossless H.264 and PCM, for the render)."""
+    first, last = pieces[0][0], pieces[-1][1]
+    parts, labels = [], ""
+    for k, (s, e) in enumerate(pieces):
+        a, b = s - first, e - first
+        parts.append(f"[0:v]trim=start={a:.3f}:end={b:.3f},setpts=PTS-STARTPTS[v{k}]")
+        parts.append(f"[0:a:0]atrim=start={a:.3f}:end={b:.3f},asetpts=PTS-STARTPTS[a{k}]")
+        labels += f"[v{k}][a{k}]"
+    parts.append(f"{labels}concat=n={len(pieces)}:v=1:a=1[v][a]")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    run(
+        [
+            ffmpeg(),
+            "-y",
+            "-v",
+            "error",
+            "-ss",
+            f"{first:.3f}",
+            "-to",
+            f"{last:.3f}",
+            "-i",
+            str(video.resolve()),
+            "-filter_complex",
+            ";".join(parts),
+            "-map",
+            "[v]",
+            "-map",
+            "[a]",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "veryfast",
+            "-crf",
+            "12",
+            "-c:a",
+            "pcm_s16le",
+            str(out.resolve()),
+        ]
+    )
     return out

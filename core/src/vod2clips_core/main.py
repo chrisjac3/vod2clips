@@ -14,7 +14,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import analyze, events, highlights, paths, platform, render, resolve_export, transcribe, twitch
+from . import analyze, cuts, events, highlights, paths, platform, render, resolve_export, transcribe, twitch
 from .util import hms, load_config, log, read_json, setup_logging, write_json
 
 
@@ -194,16 +194,17 @@ def process_vod(
         work = d / "work" / f"{i:02d}"
         clean = clean_dir / name if both else work / "clean.mp4"
         clip_words = c.get("words") or words
-        segments = render.render_clip(video, c, clip_words, clean, work, cfg, progress=clip_progress)
-        if not render.add_music(clean, c, music_dir / name, cfg) and not both:
+        src, rc, rwords = _apply_cuts(video, c, clip_words, loud, work, cfg)
+        segments = render.render_clip(src, rc, rwords, clean, work, cfg, progress=clip_progress)
+        if not render.add_music(clean, rc, music_dir / name, cfg) and not both:
             shutil.copy2(clean, music_dir / name)
         if cfg.get("resolve_export", {}).get("enabled", False):
             try:
                 packages.append(
                     resolve_export.export_clip(
-                        video,
-                        c,
-                        clip_words,
+                        src,
+                        rc,
+                        rwords,
                         segments,
                         out_dir / "resolve" / Path(name).stem,
                         work / "resolve",
@@ -242,6 +243,25 @@ def process_vod(
     log.info("Done: %d clips in %s", len(clips), out_dir)
     em.vod_done(clips=len(clips), out_dir=str(out_dir.resolve()))
     return len(clips)
+
+
+def _apply_cuts(video: Path, c: dict, words: list[dict], loud, work: Path, cfg: dict):
+    """Source, clip and words for the render: the VOD as is, or the clip's kept pieces (#124)."""
+    if not cuts.settings(cfg)["enabled"]:
+        return video, c, words
+    pieces = cuts.keep_pieces(words, c["start"], c["end"], cfg, loud=loud)
+    if len(pieces) < 2:
+        return video, c, words
+    if cuts.duration(pieces) < cfg["clip_min_seconds"]:
+        log.info(
+            "Cuts would leave %.1f s, below clip_min_seconds: clip rendered uncut", cuts.duration(pieces)
+        )
+        return video, c, words
+    log.info(
+        "Cuts: %.1f s of %.1f s kept in %d pieces", cuts.duration(pieces), c["end"] - c["start"], len(pieces)
+    )
+    rc, rwords = cuts.remap(c, words, pieces)
+    return cuts.cut_source(video, pieces, work / "cut.mkv"), rc, rwords
 
 
 def _note(name: str, c: dict) -> str:
