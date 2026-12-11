@@ -7,6 +7,7 @@
   import EmptyState from '../components/EmptyState.svelte';
   import { i18n, t } from '../i18n/index.svelte';
   import { nav } from '../nav.svelte';
+  import TrimPanel from './TrimPanel.svelte';
 
   let clips = $state<ClipItem[] | null>(null);
   let thumbs = $state<Record<string, string>>({});
@@ -202,6 +203,9 @@
         {#if notice}
           <p role="status" class="text-fg-muted text-xs">{notice}</p>
         {/if}
+        {#key key(clip)}
+          <TrimPanel {clip} />
+        {/key}
       </section>
     {/if}
   </div>
