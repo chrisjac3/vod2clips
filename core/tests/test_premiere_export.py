@@ -63,11 +63,15 @@ def test_every_file_is_described_once_then_referenced(tmp_path):
     assert sum(f.get("id") == video.get("id") for f in files) == 4, "two pieces, picture and sound"
 
 
-def test_ntsc_rates_and_file_urls():
+def test_ntsc_rates_and_file_urls(tmp_path):
     assert premiere_export._rate(29.97) == (30, True)
     assert premiere_export._rate(60) == (60, False)
-    url = premiere_export.path_url(Path("/Users/me/My Clips/01_a/video.mp4"))
-    assert url == "file://localhost/Users/me/My%20Clips/01_a/video.mp4"
+    video = tmp_path / "My Clips" / "video.mp4"
+    url = premiere_export.path_url(video)
+    # /Users/... on macOS, /C:/Users/... on Windows: always one slash after the host
+    posix = video.resolve().as_posix()
+    assert url == "file://localhost/" + posix.lstrip("/").replace(" ", "%20")
+    assert url.endswith("/My%20Clips/video.mp4") and "//" not in url.removeprefix("file://")
 
 
 def test_subtitles_as_srt():
