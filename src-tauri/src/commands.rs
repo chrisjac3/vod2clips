@@ -198,13 +198,18 @@ pub async fn runtime_install(
     lock: tauri::State<'_, RuntimeLock>,
     repair: bool,
 ) -> Result<RuntimeInfo, String> {
-    use tauri::Emitter;
     let _guard = lock
         .0
         .try_lock()
         .map_err(|_| "the runtime is already being installed")?;
+    sync_runtime(&app, repair).await
+}
+
+/// Install or update the runtime; the caller holds the [`RuntimeLock`].
+async fn sync_runtime(app: &tauri::AppHandle, repair: bool) -> Result<RuntimeInfo, String> {
+    use tauri::Emitter;
     let platform = platform::current();
-    let (layout, core) = runtime_paths(&app, platform.as_ref())?;
+    let (layout, core) = runtime_paths(app, platform.as_ref())?;
     let cuda = platform.has_nvidia_gpu();
     let installer = runtime::Installer::new(
         layout.clone(),
@@ -224,6 +229,66 @@ pub async fn runtime_install(
     };
     result.map_err(|e| e.to_string())?;
     runtime_info(&layout, &core, cuda)
+}
+
+/// What a job does about the runtime before it starts (#148).
+#[derive(Debug, PartialEq, Eq)]
+enum BeforeJob {
+    Run,
+    /// Outdated, e.g. after an app update with a new core: a sync brings it up to date.
+    Update,
+    /// Nothing installed: only the wizard can set it up (it may download several GB).
+    Fail,
+}
+
+fn before_job(state: &runtime::RuntimeState) -> BeforeJob {
+    match state {
+        runtime::RuntimeState::Ready => BeforeJob::Run,
+        runtime::RuntimeState::Outdated { .. } => BeforeJob::Update,
+        runtime::RuntimeState::Missing => BeforeJob::Fail,
+    }
+}
+
+/// Bring an outdated runtime up to date before a job, so that no job runs an old core (#148).
+///
+/// # Errors
+/// The runtime is missing, or the update failed.
+pub(crate) async fn ensure_runtime(app: &tauri::AppHandle) -> Result<(), String> {
+    use tauri::Manager;
+    let platform = platform::current();
+    let (layout, core) = runtime_paths(app, platform.as_ref())?;
+    let cuda = platform.has_nvidia_gpu();
+    match before_job(&runtime_info(&layout, &core, cuda)?.state) {
+        BeforeJob::Run => return Ok(()),
+        BeforeJob::Fail => {
+            return Err(
+                "the Python environment is not installed: set it up in Settings, Run setup again"
+                    .into(),
+            );
+        }
+        BeforeJob::Update => {}
+    }
+    let lock = app.state::<RuntimeLock>();
+    let _guard = lock.0.lock().await;
+    // An install from the wizard may have finished while this job waited for the lock.
+    let state = runtime_info(&layout, &core, cuda)?.state;
+    if let runtime::RuntimeState::Outdated { reason } = &state {
+        tracing::info!(%reason, "runtime outdated, updating it before the job");
+        sync_runtime(app, false).await?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+#[test]
+fn only_an_outdated_runtime_is_updated_before_a_job() {
+    use runtime::RuntimeState as S;
+    assert_eq!(before_job(&S::Ready), BeforeJob::Run);
+    let outdated = S::Outdated {
+        reason: "the core was updated".into(),
+    };
+    assert_eq!(before_job(&outdated), BeforeJob::Update);
+    assert_eq!(before_job(&S::Missing), BeforeJob::Fail);
 }
 
 /// Lets an update through when the step changes or the whole percent does.

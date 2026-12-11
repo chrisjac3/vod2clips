@@ -151,6 +151,7 @@ async fn run_core(
     job: &Job,
     mut stop: watch::Receiver<bool>,
 ) -> Result<Outcome, String> {
+    super::ensure_runtime(app).await?;
     let platform = platform::current();
     let local = setup::data_dir(platform.as_ref())?;
     let (layout, _) = super::runtime_paths(app, platform.as_ref())?;
