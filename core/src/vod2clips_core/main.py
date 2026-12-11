@@ -177,6 +177,7 @@ def process_vod(
     notes = [f"# Clips aus VOD {vod_id}\n"]
     packages = []
     em.stage("render", "start")
+    peaks = analyze.peak_seconds(loud, chat, len(msgs)) if cuts.settings(cfg)["enabled"] else set()
     for i, c in enumerate(clips, 1):
         name = f"{i:02d}_{slug(c['title'])}.mp4"
         if i not in todo:
@@ -194,7 +195,7 @@ def process_vod(
         work = d / "work" / f"{i:02d}"
         clean = clean_dir / name if both else work / "clean.mp4"
         clip_words = c.get("words") or words
-        src, rc, rwords = _apply_cuts(video, c, clip_words, loud, work, cfg)
+        src, rc, rwords = _apply_cuts(video, c, clip_words, loud, peaks, work, cfg)
         segments = render.render_clip(src, rc, rwords, clean, work, cfg, progress=clip_progress)
         if not render.add_music(clean, rc, music_dir / name, cfg) and not both:
             shutil.copy2(clean, music_dir / name)
@@ -245,11 +246,11 @@ def process_vod(
     return len(clips)
 
 
-def _apply_cuts(video: Path, c: dict, words: list[dict], loud, work: Path, cfg: dict):
+def _apply_cuts(video: Path, c: dict, words: list[dict], loud, peaks: set[int], work: Path, cfg: dict):
     """Source, clip and words for the render: the VOD as is, or the clip's kept pieces (#124)."""
     if not cuts.settings(cfg)["enabled"]:
         return video, c, words
-    pieces = cuts.keep_pieces(words, c["start"], c["end"], cfg, loud=loud)
+    pieces = cuts.keep_pieces(words, c["start"], c["end"], cfg, loud=loud, protect=peaks)
     if len(pieces) < 2:
         return video, c, words
     if cuts.duration(pieces) < cfg["clip_min_seconds"]:

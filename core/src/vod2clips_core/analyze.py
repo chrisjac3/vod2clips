@@ -173,6 +173,18 @@ def pick_candidates(score: np.ndarray, count: int, window: int) -> list[dict]:
     return cands
 
 
+def peak_seconds(loud: np.ndarray, chat: np.ndarray, n_msgs: int, z: float = 2.0) -> set[int]:
+    """Seconds with a loudness or chat peak; jump cuts never cut them out (#124).
+
+    Same scores as the candidates: loudness relative to its moving average, and the chat only when
+    the VOD has enough messages for its peaks to mean something.
+    """
+    hot = loud_score(loud) > z
+    if n_msgs >= 100:
+        hot |= _z(_smooth(chat, 5)) > z
+    return {int(i) for i in np.flatnonzero(hot)}
+
+
 def heat_lines(loud_score: np.ndarray, chat: np.ndarray, msgs, top_frac: float = 0.2) -> list[str]:
     """One line per minute for the most notable minutes, as context for Claude."""
     minutes = len(loud_score) // 60

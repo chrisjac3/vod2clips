@@ -39,3 +39,14 @@ def test_heat_lines_mark_the_loud_minute():
     loud[300:360] = 10.0
     lines = analyze.heat_lines(loud, np.zeros(600, dtype=np.float32), [], top_frac=0.1)
     assert lines == ["00:05:00  chat=0.0x  laut=+10.0"]
+
+
+def test_peak_seconds_from_loudness_and_busy_chat():
+    loud = np.full(1200, 40.0, dtype=np.float32)
+    loud[600:606] = 75.0
+    chat = np.zeros(1200, dtype=np.float32)
+    chat[300:304] = 30.0
+    quiet_chat = analyze.peak_seconds(loud, chat, n_msgs=50)
+    assert quiet_chat and all(590 <= s <= 615 for s in quiet_chat)
+    busy_chat = analyze.peak_seconds(loud, chat, n_msgs=500)
+    assert any(295 <= s <= 310 for s in busy_chat)
