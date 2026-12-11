@@ -40,6 +40,10 @@ impl Default for Config {
 /// Settings of the app itself (not passed to the core).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent on/off settings stored as JSON booleans"
+)]
 pub struct App {
     /// UI language `de` or `en`; empty follows the OS.
     pub locale: String,
