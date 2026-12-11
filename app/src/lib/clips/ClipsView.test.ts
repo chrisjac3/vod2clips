@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -163,6 +163,60 @@ describe('clips gallery', () => {
     expect(clips[1]).toMatchObject({ start: 3720, end: 3756, cut_seconds: null });
     expect(clips[0]).toMatchObject({ start: 3725, end: 3755 });
     expect(rendered).toEqual([['7', [2]]]);
+  });
+
+  it('drags the start and end of a clip on the timeline and moves them with the keys (#172)', async () => {
+    const user = userEvent.setup();
+    commands.set('settings_load', () => ({
+      config: { pipeline: { clip_min_seconds: 15, clip_max_seconds: 40 } },
+    }));
+    render(App);
+    await user.click(await screen.findByRole('button', { name: /Clip title 2/ }));
+    const trim = screen.getByRole('region', { name: 'Shorten or extend' });
+    const start = within(trim).getByRole('slider', { name: 'Start in the VOD' });
+    const end = within(trim).getByRole('slider', { name: 'End in the VOD' });
+    expect(start).toHaveAttribute('aria-valuetext', '1:02:05.0');
+
+    // The strip shows 30 s around the clip (3695–3785 s) on 900 px: 10 px per second.
+    const strip = start.parentElement as HTMLElement;
+    vi.spyOn(strip, 'getBoundingClientRect').mockReturnValue({
+      left: 100,
+      width: 900,
+      top: 0,
+      height: 40,
+      right: 1000,
+      bottom: 40,
+      x: 100,
+      y: 0,
+      toJSON: () => ({}),
+    });
+    await fireEvent.pointerDown(end, { pointerId: 1, clientX: 700 });
+    await fireEvent.pointerMove(strip, { pointerId: 1, clientX: 803 }); // 3765.3 s → 3765.5
+    await fireEvent.pointerUp(strip, { pointerId: 1 });
+    expect(end).toHaveAttribute('aria-valuenow', '3765.5');
+    expect(within(trim).getByText('Length 40.5 s')).toBeInTheDocument();
+    expect(
+      await within(trim).findByText('Longer than the maximum clip length (40 s).'),
+    ).toBeVisible();
+
+    // A handle cannot pass the other one.
+    await fireEvent.pointerDown(start, { pointerId: 2, clientX: 400 });
+    await fireEvent.pointerMove(strip, { pointerId: 2, clientX: 990 });
+    await fireEvent.pointerUp(strip, { pointerId: 2 });
+    expect(start).toHaveAttribute('aria-valuenow', '3764.5');
+
+    // A press on the strip moves the nearer handle (here the start) and keeps dragging it.
+    await fireEvent.pointerDown(strip, { pointerId: 3, clientX: 300 });
+    expect(start).toHaveAttribute('aria-valuenow', '3715');
+    await fireEvent.pointerMove(strip, { pointerId: 3, clientX: 350 });
+    await fireEvent.pointerUp(strip, { pointerId: 3 });
+    expect(start).toHaveAttribute('aria-valuenow', '3720');
+
+    await user.click(within(trim).getByRole('button', { name: 'Undo' }));
+    start.focus();
+    await user.keyboard('{ArrowRight}{Shift>}{ArrowRight}{/Shift}');
+    expect(start).toHaveAttribute('aria-valuenow', '3731');
+    expect(within(trim).getByText('Length 24 s')).toBeInTheDocument();
   });
 
   it('shows a clip rendered again without leaving the view (#150)', async () => {

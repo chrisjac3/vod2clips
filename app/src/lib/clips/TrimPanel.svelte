@@ -6,6 +6,7 @@
   import { errorText, reviewApi, setupApi, vodsApi, type ClipItem } from '../api';
   import { t } from '../i18n/index.svelte';
   import { formatTime, parseTime } from '../vods/review';
+  import TrimTimeline from './TrimTimeline.svelte';
 
   let { clip }: { clip: ClipItem } = $props();
 
@@ -75,6 +76,8 @@
 
 <section aria-labelledby="trim-title" class="border-line flex flex-col gap-3 border-t pt-3">
   <h3 id="trim-title" class="text-fg text-sm font-medium">{t('clips.trim.title')}</h3>
+  <TrimTimeline bind:start bind:end original={clip} invalid={!!problem} />
+  <p class="text-fg-muted text-xs">{t('clips.trim.drag')}</p>
   {#each [{ edge: 'start', label: t('clips.trim.start'), text: startText }, { edge: 'end', label: t('clips.trim.end'), text: endText }] as row (row.edge)}
     {@const edge = row.edge as 'start' | 'end'}
     <div class="flex flex-col gap-1">
