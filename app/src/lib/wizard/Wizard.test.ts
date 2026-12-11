@@ -36,6 +36,7 @@ const system = {
   webview2: '140.0.1',
 };
 let settings: { channel: string; output_dir: string; data_dir: string; exists: boolean };
+let camera: unknown;
 const settingsResult = () => ({
   config: {
     schema_version: 1,
@@ -69,9 +70,11 @@ beforeEach(() => {
     system_ffmpeg: { Err: { reason: 'not_found' } },
   }));
   settings = { channel: '', output_dir: '', data_dir: '', exists: false };
+  camera = undefined;
   commands.set('settings_load', () => settingsResult());
   commands.set('settings_save', (args) => {
     const config = (args as { config: ReturnType<typeof settingsResult>['config'] }).config;
+    camera = (config.pipeline as Record<string, unknown>)['camera'] ?? camera;
     settings = {
       channel: config.pipeline.channel,
       output_dir: config.app.output_dir,
@@ -131,7 +134,7 @@ describe('first-run wizard', () => {
     expect(screen.getByRole('button', { name: 'Skip for now' })).toHaveFocus();
     await user.keyboard('{Enter}');
 
-    for (const name of ['Tools and models', 'Twitch', 'Claude Code']) {
+    for (const name of ['Tools and models', 'Twitch', 'Claude Code', 'Camera']) {
       expect(await screen.findByRole('heading', { level: 1, name })).toBeVisible();
       const next = screen.getByRole('button', { name: 'Next' });
       await waitFor(() => expect(next).toBeEnabled());
@@ -148,6 +151,8 @@ describe('first-run wizard', () => {
     expect(settings.exists).toBe(true);
     expect(wizard.state('runtime')).toBe('skipped');
     expect(wizard.state('tools')).toBe('done');
+    // Without an answer the camera step keeps its preselection: no camera
+    expect(camera).toEqual({ source: 'none', corner: '' });
     expect(await screen.findByRole('navigation', { name: 'Main navigation' })).toBeVisible();
   });
 

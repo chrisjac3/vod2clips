@@ -4,6 +4,7 @@
 
   import { t } from '../i18n/index.svelte';
   import type { MessageKey } from '../i18n/messages';
+  import CameraStep from './CameraStep.svelte';
   import ClaudeStep from './ClaudeStep.svelte';
   import OutputStep from './OutputStep.svelte';
   import RuntimeStep from './RuntimeStep.svelte';
@@ -21,6 +22,7 @@
     tools: { component: ToolsStep, skippable: true },
     twitch: { component: TwitchStep, skippable: true },
     claude: { component: ClaudeStep, skippable: true },
+    camera: { component: CameraStep, skippable: false },
     output: { component: OutputStep, skippable: false },
   };
 

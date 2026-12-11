@@ -1,5 +1,13 @@
 // First-run wizard state. The current step survives a restart so the wizard can be resumed.
-export const STEPS = ['system', 'runtime', 'tools', 'twitch', 'claude', 'output'] as const;
+export const STEPS = [
+  'system',
+  'runtime',
+  'tools',
+  'twitch',
+  'claude',
+  'camera',
+  'output',
+] as const;
 export type Step = (typeof STEPS)[number];
 export type StepState = 'open' | 'done' | 'skipped';
 

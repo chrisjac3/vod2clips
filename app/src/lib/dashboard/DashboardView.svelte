@@ -3,6 +3,7 @@
   import { onMount } from 'svelte';
 
   import { errorText, usageApi, vodsApi, type UsageSummary, type UsageTotals } from '../api';
+  import CameraPrompt from '../camera/CameraPrompt.svelte';
   import EmptyState from '../components/EmptyState.svelte';
   import { i18n, t } from '../i18n/index.svelte';
   import { nav } from '../nav.svelte';
@@ -91,6 +92,7 @@
 </script>
 
 <div class="flex flex-col gap-6">
+  <CameraPrompt />
   {#if jobs.state.state === 'paused'}
     <div role="alert" class="border-warning flex items-center gap-3 rounded-lg border px-4 py-3">
       <p class="text-fg flex-1 text-sm">{t('vods.paused', { reason: jobs.state.reason })}</p>
