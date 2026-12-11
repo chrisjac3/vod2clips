@@ -111,6 +111,46 @@ describe('clips gallery', () => {
     expect(screen.getByText('The video file was moved or deleted.')).toBeInTheDocument();
   });
 
+  it('extends a clip, saves the new times and renders only this clip again', async () => {
+    const user = userEvent.setup();
+    const selection = [1, 2, 3].map((n) => ({
+      start: 3725,
+      end: 3755,
+      title: `t${n}`,
+      cut_seconds: 20,
+    }));
+    const saved: unknown[] = [];
+    const rendered: unknown[] = [];
+    commands.set('settings_load', () => ({
+      config: { pipeline: { clip_min_seconds: 15, clip_max_seconds: 40 } },
+    }));
+    commands.set('review_load', () => structuredClone(selection));
+    commands.set('review_save', (args) => saved.push(args?.['clips']));
+    commands.set('jobs_render_clips', (args) => rendered.push([args?.['vodId'], args?.['clips']]));
+    render(App);
+    await user.click(await screen.findByRole('button', { name: /Clip title 2/ }));
+    const trim = screen.getByRole('region', { name: 'Shorten or extend' });
+    const again = within(trim).getByRole('button', { name: 'Render again' });
+    expect(again).toBeDisabled(); // nothing changed yet
+
+    await user.click(within(trim).getByRole('button', { name: 'Start in the VOD 5 s earlier' }));
+    await user.click(within(trim).getByRole('button', { name: 'End in the VOD 1 s later' }));
+    expect(within(trim).getByText('Length 36 s')).toBeInTheDocument();
+    await user.click(within(trim).getByRole('button', { name: 'End in the VOD 5 s later' }));
+    expect(
+      await within(trim).findByText('Longer than the maximum clip length (40 s).'),
+    ).toBeVisible();
+    expect(again).toBeDisabled();
+    await user.click(within(trim).getByRole('button', { name: 'End in the VOD 5 s earlier' }));
+
+    await user.click(again);
+    expect(await within(trim).findByRole('status')).toHaveTextContent('Queued.');
+    const clips = saved[0] as { start: number; end: number; cut_seconds: unknown }[];
+    expect(clips[1]).toMatchObject({ start: 3720, end: 3756, cut_seconds: null });
+    expect(clips[0]).toMatchObject({ start: 3725, end: 3755 });
+    expect(rendered).toEqual([['7', [2]]]);
+  });
+
   it('shows an empty state without clips', async () => {
     commands.set('clips_list', () => []);
     render(App);
