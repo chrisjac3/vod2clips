@@ -333,6 +333,8 @@ export type ReviewClip = {
   words: ReviewWord[];
   /** The subtitles were edited; otherwise they come from the transcript. */
   words_edited: boolean;
+  /** Length after jump cuts as planned at the selection (#124); null without cuts. */
+  cut_seconds?: number | null;
 };
 
 export const reviewApi = {

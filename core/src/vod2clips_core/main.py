@@ -161,6 +161,13 @@ def process_vod(
     if cfg.get("transcribe", {}).get("second_pass"):
         segments = _second_pass(tr, tr_file, clips, samples, duration, cfg)
         words = [w for s in segments for w in s["words"]]
+    if cuts.settings(cfg)["enabled"]:
+        # The review shows the length after cutting; the render plans the cuts again from the
+        # (maybe edited) clip
+        peaks = analyze.peak_seconds(loud, chat, len(msgs))
+        for c in clips:
+            c["cut_seconds"] = cuts.duration(_plan_cuts(c, c.get("words") or words, loud, peaks, cfg))
+        write_json(sel_file, clips)
     if select_only:
         log.info("Selection of VOD %s ready for review: %d clips", vod_id, len(clips))
         em.selection_ready(clips=len(clips))
@@ -247,6 +254,16 @@ def process_vod(
     return len(clips)
 
 
+def _plan_cuts(c: dict, words: list[dict], loud, peaks: set[int], cfg: dict) -> list[tuple[float, float]]:
+    """The kept pieces of a clip in VOD time, trimmed to ``clip_max_seconds`` (#124)."""
+    pieces = cuts.keep_pieces(words, c["start"], c["end"], cfg, loud=loud, protect=peaks)
+    if cuts.duration(pieces) < cfg["clip_min_seconds"]:
+        log.info("Cuts would leave %.1f s, below clip_min_seconds: clip kept uncut", cuts.duration(pieces))
+        pieces = [(c["start"], c["end"])]
+    # The selection may pick a longer window with cuts on; clip_max_seconds applies after cutting
+    return cuts.fit(pieces, cfg["clip_max_seconds"], words)
+
+
 def _apply_cuts(video: Path, c: dict, words: list[dict], loud, peaks: set[int], work: Path, cfg: dict):
     """Source, clip, words and kept pieces for the render (#124).
 
@@ -255,15 +272,7 @@ def _apply_cuts(video: Path, c: dict, words: list[dict], loud, peaks: set[int], 
     """
     if not cuts.settings(cfg)["enabled"]:
         return video, c, words, None
-    lo, hi = cfg["clip_min_seconds"], cfg["clip_max_seconds"]
-    pieces = cuts.keep_pieces(words, c["start"], c["end"], cfg, loud=loud, protect=peaks)
-    if cuts.duration(pieces) < lo:
-        log.info(
-            "Cuts would leave %.1f s, below clip_min_seconds: clip rendered uncut", cuts.duration(pieces)
-        )
-        pieces = [(c["start"], c["end"])]
-    # The selection may pick a longer window with cuts on; clip_max_seconds applies after cutting
-    pieces = cuts.fit(pieces, hi, words)
+    pieces = _plan_cuts(c, words, loud, peaks, cfg)
     if len(pieces) < 2:
         s, e = pieces[0]
         sfx = [x for x in c.get("sfx_paths") or [] if x["at"] < e - s]

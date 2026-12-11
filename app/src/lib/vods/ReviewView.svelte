@@ -83,7 +83,10 @@
     if (!clip || !draft) return;
     draft[key] = value;
     const seconds = parseTime(value);
-    if (seconds != null) clip[key] = seconds;
+    if (seconds != null) {
+      clip[key] = seconds;
+      clip.cut_seconds = null; // planned for the old range; the render plans the cuts again
+    }
     touch(i);
   }
 
@@ -367,6 +370,14 @@
         </fieldset>
       </div>
 
+      {#if clip.cut_seconds != null}
+        <p class="text-fg-muted text-xs">
+          {t('review.cut_length', {
+            cut: Math.round(clip.cut_seconds),
+            raw: Math.round(clip.end - clip.start),
+          })}
+        </p>
+      {/if}
       {#if clip.reason}
         <p class="text-fg-muted text-xs">{t('review.reason', { reason: clip.reason })}</p>
       {/if}

@@ -127,6 +127,20 @@ describe('ReviewView', () => {
     expect(calls).toEqual([['jobs_render_clips', { vodId: '42', clips: [2] }]]);
   });
 
+  it('shows the length after cutting until the times change', async () => {
+    stored = [{ ...clip(1), cut_seconds: 21.6 }, clip(2)];
+    render(ReviewView, { vod: vod('review'), onclose: vi.fn() });
+    const first = await screen.findByRole('region', { name: 'Clip 1' });
+    expect(
+      within(first).getByText('About 22 s after cutting pauses (window 30 s)'),
+    ).toBeInTheDocument();
+    const user = userEvent.setup();
+    const end = within(first).getByLabelText('End');
+    await user.clear(end);
+    await user.type(end, '2:20');
+    expect(within(first).queryByText(/after cutting pauses/)).not.toBeInTheDocument();
+  });
+
   it('blocks invalid times and shows save errors', async () => {
     render(ReviewView, { vod: vod('done'), onclose: vi.fn() });
     const first = await screen.findByRole('region', { name: 'Clip 1' });

@@ -136,6 +136,7 @@ const reviewClips = [
     sfx: [{ file: 'vine-boom.mp3', at: 31.2 }],
     words: sentence(4022, 'okay okay ich hab noch drei HP und die sind zu viert'),
     words_edited: false,
+    cut_seconds: 29.4,
   },
   {
     start: 6112.0,
