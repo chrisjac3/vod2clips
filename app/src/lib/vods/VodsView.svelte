@@ -6,7 +6,6 @@
   import { nav } from '../nav.svelte';
   import { queue } from './queue.svelte';
   import QueueBar from './QueueBar.svelte';
-  import ReviewView from './ReviewView.svelte';
   import TwitchClipsView from './TwitchClipsView.svelte';
   import { Selection } from './selection';
 
@@ -16,7 +15,6 @@
   let notice = $state('');
   const selection = new Selection();
   let selected = $state(new Set<string>());
-  let reviewing = $state<Vod | null>(null);
   /** VODs or the channel's Twitch clips (#136). */
   let tab = $state<'vods' | 'twitch_clips'>('vods');
 
@@ -26,18 +24,6 @@
   const jobs = $derived(queue.jobs);
   const allSelected = $derived(order.length > 0 && order.every((id) => selected.has(id)));
   const processable = $derived(queue.processable(vods));
-
-  $effect(() => {
-    if (!nav.review || !list) return;
-    const id = nav.takeReview();
-    reviewing = list.vods.find((v) => v.id === id) ?? null;
-  });
-
-  function closeReview(message?: string) {
-    reviewing = null;
-    error = '';
-    notice = message ?? '';
-  }
 
   function show(next: VodList) {
     list = next;
@@ -157,10 +143,7 @@
   });
 </script>
 
-{#if reviewing}
-  <ReviewView vod={reviewing} onclose={closeReview} />
-{/if}
-<div class="flex flex-col gap-4" hidden={!!reviewing}>
+<div class="flex flex-col gap-4">
   <div role="tablist" aria-label={t('vods.tabs')} class="border-line flex gap-1 border-b">
     {#each ['vods', 'twitch_clips'] as const as id (id)}
       <button
@@ -285,7 +268,7 @@
                     <button
                       type="button"
                       class="text-accent-text ml-1 text-xs underline"
-                      onclick={() => (reviewing = vod)}
+                      onclick={() => nav.openReview(vod.id)}
                     >
                       {vod.status === 'review' ? t('vods.review') : t('vods.edit')}
                     </button>

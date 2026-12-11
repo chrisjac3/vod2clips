@@ -9,6 +9,7 @@ VOD2Clips is a desktop app for Windows (macOS as a preview) that turns your Twit
 ## What it does
 
 - **VODs:** lists your channel's past broadcasts, skips streams that are still live, and processes one VOD or all open ones in a queue that you can stop and resume.
+- **Review:** with the review on, the suggested clips of each VOD wait here, with a count in the sidebar. Watch a clip, change its times or hook, then render it or discard it.
 - **Clips:** a gallery with a player, both versions of each clip (with and without music), the caption ready to copy, and a button that opens the folder in Explorer.
 - **Assets:** your music, sound effects, overlay, endcard and subtitle fonts in one place.
 - **Settings:** every pipeline setting with an explanation, live checks, a subtitle preview and a reset per group.

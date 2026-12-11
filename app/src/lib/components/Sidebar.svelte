@@ -1,5 +1,6 @@
 <script lang="ts">
   import {
+    ClipboardCheck,
     Clapperboard,
     FolderOpen,
     LayoutDashboard,
@@ -11,11 +12,13 @@
   import { i18n, LOCALES, t, type Locale } from '../i18n/index.svelte';
   import { nav, type View } from '../nav.svelte';
   import { APP_NAME } from '../app-info';
+  import { waiting } from '../review/waiting.svelte';
   import CoffeeButton from './CoffeeButton.svelte';
 
   const items: { view: View; icon: typeof Settings }[] = [
     { view: 'dashboard', icon: LayoutDashboard },
     { view: 'vods', icon: ListVideo },
+    { view: 'review', icon: ClipboardCheck },
     { view: 'clips', icon: Clapperboard },
     { view: 'assets', icon: FolderOpen },
     { view: 'settings', icon: Settings },
@@ -50,6 +53,14 @@
           >
             <item.icon aria-hidden="true" size={18} />
             {t(`nav.${item.view}`)}
+            {#if item.view === 'review' && waiting.total > 0}
+              <span
+                class="bg-accent text-accent-fg ml-auto rounded-full px-1.5 text-xs tabular-nums"
+                aria-label={t('nav.review_waiting', { n: waiting.total })}
+              >
+                {waiting.total}
+              </span>
+            {/if}
           </button>
         </li>
       {/each}
