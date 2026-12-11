@@ -405,6 +405,16 @@ export function installDevMocks() {
         };
       case 'assets_pick':
         return [];
+      case 'fonts_installed':
+        return [
+          'Arial',
+          'Bahnschrift',
+          'Comic Sans MS',
+          'Georgia',
+          'Impact',
+          'Segoe UI',
+          'Verdana',
+        ].map((family) => ({ family, path: `C:/Windows/Fonts/${family.replaceAll(' ', '')}.ttf` }));
       case 'review_load':
         return reviewClips;
       case 'review_save':

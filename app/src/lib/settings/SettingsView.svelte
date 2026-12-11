@@ -6,11 +6,13 @@
   import {
     assetsApi,
     errorText,
+    fontsApi,
     scheduleApi,
     setupApi,
     type AssetFile,
     type Config,
     type FieldError,
+    type InstalledFont,
     type SaveError,
   } from '../api';
   import { t as translate } from '../i18n/index.svelte';
@@ -28,6 +30,7 @@
     type Field,
     type Group,
   } from './fields';
+  import FontPicker from './FontPicker.svelte';
   import HookPreview from './HookPreview.svelte';
   import SubtitlePreview from './SubtitlePreview.svelte';
 
@@ -94,28 +97,55 @@
   const titleOverlay = $derived(
     ((draft ? getPath(draft, 'pipeline.title_overlay') : null) ?? {}) as Record<string, unknown>,
   );
-  /** The core sets the hook in the first font file directly in the fonts folder. */
-  const hookFont = $derived(fonts.find((f) => !f.name.includes('/')) ?? null);
-  const subtitleFont = $derived(fonts.find((f) => f.family === subtitles['font']) ?? null);
+  /** Fonts installed on the computer (#162). */
+  let installedFonts = $state<InstalledFont[]>([]);
+  const installedFamilies = $derived(installedFonts.map((f) => f.family));
+  type FontRef = { family: string; path: string };
+
+  /** The file of a family as the core finds it: the assets first, then the installed fonts. */
+  function fontFile(family: string): FontRef | null {
+    const key = family.toLocaleLowerCase();
+    if (!key) return null;
+    const own = fonts.find((f) => f.family?.toLocaleLowerCase() === key);
+    if (own) return { family: own.family ?? family, path: own.path };
+    return installedFonts.find((f) => f.family.toLocaleLowerCase() === key) ?? null;
+  }
+
+  const subtitleFont = $derived(fontFile(String(subtitles['font'] ?? '')));
+  /** The chosen hook font, else the first font file directly in the fonts folder, as the core. */
+  const hookFont = $derived.by((): FontRef | null => {
+    const chosen = fontFile(String(titleOverlay['font'] ?? ''));
+    const first = fonts.find((f) => !f.name.includes('/'));
+    return chosen ?? (first ? { family: first.family ?? first.name, path: first.path } : null);
+  });
+
+  /** Font files being loaded; not state, only a guard against loading twice. */
+  const pending: string[] = [];
+  /** Load a font file into the webview for the previews, once. */
+  async function useFont(path: string) {
+    if (typeof FontFace === 'undefined' || loaded[path] || pending.includes(path)) return;
+    pending.push(path);
+    const family = `preview-font-${pending.length}`;
+    try {
+      document.fonts.add(await new FontFace(family, `url("${convertFileSrc(path)}")`).load());
+      loaded[path] = family;
+    } catch {
+      // not loadable in the webview; the preview uses the fallback
+    }
+  }
+
+  $effect(() => {
+    for (const font of [subtitleFont, hookFont]) if (font) void useFont(font.path);
+  });
 
   async function loadFonts() {
-    try {
-      fonts = (await assetsApi.list()).files.filter((f) => f.kind === 'font' && !f.problem);
-    } catch {
-      fonts = []; // the preview falls back to a system font
-    }
-    if (typeof FontFace === 'undefined') return;
-    for (const [i, font] of fonts.entries()) {
-      const family = `subtitle-font-${i}`;
-      try {
-        document.fonts.add(
-          await new FontFace(family, `url("${convertFileSrc(font.path)}")`).load(),
-        );
-        loaded[font.path] = family;
-      } catch {
-        // not loadable in the webview; the preview uses the fallback
-      }
-    }
+    const [own, system] = await Promise.all([
+      assetsApi.list().catch(() => null),
+      fontsApi.installed().catch(() => []),
+    ]);
+    // Without them the previews fall back to a system font
+    fonts = own ? own.files.filter((f) => f.kind === 'font' && !f.problem) : [];
+    installedFonts = system;
   }
 
   async function load() {
@@ -342,19 +372,16 @@
           />
           <code class="text-fg-muted text-xs">{ass}</code>
         {:else if f.type === 'font'}
-          {@const current = String(value(f.path) ?? '')}
-          <select
+          <FontPicker
             id={id(f.path)}
-            class="input w-48"
-            value={current}
-            aria-invalid={problem ? true : undefined}
-            aria-describedby={describedBy}
-            onchange={(e) => set(f.path, e.currentTarget.value)}
-          >
-            {#each [...new Set([...families, current])].filter(Boolean) as option (option)}
-              <option value={option}>{option}</option>
-            {/each}
-          </select>
+            value={String(value(f.path) ?? '')}
+            mine={families}
+            installed={installedFamilies}
+            autoLabel={f.auto ? t('settings.fonts.auto') : null}
+            {describedBy}
+            invalid={!!problem}
+            onchange={(family) => set(f.path, family)}
+          />
         {:else if f.type === 'folder'}
           {@const folder = String(value(f.path) ?? '')}
           <input
@@ -505,7 +532,12 @@
                 <p>{t('settings.hook_preview.hint')}</p>
                 <p>
                   {hookFont
-                    ? t('settings.hook_preview.font', { font: hookFont.family ?? hookFont.name })
+                    ? t(
+                        titleOverlay['font']
+                          ? 'settings.hook_preview.font_chosen'
+                          : 'settings.hook_preview.font',
+                        { font: hookFont.family },
+                      )
                     : t('settings.hook_preview.no_font')}
                 </p>
               </div>

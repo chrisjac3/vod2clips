@@ -19,8 +19,8 @@ export type FieldType =
   | { type: 'folder' }
   /** `HH:MM` (24 h). */
   | { type: 'time' }
-  /** A font family from the fonts in the assets (the current value stays selectable). */
-  | { type: 'font' };
+  /** A font family from the assets or the installed fonts (#162); `auto`: empty is allowed. */
+  | { type: 'font'; auto?: boolean };
 
 export type Field = { path: string } & FieldType;
 export type Group = { id: string; fields: Field[] };
@@ -161,6 +161,7 @@ export const GROUPS: Group[] = [
     fields: [
       p('title_overlay.enabled', bool),
       p('title_overlay.style', select('box', 'outline')),
+      p('title_overlay.font', { type: 'font', auto: true }),
       p('title_overlay.size', int(20, 400, 'px')),
       p('title_overlay.radius', int(0, undefined, 'px')),
       p('title_overlay.pad_x', int(0, undefined, 'px')),

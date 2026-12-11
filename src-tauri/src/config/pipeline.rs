@@ -212,6 +212,9 @@ pub struct TitleOverlay {
     pub pad_y: u32,
     pub position: String,
     pub gap: u32,
+    /// Font family of the hook (#162); empty: the first font in the assets, else Impact.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub font: String,
     #[serde(flatten)]
     pub extra: Extra,
 }
@@ -227,6 +230,7 @@ impl Default for TitleOverlay {
             pad_y: 14,
             position: "above".into(),
             gap: 14,
+            font: String::new(),
             extra: Extra::new(),
         }
     }

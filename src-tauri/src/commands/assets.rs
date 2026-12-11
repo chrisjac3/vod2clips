@@ -93,10 +93,17 @@ pub async fn assets_remove_folder(kind: Kind, folder: String) -> Result<(), Stri
     assets::remove_folder(&assets_dir()?, kind, &folder)
 }
 
-/// The fonts installed on this computer, one per family (#162).
+/// The fonts installed on this computer, one per family (#162). Their folders may be read by the
+/// webview, for the previews in the settings.
 #[tauri::command]
-pub async fn fonts_installed() -> Result<Vec<assets::InstalledFont>, String> {
+pub async fn fonts_installed(app: tauri::AppHandle) -> Result<Vec<assets::InstalledFont>, String> {
+    use tauri::Manager;
     let dirs = platform::current().font_dirs();
+    for dir in dirs.iter().filter(|d| d.is_dir()) {
+        if let Err(e) = app.asset_protocol_scope().allow_directory(dir, true) {
+            tracing::warn!("could not allow {} for font previews: {e}", dir.display());
+        }
+    }
     tokio::task::spawn_blocking(move || assets::installed_fonts(&dirs))
         .await
         .map_err(|e| e.to_string())

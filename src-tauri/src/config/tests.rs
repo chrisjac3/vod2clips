@@ -290,7 +290,12 @@ fn the_settings_page_covers_every_key() {
         &mut keys,
     );
     let missing: Vec<_> = keys.iter().filter(|k| !fields.contains(k)).collect();
-    let unknown: Vec<_> = fields.iter().filter(|f| !keys.contains(f)).collect();
+    // Stored only when set, so the defaults do not have them
+    let optional = ["pipeline.title_overlay.font"];
+    let unknown: Vec<_> = fields
+        .iter()
+        .filter(|f| !keys.contains(f) && !optional.contains(&f.as_str()))
+        .collect();
     assert!(missing.is_empty(), "keys without a field: {missing:?}");
     assert!(unknown.is_empty(), "fields without a key: {unknown:?}");
 }
@@ -329,5 +334,23 @@ fn cut_padding_must_leave_part_of_the_pause() {
             "pipeline.cuts.min_pause_seconds",
             "pipeline.cuts.padding_seconds"
         ]
+    );
+}
+
+#[test]
+fn the_hook_font_is_stored_only_when_chosen() {
+    let config = parse(json!({ "schema_version": 1 })).unwrap();
+    assert_eq!(config.pipeline.title_overlay.font, "");
+    let out = serde_json::to_value(&config).unwrap();
+    assert!(out["pipeline"]["title_overlay"].get("font").is_none());
+    let chosen = parse(json!({
+        "schema_version": 1,
+        "pipeline": { "title_overlay": { "font": "Arial" } }
+    }))
+    .unwrap();
+    assert_eq!(chosen.pipeline.title_overlay.font, "Arial");
+    assert_eq!(
+        serde_json::to_value(&chosen).unwrap()["pipeline"]["title_overlay"]["font"],
+        "Arial"
     );
 }

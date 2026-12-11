@@ -390,6 +390,14 @@ export const reviewApi = {
   save: (vodId: string, clips: ReviewClip[]) => invoke('review_save', { vodId, clips }),
 };
 
+/** A font installed on the computer (#162). */
+export type InstalledFont = { family: string; path: string };
+
+/** Fonts installed on the computer, one per family, sorted. */
+export const fontsApi = {
+  installed: () => invoke<InstalledFont[]>('fonts_installed'),
+};
+
 /** Music, sound effects, overlay and fonts in the app's assets folder (always copies). */
 export const assetsApi = {
   list: () => invoke<AssetsView>('assets_list'),
