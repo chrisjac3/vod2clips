@@ -29,11 +29,11 @@
     }
   }
 
-  /** One VOD: open its review. Several: the VOD list, where each has a Review button. */
+  /** One VOD: open its review. Several: the review tab lists them (#169). */
   function review() {
     const only = waiting.length === 1 ? waiting[0] : undefined;
     if (only) nav.openReview(only.id);
-    else nav.go('vods');
+    else nav.go('review');
   }
 
   const waitingText = $derived(
@@ -41,9 +41,7 @@
       ? t('clips.waiting.one', { title: waiting[0]?.title ?? '' })
       : t('clips.waiting.many', { n: waiting.length }),
   );
-  const reviewLabel = $derived(
-    waiting.length === 1 ? t('clips.waiting.open') : t('view.clips.action'),
-  );
+  const reviewLabel = $derived(t('clips.waiting.open'));
 
   const key = (c: ClipItem) => `${c.vod_id}/${c.index}`;
   /** Changes when the clip is rendered again (#150): the files keep their paths. */

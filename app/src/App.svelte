@@ -1,5 +1,6 @@
 <script lang="ts">
   import {
+    ClipboardCheck,
     Clapperboard,
     FolderOpen,
     LayoutDashboard,
@@ -18,6 +19,8 @@
   import { t } from './lib/i18n/index.svelte';
   import type { MessageKey } from './lib/i18n/messages';
   import LogsView from './lib/logs/LogsView.svelte';
+  import ReviewTab from './lib/review/ReviewTab.svelte';
+  import { waiting } from './lib/review/waiting.svelte';
   import { nav, type View } from './lib/nav.svelte';
   import { listenForNotifications } from './lib/notify.svelte';
   import { listenToTray, syncTray, trayState } from './lib/tray.svelte';
@@ -30,6 +33,7 @@
   const views: Record<View, { icon: typeof Settings; next?: View }> = {
     dashboard: { icon: LayoutDashboard, next: 'settings' },
     vods: { icon: ListVideo, next: 'settings' },
+    review: { icon: ClipboardCheck },
     clips: { icon: Clapperboard, next: 'vods' },
     assets: { icon: FolderOpen },
     settings: { icon: Settings },
@@ -38,7 +42,9 @@
 
   // Queue events also reach the status bar when the VODs view is not open.
   $effect(() => {
-    if (wizard.finished) void queue.start();
+    if (!wizard.finished) return;
+    void queue.start();
+    waiting.start();
   });
 
   // The tray follows the language and the queue; its actions and the notifications need a
@@ -80,6 +86,8 @@
           <DashboardView />
         {:else if nav.view === 'vods'}
           <VodsView />
+        {:else if nav.view === 'review'}
+          <ReviewTab />
         {:else if nav.view === 'logs'}
           <LogsView />
         {:else if nav.view === 'assets'}

@@ -254,7 +254,7 @@ describe('clips gallery', () => {
       return [];
     });
     await userEvent.setup().click(screen.getByRole('button', { name: 'Review now' }));
-    expect(nav.view).toBe('vods');
+    expect(nav.view).toBe('review');
     await waitFor(() => expect(opened).toBe('5'));
   });
 
@@ -270,7 +270,9 @@ describe('clips gallery', () => {
     expect(await screen.findByText('Clip title 1')).toBeInTheDocument();
     const hint = await screen.findByText('2 VODs are waiting for your review');
     expect(hint).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Go to VODs' })).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Review now' }));
+    expect(nav.view).toBe('review');
+    nav.go('clips');
 
     statuses = ['done', 'open'];
     emit('jobs://vods', [

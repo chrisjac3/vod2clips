@@ -24,13 +24,14 @@ afterEach(() => {
 });
 
 describe('app shell', () => {
-  it('shows the sidebar with all six views and marks the current one', () => {
+  it('shows the sidebar with all seven views and marks the current one', () => {
     render(App);
     const nav = screen.getByRole('navigation', { name: 'Main navigation' });
     const items = nav.querySelectorAll('button');
     expect([...items].map((b) => b.textContent?.trim())).toEqual([
       'Dashboard',
       'VODs',
+      'Review',
       'Clips',
       'Assets',
       'Settings',
