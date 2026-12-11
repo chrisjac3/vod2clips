@@ -151,6 +151,31 @@ describe('VODs view', () => {
     expect(screen.queryByText(/Rendering/)).not.toBeInTheDocument();
   });
 
+  it('shows the time left and the speed of a download in the job bar (#170)', async () => {
+    render(App);
+    await rows();
+    emit('jobs://state', { state: { state: 'running', vod_id: '3' }, pending: [] });
+    emit('jobs://events', [
+      { type: 'stage', vod: '3', name: 'download', state: 'start' },
+      { type: 'progress', vod: '3', stage: 'download', pct: 12 },
+    ]);
+    expect(await screen.findByText('Downloading · 12 %')).toBeInTheDocument();
+    emit('jobs://events', [
+      {
+        type: 'progress',
+        vod: '3',
+        stage: 'download',
+        pct: 30.2,
+        eta_s: 754,
+        speed: 8.44,
+        unit: 'MB/s',
+      },
+    ]);
+    expect(
+      await screen.findByText('Downloading · 30 % · 13 min left · 8.4 MB/s'),
+    ).toBeInTheDocument();
+  });
+
   it('does not process VODs of a running stream', async () => {
     const user = userEvent.setup();
     let queued: unknown;

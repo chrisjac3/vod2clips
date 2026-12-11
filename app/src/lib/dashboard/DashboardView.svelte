@@ -8,6 +8,7 @@
   import { i18n, t } from '../i18n/index.svelte';
   import { nav } from '../nav.svelte';
   import { queue } from '../vods/queue.svelte';
+  import { formatEta, formatSpeed } from '../vods/progress';
 
   let usage = $state<UsageSummary | null>(null);
   let error = $state('');
@@ -38,7 +39,10 @@
 
   async function loadVods() {
     const list = await vodsApi.list();
-    queue.titles = Object.fromEntries(list.vods.map((v) => [v.id, v.title]));
+    queue.titles = {
+      ...queue.titles,
+      ...Object.fromEntries(list.vods.map((v) => [v.id, v.title])),
+    };
     return list.vods;
   }
 
@@ -46,20 +50,6 @@
     act(async () => {
       notice = t('vods.queued_n', { n: await queue.processOpen(await loadVods()) });
     });
-
-  function eta(seconds: number): string {
-    const m = Math.round(seconds / 60);
-    if (m < 1) return t('dashboard.eta_soon');
-    return m < 60
-      ? t('dashboard.eta_min', { m })
-      : t('dashboard.eta_h', { h: Math.floor(m / 60), m: String(m % 60).padStart(2, '0') });
-  }
-
-  // The core reports `MB/s` while downloading and `x` (times real time) while transcribing.
-  function speed(value: number, unit: string | null | undefined): string {
-    const n = value.toLocaleString(i18n.locale, { maximumFractionDigits: 1 });
-    return unit === 'x' ? `${n}×` : `${n} ${unit ?? ''}`.trim();
-  }
 
   const numbers = $derived(new Intl.NumberFormat(i18n.locale, { notation: 'compact' }));
   const dollars = $derived(
@@ -127,10 +117,10 @@
             {progress ? t(`vods.stage.${progress.stage}`) : t('dashboard.starting')}
           </span>
           {#if progress?.speed != null}
-            <span class="text-fg-muted text-xs">{speed(progress.speed, progress.unit)}</span>
+            <span class="text-fg-muted text-xs">{formatSpeed(progress.speed, progress.unit)}</span>
           {/if}
           {#if progress?.eta_s != null}
-            <span class="text-fg-muted text-xs">{eta(progress.eta_s)}</span>
+            <span class="text-fg-muted text-xs">{formatEta(progress.eta_s)}</span>
           {/if}
           {#if progress?.pct != null}
             <span class="text-fg-muted ml-auto tabular-nums">{Math.round(progress.pct)} %</span>

@@ -10,6 +10,7 @@ import time
 from pathlib import Path
 
 from . import events
+from .rate import Rate
 from .util import ProgressBar, ffmpeg, ffprobe, fmt_duration, log, run, twitch_downloader
 
 
@@ -281,43 +282,55 @@ def _dir_size(path) -> int:
     return total
 
 
-def _download_with_progress(vod_id: str, cmd: list, tmp_dir) -> None:
-    """Starts the download and shows progress, time left and speed."""
+# How often the temp folder is measured for the download speed, in seconds.
+SPEED_INTERVAL = 2.0
+
+
+def _download_with_progress(vod_id: str, cmd: list, tmp_dir, clock=time.monotonic) -> None:
+    """Starts the download and shows progress, time left and speed.
+
+    Time left and speed come from the last seconds only (:class:`Rate`, #170), so a slow start or a
+    short stall does not throw them off; the last measured speed stays shown while downloading.
+    """
     bar = ProgressBar(f"VOD {vod_id}")
     state = {
         "label": "Start",
         "pct": 0.0,
-        "since": time.time(),
         "speed": "",
         "mbps": None,
         "step": 1,
         "steps": 1,
     }
+    progress = Rate(window=45.0, warmup=10.0, clock=clock)
+    written = Rate(window=10.0, warmup=SPEED_INTERVAL)  # measured in its own thread
     tail: list[str] = []
     logged = set()
     stop = threading.Event()
 
     def measure_speed() -> None:
-        last_size, last_t = _dir_size(tmp_dir), time.time()
-        while not stop.wait(5):
-            size, t = _dir_size(tmp_dir), time.time()
-            if state["label"] == "Download" and size >= last_size:
-                state["mbps"] = (size - last_size) / (t - last_t) / 1e6
-                state["speed"] = f"{state['mbps']:5.1f} MB/s"
-            last_size, last_t = size, t
+        while True:
+            if state["label"] == "Download":
+                written.add(_dir_size(tmp_dir))
+                rate = written.per_second()
+                if rate is not None:
+                    state["mbps"] = rate / 1e6
+                    state["speed"] = f"{state['mbps']:5.1f} MB/s"
+            if stop.wait(SPEED_INTERVAL):
+                return
 
     def render() -> None:
         pct = state["pct"]
-        elapsed = time.time() - state["since"]
-        eta = f"noch {fmt_duration(elapsed / pct * (100 - pct))}" if 1 <= pct < 100 else ""
-        bar.update(pct, state["label"], f"{eta}  {state['speed'] if state['label'] == 'Download' else ''}")
-        # Overall progress across TwitchDownloaderCLI's steps ("[2/4]"), ETA of the current step.
-        overall = (state["step"] - 1 + pct / 100) / state["steps"] * 100
+        progress.add(pct)
+        left = progress.eta(100.0) if pct < 100 else None
+        eta = f"noch {fmt_duration(left)}" if left is not None else ""
         downloading = state["label"] == "Download"
+        bar.update(pct, state["label"], f"{eta}  {state['speed'] if downloading else ''}")
+        # Overall progress across TwitchDownloaderCLI's steps ("[2/4]"), time left of the current step.
+        overall = (state["step"] - 1 + pct / 100) / state["steps"] * 100
         events.current().progress(
             "download",
             overall,
-            eta_s=elapsed / pct * (100 - pct) if 1 <= pct < 100 else None,
+            eta_s=left,
             speed=state["mbps"] if downloading else None,
             unit="MB/s" if downloading and state["mbps"] is not None else None,
         )
@@ -352,7 +365,8 @@ def _download_with_progress(vod_id: str, cmd: list, tmp_dir) -> None:
                 continue
             label = LABELS.get(m["label"].strip(), m["label"].strip())
             if label != state["label"]:
-                state.update(label=label, since=time.time(), pct=0.0)
+                state.update(label=label, pct=0.0)
+                progress.reset()
             state["pct"] = float(m["pct"])
             if m["steps"]:
                 state.update(step=int(m["step"]), steps=max(1, int(m["steps"])))
