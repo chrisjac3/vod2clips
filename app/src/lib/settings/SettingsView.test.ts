@@ -306,22 +306,88 @@ describe('settings view', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled());
   });
 
-  it('offers the fonts from the assets and previews the subtitles', async () => {
+  it('offers own and installed fonts with a search and previews the subtitles (#162)', async () => {
+    commands.set('fonts_installed', () => [
+      { family: 'Anton', path: 'C:/Windows/Fonts/anton.ttf' },
+      { family: 'Arial', path: 'C:/Windows/Fonts/arial.ttf' },
+      { family: 'Comic Sans MS', path: 'C:/Windows/Fonts/comic.ttf' },
+    ]);
     const user = userEvent.setup();
     render(App);
-    const font = await screen.findByLabelText('Font');
+    const preview = await screen.findByRole('img', { name: 'Subtitle preview' });
+    expect(preview).toHaveTextContent('THAT WAS');
+    const font = document.getElementById('set-pipeline-subtitles-font') as HTMLInputElement;
+    expect(font).toHaveRole('combobox');
+    expect(font).toHaveValue('Anton');
+
+    await user.click(font);
+    const list = screen.getByRole('listbox');
+    const names = (el: HTMLElement) =>
+      within(el)
+        .getAllByRole('option')
+        .map((o) => o.textContent?.trim());
     await waitFor(() =>
-      expect([...font.querySelectorAll('option')].map((o) => o.value)).toEqual([
-        'Anton',
-        'Bebas Neue',
+      expect(names(within(list).getByRole('group', { name: 'Installed fonts' }))).toEqual([
+        'Arial',
+        'Comic Sans MS',
       ]),
     );
-    const preview = screen.getByRole('img', { name: 'Subtitle preview' });
-    expect(preview).toHaveTextContent('THAT WAS');
+    expect(names(within(list).getByRole('group', { name: 'Your fonts' }))).toEqual([
+      'Anton',
+      'Bebas Neue',
+    ]);
+    expect(within(list).getByRole('option', { name: 'Anton' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+
+    await user.type(font, 'comic');
+    expect(names(screen.getByRole('listbox'))).toEqual(['Comic Sans MS']);
+    await user.keyboard('{Enter}');
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(font).toHaveValue('Comic Sans MS');
     expect(screen.queryByText(/No font named/)).not.toBeInTheDocument();
-    await user.selectOptions(font, 'Bebas Neue');
+    await user.click(font);
+    await user.type(font, 'zzz');
+    expect(screen.getByText('No font matches.')).toBeVisible();
+    await user.keyboard('{Escape}');
+    expect(font).toHaveValue('Comic Sans MS');
+
     await user.click(screen.getByRole('button', { name: 'Save' }));
-    expect((savedPipeline()['subtitles'] as Record<string, unknown>)['font']).toBe('Bebas Neue');
+    expect((savedPipeline()['subtitles'] as Record<string, unknown>)['font']).toBe('Comic Sans MS');
+  });
+
+  it('chooses the hook font or leaves it automatic (#162)', async () => {
+    commands.set('fonts_installed', () => [
+      { family: 'Arial', path: 'C:/Windows/Fonts/arial.ttf' },
+    ]);
+    const user = userEvent.setup();
+    render(App);
+    expect(
+      await screen.findByText('Font: Anton (the first font in Assets → Fonts).'),
+    ).toBeVisible();
+    const font = document.getElementById('set-pipeline-title_overlay-font') as HTMLInputElement;
+    expect(font).toHaveValue('Automatic');
+
+    await user.click(font);
+    expect(screen.getByRole('option', { name: 'Automatic' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await waitFor(() => expect(screen.getByRole('option', { name: 'Arial' })).toBeVisible());
+    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{Enter}');
+    expect(font).toHaveValue('Arial');
+    expect(screen.getByText('Font: Arial.')).toBeVisible();
+
+    await user.click(font);
+    await user.click(screen.getByRole('option', { name: 'Automatic' }));
+    expect(font).toHaveValue('Automatic');
+    await user.click(font);
+    await user.click(screen.getByRole('option', { name: 'Bebas Neue' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect((savedPipeline()['title_overlay'] as Record<string, unknown>)['font']).toBe(
+      'Bebas Neue',
+    );
   });
 
   it('shows the hook as set and follows a change at once (#165)', async () => {

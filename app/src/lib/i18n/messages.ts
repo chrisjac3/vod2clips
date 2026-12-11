@@ -587,7 +587,8 @@ export const en = {
   'settings.pipeline.subtitles.enabled': 'Subtitles',
   'settings.pipeline.subtitles.enabled.help': 'Burn the spoken words into the video.',
   'settings.pipeline.subtitles.font': 'Font',
-  'settings.pipeline.subtitles.font.help': 'Font name (family) from the fonts in the assets.',
+  'settings.pipeline.subtitles.font.help':
+    'A font from your assets or one installed on this computer. Type to search.',
   'settings.pipeline.subtitles.size': 'Size',
   'settings.pipeline.subtitles.size.help': 'Font size in the 1080×1920 video.',
   'settings.pipeline.subtitles.words_per_chunk': 'Words at a time',
@@ -621,6 +622,14 @@ export const en = {
     'Above or below the line between facecam and game.',
   'settings.pipeline.title_overlay.gap': 'Distance',
   'settings.pipeline.title_overlay.gap.help': 'Distance from that line.',
+  'settings.pipeline.title_overlay.font': 'Font',
+  'settings.pipeline.title_overlay.font.help':
+    'Automatic: the first font in Assets → Fonts, otherwise Impact. Type to search.',
+  'settings.fonts.mine': 'Your fonts',
+  'settings.fonts.installed': 'Installed fonts',
+  'settings.fonts.search': 'Search fonts',
+  'settings.fonts.none': 'No font matches.',
+  'settings.fonts.auto': 'Automatic',
   'settings.pipeline.audio.music': 'Music',
   'settings.pipeline.audio.music.help': 'Add background music from the assets.',
   'settings.pipeline.audio.music_always': 'Always music',
@@ -667,6 +676,7 @@ export const en = {
   'settings.hook_preview.hint':
     'Preview of the hook on the line between camera and game, with style, size, corners, padding, position and gap. Sizes are close to the video, not exact.',
   'settings.hook_preview.font': 'Font: {font} (the first font in Assets → Fonts).',
+  'settings.hook_preview.font_chosen': 'Font: {font}.',
   'settings.hook_preview.no_font': 'Font: Impact, as there is no font in Assets → Fonts.',
   'settings.preview.label': 'Subtitle preview',
   'settings.preview.sample': 'That was so close, we barely made it',
@@ -1279,7 +1289,8 @@ export const de: Messages = {
   'settings.pipeline.subtitles.enabled': 'Untertitel',
   'settings.pipeline.subtitles.enabled.help': 'Das Gesprochene ins Video einbrennen.',
   'settings.pipeline.subtitles.font': 'Schrift',
-  'settings.pipeline.subtitles.font.help': 'Schriftname (Familie) aus den Schriften in den Assets.',
+  'settings.pipeline.subtitles.font.help':
+    'Eine Schrift aus deinen Assets oder eine auf diesem Computer installierte. Zum Suchen tippen.',
   'settings.pipeline.subtitles.size': 'Größe',
   'settings.pipeline.subtitles.size.help': 'Schriftgröße im 1080×1920-Video.',
   'settings.pipeline.subtitles.words_per_chunk': 'Wörter gleichzeitig',
@@ -1313,6 +1324,14 @@ export const de: Messages = {
     'Über oder unter der Linie zwischen Facecam und Spiel.',
   'settings.pipeline.title_overlay.gap': 'Abstand',
   'settings.pipeline.title_overlay.gap.help': 'Abstand zu dieser Linie.',
+  'settings.pipeline.title_overlay.font': 'Schrift',
+  'settings.pipeline.title_overlay.font.help':
+    'Automatisch: die erste Schrift unter Assets → Schriften, sonst Impact. Zum Suchen tippen.',
+  'settings.fonts.mine': 'Deine Schriften',
+  'settings.fonts.installed': 'Installierte Schriften',
+  'settings.fonts.search': 'Schrift suchen',
+  'settings.fonts.none': 'Keine Schrift passt.',
+  'settings.fonts.auto': 'Automatisch',
   'settings.pipeline.audio.music': 'Musik',
   'settings.pipeline.audio.music.help': 'Hintergrundmusik aus den Assets hinzufügen.',
   'settings.pipeline.audio.music_always': 'Immer Musik',
@@ -1359,6 +1378,7 @@ export const de: Messages = {
   'settings.hook_preview.hint':
     'Vorschau des Hooks auf der Linie zwischen Kamera und Spiel, mit Stil, Größe, Ecken, Abstand innen, Position und Abstand. Größen sind nah am Video, aber nicht exakt.',
   'settings.hook_preview.font': 'Schrift: {font} (die erste Schrift unter Assets → Schriften).',
+  'settings.hook_preview.font_chosen': 'Schrift: {font}.',
   'settings.hook_preview.no_font':
     'Schrift: Impact, da unter Assets → Schriften keine Schrift liegt.',
   'settings.preview.label': 'Untertitel-Vorschau',
