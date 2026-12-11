@@ -92,9 +92,10 @@ def process_vod(
     video, chat_file, wav = d / "vod.mp4", d / "chat.json", d / "audio.wav"
     em = events.current()
     em.vod = vod_id  # reset by the caller once the VOD is finished or failed
-    # Re-rendering after the VOD was deleted: only each clip's section is downloaded (#128)
+    # Reviewing or re-rendering after the VOD was deleted: the stored transcript and selection are
+    # used and only each rendered clip's section is downloaded (#128)
     sections = (
-        bool(only)
+        (bool(only) or select_only)
         and not reselect
         and not video.exists()
         and (d / "transcript.json").exists()
@@ -111,7 +112,10 @@ def process_vod(
     if sections:
         em.stage("audio", "skip")
         samples = loud = chat = None
-        log.info("VOD %s was deleted: downloading only the sections of clips %s", vod_id, sorted(only or ()))
+        if only:
+            log.info("VOD %s was deleted: downloading only the sections of clips %s", vod_id, sorted(only))
+        else:
+            log.info("VOD %s was deleted: reviewing the stored selection", vod_id)
     else:
         with em.stage_span("audio"):
             analyze.extract_audio(video, wav)

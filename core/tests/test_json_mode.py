@@ -433,3 +433,26 @@ def test_shift_moves_clip_and_nearby_words():
     clip, moved = main.shift({"start": 30.0, "end": 40.0, "title": "t"}, words, 28)
     assert (clip["start"], clip["end"], clip["title"]) == (2.0, 12.0, "t")
     assert [(w["start"], w["word"]) for w in moved] == [(pytest.approx(2.2), " b")]
+
+
+def test_a_deleted_vod_is_reviewed_again_without_a_download(config, fake_pipeline, capsys, monkeypatch):
+    assert cli(["run", "--config", str(config), "--vod", VOD, "--json"]) == 0
+    capsys.readouterr()
+    (config.parent / "data" / VOD / "vod.mp4").unlink()  # as after a run with keep_vod = false
+
+    def full_download(*a):
+        raise AssertionError("the whole VOD must not be downloaded")
+
+    monkeypatch.setattr(twitch, "download_video", full_download)
+    assert cli(["run", "--config", str(config), "--vod", VOD, "--select-only", "--json"]) == 0
+    evs = parse(capsys.readouterr().out)
+    assert kinds(evs)[1:] == [
+        "stage:download:start",
+        "stage:download:end",
+        "stage:audio:skip",
+        "stage:transcribe:skip",
+        "stage:select:skip",
+        "selection_ready",
+        "done",
+    ]
+    assert next(e for e in evs if e["type"] == "selection_ready")["clips"] == 2
