@@ -86,9 +86,6 @@ pub fn pinned() -> Vec<Asset> {
             232_589,
             "face_detection_yunet_2023mar.onnx",
         ),
-        // The res10 SSD fallback face model (opencv_3rdparty, dnn_samples_face_detector_20170830,
-        // sha256 2a56a11a…2f2d, with opencv 4.13.0 samples/dnn/face_detector/deploy.prototxt) is
-        // left out until its license is confirmed: ADR 0008, no license file in that repository.
         file(
             "rnnoise",
             "cb-2018-08-28",
