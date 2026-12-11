@@ -393,6 +393,9 @@ export const en = {
   'settings.app.close_to_tray': 'Close to tray',
   'settings.app.close_to_tray.help':
     'Closing the window keeps VOD2Clips running in the notification area. Quit it from the tray menu.',
+  'settings.app.show_usage': 'Show usage on the dashboard',
+  'settings.app.show_usage.help':
+    'Tokens and API-equivalent cost of Claude Code on the dashboard. The usage log is written either way.',
   'settings.app.review_before_render': 'Review clips before rendering',
   'settings.app.review_before_render.help':
     'After choosing the clips the VOD waits under VODs with “To review”. You check start, end, hook, subtitles, music and effects there, then render.',
@@ -1050,6 +1053,9 @@ export const de: Messages = {
   'settings.app.close_to_tray': 'In den Infobereich schließen',
   'settings.app.close_to_tray.help':
     'Beim Schließen des Fensters läuft VOD2Clips im Infobereich der Taskleiste weiter. Beenden über das Tray-Menü.',
+  'settings.app.show_usage': 'Nutzung in der Übersicht anzeigen',
+  'settings.app.show_usage.help':
+    'Tokens und API-Gegenwert von Claude Code in der Übersicht. Das Nutzungsprotokoll wird immer geschrieben.',
   'settings.app.review_before_render': 'Clips vor dem Rendern prüfen',
   'settings.app.review_before_render.help':
     'Nach der Clip-Auswahl wartet das VOD unter VODs mit „Zu prüfen“. Dort prüfst du Start, Ende, Hook, Untertitel, Musik und Effekte und renderst dann.',

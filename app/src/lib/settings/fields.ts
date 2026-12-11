@@ -99,6 +99,7 @@ export const GROUPS: Group[] = [
     fields: [
       p('claude_model', select('sonnet', 'opus', 'haiku')),
       p('claude_timeout_seconds', int(30, undefined, 's')),
+      { path: 'app.show_usage', type: 'bool' },
     ],
   },
   {
@@ -205,6 +206,7 @@ export const APP_DEFAULTS: Record<string, unknown> = {
   'app.close_to_tray': false,
   'app.notifications': true,
   'app.review_before_render': false,
+  'app.show_usage': false,
   'app.daily_check': 'off',
   'app.daily_check_time': '06:00',
 };

@@ -327,6 +327,7 @@ export function installDevMocks() {
               notifications: true,
               daily_check: 'off',
               daily_check_time: '06:00',
+              show_usage: params.get('usage') === 'on', // `?usage=on` shows the usage cards (#166)
             },
             pipeline: { ...pipelineDefaults, channel: 'examplechannel' },
           },

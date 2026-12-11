@@ -66,6 +66,7 @@ export type Config = {
     data_dir: string;
     close_to_tray?: boolean;
     review_before_render?: boolean;
+    show_usage?: boolean;
     notifications?: boolean;
     daily_check?: 'off' | 'task' | 'autostart';
     daily_check_time?: string;

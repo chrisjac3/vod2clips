@@ -40,6 +40,10 @@ impl Default for Config {
 /// Settings of the app itself (not passed to the core).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent on/off settings stored as JSON booleans"
+)]
 pub struct App {
     /// UI language `de` or `en`; empty follows the OS.
     pub locale: String,
@@ -58,6 +62,8 @@ pub struct App {
     pub daily_check_time: String,
     /// Stop after the selection so the clips can be reviewed before rendering (#33).
     pub review_before_render: bool,
+    /// The dashboard shows Claude Code's token usage (#166); the usage log is written either way.
+    pub show_usage: bool,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
@@ -97,6 +103,7 @@ impl Default for App {
             daily_check: DailyCheck::Off,
             daily_check_time: "06:00".into(),
             review_before_render: false,
+            show_usage: false,
             extra: Map::new(),
         }
     }

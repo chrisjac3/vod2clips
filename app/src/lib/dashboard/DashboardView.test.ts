@@ -65,6 +65,7 @@ beforeEach(() => {
     live: [],
     vods: [],
   }));
+  showUsage(true);
   commands.set('usage_summary', () => ({
     current_run: null,
     last_5h: totals(2, 0.42),
@@ -73,6 +74,16 @@ beforeEach(() => {
   }));
 });
 
+/** The usage cards are opt-in (#166). */
+function showUsage(on: boolean) {
+  commands.set('settings_load', () => ({
+    config: { schema_version: 1, app: { show_usage: on }, pipeline: { channel: 'c' } },
+    problems: [],
+    exists: true,
+    path: '',
+  }));
+}
+
 describe('dashboard', () => {
   it('shows an empty state with usage cards when nothing runs', async () => {
     render(App);
@@ -80,6 +91,24 @@ describe('dashboard', () => {
     expect(await screen.findByText('Last 7 days')).toBeInTheDocument();
     expect(screen.getByText('Calls: 12 · $2.50')).toBeInTheDocument();
     expect(screen.getByText('Current run').parentElement).toHaveTextContent('—');
+  });
+
+  it('hides the usage cards and loads no usage unless they are turned on (#166)', async () => {
+    showUsage(false);
+    const summary = vi.fn(() => null);
+    commands.set('usage_summary', summary);
+    commands.set('settings_load', () => ({
+      config: { schema_version: 1, app: {}, pipeline: { channel: 'c' } }, // older settings file
+      problems: [],
+      exists: true,
+      path: '',
+    }));
+    render(App);
+    expect(await screen.findByText('Nothing is running')).toBeInTheDocument();
+    emit('jobs://state', running);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByText('Claude Code usage')).not.toBeInTheDocument();
+    expect(summary).not.toHaveBeenCalled();
   });
 
   it('processes all open VODs, oldest first and without live ones', async () => {
