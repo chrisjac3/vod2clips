@@ -1,6 +1,7 @@
 // The job queue as the whole app sees it: queue state, the running VOD's progress and status
 // changes, fed by the backend's `jobs://…` events.
 import {
+  eventJobId,
   onCoreEvents,
   onJobsState,
   onVodChanges,
@@ -12,6 +13,7 @@ import {
 } from '../api';
 
 export type Progress = {
+  /** The VOD id or `clip:<slug>`. */
   vod: string;
   stage: StageName;
   pct: number | null;
@@ -27,7 +29,7 @@ class QueueStore {
   refreshed = false;
   /** VODs of a stream that is still running (from the last refresh); never queued. */
   live = $state<string[]>([]);
-  /** Titles of known VODs, for the status bar. */
+  /** Titles of known VODs and Twitch clips (`clip:<slug>`), for the status bar. */
   titles = $state<Record<string, string>>({});
   #changeListeners = new Set<(changes: VodChange[]) => void>();
   #started: Promise<void> | null = null;
@@ -55,12 +57,13 @@ class QueueStore {
       }),
       onCoreEvents((batch) => {
         for (const e of batch) {
-          if (!e.vod) continue;
+          const id = eventJobId(e);
+          if (!id) continue;
           if (e.type === 'stage' && e.state === 'start') {
-            this.progress = { vod: e.vod, stage: e.name, pct: null };
+            this.progress = { vod: id, stage: e.name, pct: null };
           } else if (e.type === 'progress') {
             this.progress = {
-              vod: e.vod,
+              vod: id,
               stage: e.stage,
               pct: e.pct,
               eta_s: e.eta_s,
