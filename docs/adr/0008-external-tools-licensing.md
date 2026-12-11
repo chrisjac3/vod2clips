@@ -8,7 +8,7 @@
   - ffmpeg (GPL build; a system ffmpeg ≥ 6 with `libass`, `arnndn`, `sidechaincompress` may be used instead)
     - macOS (#37, maintainer decision 2026-12-10): no ffmpeg is downloaded, because there is no GitHub-Releases build. The installed ffmpeg is used; the app adds Homebrew's folders to its `PATH`, with the keg-only `ffmpeg-full` first (Homebrew's plain `ffmpeg` lacks `libass`). The setup wizard asks for `brew install ffmpeg-full` when no usable ffmpeg is found.
   - TwitchDownloaderCLI (MIT, GitHub Releases, Windows x64 zip)
-  - Face models: YuNet `face_detection_yunet_2023mar.onnx` (primary), res10 SSD (fallback)
+  - Face model: YuNet `face_detection_yunet_2023mar.onnx`; without it the OpenCV Haar cascade. The res10 SSD fallback was dropped on 2026-12-11 (maintainer decision): its repository has no license file, and with YuNet always installed it was never used.
   - RNNoise model for `denoise.mode = strong`
   - Whisper models via faster-whisper / Hugging Face on first transcription
 - Python packages (yt-dlp, faster-whisper, numpy, opencv-python-headless, pillow) come from PyPI through `uv.lock`.

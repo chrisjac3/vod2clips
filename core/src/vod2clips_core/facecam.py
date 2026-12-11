@@ -17,8 +17,6 @@ from .util import ffmpeg, ffprobe, log, run
 
 DW, DH = 960, 540  # analysis resolution
 YUNET = "face_detection_yunet_2023mar.onnx"
-RES10 = "res10_300x300_ssd_iter_140000.caffemodel"
-RES10_CFG = "deploy.prototxt"
 
 
 @lru_cache(maxsize=4)
@@ -46,13 +44,11 @@ class Detector:
         import cv2
 
         self.cv2, self.min_score = cv2, min_score
-        self.yunet = self.res10 = self.haar = None
+        self.yunet = self.haar = None
         models = paths.current().models
-        yunet, res10, res10_cfg = models / YUNET, models / RES10, models / RES10_CFG
+        yunet = models / YUNET
         if yunet.exists():
             self.yunet = cv2.FaceDetectorYN.create(str(yunet), "", (DW, DH), min_score, 0.3, 50)
-        elif res10.exists() and res10_cfg.exists():
-            self.res10 = cv2.dnn.readNetFromCaffe(str(res10_cfg), str(res10))
         else:
             log.warning("No face model in %s, using the Haar cascade (unreliable)", models)
             self.haar = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
@@ -64,17 +60,6 @@ class Detector:
             if det is None:
                 return []
             return [(float(d[0]), float(d[1]), float(d[2]), float(d[3]), float(d[-1])) for d in det]
-        if self.res10 is not None:
-            # Full analysis resolution as network input, so small overlay faces are detected
-            self.res10.setInput(self.cv2.dnn.blobFromImage(img, 1.0, (DW, DH), (104, 177, 123)))
-            out = []
-            for d in self.res10.forward()[0, 0]:
-                if d[2] < max(0.5, self.min_score - 0.2):
-                    continue
-                x0, y0, x1, y1 = d[3] * DW, d[4] * DH, d[5] * DW, d[6] * DH
-                if x1 - x0 > 8 and y1 - y0 > 8:
-                    out.append((float(x0), float(y0), float(x1 - x0), float(y1 - y0), float(d[2])))
-            return out
         gray = self.cv2.cvtColor(img, self.cv2.COLOR_BGR2GRAY)
         found = self.haar.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=6, minSize=(24, 24))
         return [(float(x), float(y), float(w), float(h), 1.0) for x, y, w, h in found]

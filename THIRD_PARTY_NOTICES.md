@@ -15,8 +15,6 @@ These files are not part of the installer. The app downloads them from their pub
 
 FFmpeg is called as an external program and is not linked into VOD2Clips. The archive's `LICENSE` file is unpacked next to `ffmpeg.exe`. Users can replace the build with their own FFmpeg 6 or newer that has the `ass`, `arnndn` and `sidechaincompress` filters.
 
-**Pending:** The res10 SSD face model (`res10_300x300_ssd_iter_140000.caffemodel`, OpenCV DNN sample, fallback when YuNet finds no face) is not included. Its repository has no license file, so it will be added only after the maintainer has confirmed its license.
-
 ## Downloaded on first transcription
 
 `faster-whisper` loads the Whisper model from Hugging Face into its own cache:

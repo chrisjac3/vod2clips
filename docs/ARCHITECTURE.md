@@ -52,7 +52,7 @@ and their reasons live in [`docs/adr/`](adr/).
 3. Audio extraction (16 kHz mono WAV, memory-mapped), loudness per second, chat score (regex reactions, 6 s chat delay), candidate windows, "heat" minutes.
 4. Transcription: faster-whisper `large-v3-turbo` on CUDA (full VOD) or `small` int8 on CPU (candidates only), word timestamps.
 5. Selection: `claude -p --output-format json --tools "" --no-session-persistence --max-turns 1`; normalization to word boundaries; fill-up from signal peaks; if Claude fails, the VOD stays open and no further VODs start.
-6. Facecam: YuNet → res10 SSD → Haar fallback chain, activity map for overlay edges, inset fix, fullcam / split / blur segments.
+6. Facecam: YuNet, Haar cascade as fallback, activity map for overlay edges, inset fix, fullcam / split / blur segments.
 7. Render: ffmpeg 1080×1920, ASS subtitles (word highlight), rounded hook PNG, brand overlay in split layout only, denoise, loudnorm −14 LUFS; second pass adds music (−30 LUFS, sidechain ducking) and SFX. Both versions per clip.
 8. Resolve package per clip plus import script; per-VOD lock; delete video and WAV at the end when `keep_vod` is false.
 
