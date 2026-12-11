@@ -176,6 +176,26 @@ describe('VODs view', () => {
     ).toBeInTheDocument();
   });
 
+  it('shows the steps of the run with the done ones and how many are left (#171)', async () => {
+    render(App);
+    await rows();
+    emit('jobs://state', {
+      state: { state: 'running', vod_id: '3', select_only: true },
+      pending: [],
+    });
+    emit('jobs://events', [
+      { type: 'stage', vod: '3', name: 'download', state: 'start' },
+      { type: 'stage', vod: '3', name: 'download', state: 'end' },
+      { type: 'stage', vod: '3', name: 'audio', state: 'start' },
+    ]);
+    expect(await screen.findByText('Step 2 of 4')).toBeInTheDocument();
+    expect(screen.getByText('Download: done')).toBeInTheDocument();
+    expect(screen.getByText('Choose clips: still to come')).toBeInTheDocument();
+
+    emit('jobs://state', idle);
+    await waitFor(() => expect(screen.queryByText(/Step \d of/)).not.toBeInTheDocument());
+  });
+
   it('does not process VODs of a running stream', async () => {
     const user = userEvent.setup();
     let queued: unknown;

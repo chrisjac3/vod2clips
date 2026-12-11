@@ -11,6 +11,7 @@ import {
   type Vod,
   type VodChange,
 } from '../api';
+import { RunSteps, type Step } from './steps';
 
 export type Progress = {
   /** The VOD id or `clip:<slug>`. */
@@ -23,7 +24,17 @@ export type Progress = {
 };
 
 class QueueStore {
-  jobs = $state<JobsSnapshot>({ state: { state: 'idle' }, pending: [] });
+  #jobs = $state<JobsSnapshot>({ state: { state: 'idle' }, pending: [] });
+
+  get jobs(): JobsSnapshot {
+    return this.#jobs;
+  }
+
+  /** Also set by views with the answer of a queue command. */
+  set jobs(next: JobsSnapshot) {
+    this.#jobs = next;
+    this.#followRun();
+  }
   progress = $state<Progress | null>(null);
   /** The VOD list was fetched from Twitch in this session; later it updates from events. */
   refreshed = false;
@@ -31,6 +42,11 @@ class QueueStore {
   live = $state<string[]>([]);
   /** Titles of known VODs and Twitch clips (`clip:<slug>`), for the status bar. */
   titles = $state<Record<string, string>>({});
+  /** The running job's steps (#171): done, skipped, current, still to come. */
+  steps = $state<Step[]>([]);
+  /** 1-based number of the current step in {@link steps}. */
+  stepPosition = $state(0);
+  #run: RunSteps | null = null;
   #changeListeners = new Set<(changes: VodChange[]) => void>();
   #started: Promise<void> | null = null;
 
@@ -38,6 +54,39 @@ class QueueStore {
   get runningId(): string | null {
     const s = this.jobs.state;
     return s.state === 'running' || s.state === 'stopping' ? s.vod_id : null;
+  }
+
+  /** Start following the steps of a newly running job; keep them while it runs. */
+  #followRun() {
+    const s = this.jobs.state;
+    const id = this.runningId;
+    if (!id) {
+      if (this.#run) {
+        this.#run = null;
+        this.#publishSteps();
+      }
+      return;
+    }
+    if (this.#run?.jobId === id) return;
+    const selectOnly = (s.state === 'running' || s.state === 'stopping') && !!s.select_only;
+    this.#run = new RunSteps(id, selectOnly);
+    this.#publishSteps();
+  }
+
+  #stage(id: string, name: StageName, state: 'start' | 'end' | 'skip') {
+    if (this.#run?.jobId !== id) {
+      const s = this.jobs.state;
+      const selectOnly =
+        (s.state === 'running' || s.state === 'stopping') && s.vod_id === id && !!s.select_only;
+      this.#run = new RunSteps(id, selectOnly);
+    }
+    this.#run.apply(name, state);
+    this.#publishSteps();
+  }
+
+  #publishSteps() {
+    this.steps = this.#run?.steps ?? [];
+    this.stepPosition = this.#run?.position ?? 0;
   }
 
   /** Subscribe to the backend once; later calls return the same promise. */
@@ -59,6 +108,7 @@ class QueueStore {
         for (const e of batch) {
           const id = eventJobId(e);
           if (!id) continue;
+          if (e.type === 'stage') this.#stage(id, e.name, e.state);
           if (e.type === 'stage' && e.state === 'start') {
             this.progress = { vod: id, stage: e.name, pct: null };
           } else if (e.type === 'progress') {
@@ -114,6 +164,9 @@ class QueueStore {
   reset() {
     this.jobs = { state: { state: 'idle' }, pending: [] };
     this.progress = null;
+    this.#run = null;
+    this.steps = [];
+    this.stepPosition = 0;
     this.titles = {};
     this.refreshed = false;
     this.live = [];

@@ -1,0 +1,68 @@
+// The steps of the running job as a stepper (#171): which are done, skipped, running or still to
+// come, from the core's `stage` events.
+import type { StageName } from '../api';
+
+export type StepState = 'done' | 'skipped' | 'current' | 'todo';
+export type Step = { stage: StageName; state: StepState };
+
+/** A VOD run in the core's order. The facecam is found inside `render`. */
+const VOD: StageName[] = [
+  'download',
+  'audio',
+  'transcribe',
+  'select',
+  'render',
+  'resolve',
+  'cleanup',
+];
+/** `--select-only` stops after choosing the clips, for the review. */
+const SELECT_ONLY: StageName[] = ['download', 'audio', 'transcribe', 'select'];
+/** A Twitch clip (#136) is the selection itself and keeps nothing to clean up. */
+const TWITCH_CLIP: StageName[] = ['download', 'audio', 'transcribe', 'render', 'resolve'];
+
+/** The steps a job will go through. */
+export function planFor(jobId: string, selectOnly: boolean): StageName[] {
+  if (jobId.startsWith('clip:')) return TWITCH_CLIP;
+  return selectOnly ? SELECT_ONLY : VOD;
+}
+
+/** Follows the `stage` events of one job. */
+export class RunSteps {
+  readonly jobId: string;
+  readonly plan: StageName[];
+  #states = new Map<StageName, StepState>();
+
+  constructor(jobId: string, selectOnly: boolean) {
+    this.jobId = jobId;
+    this.plan = planFor(jobId, selectOnly);
+  }
+
+  /** A `stage` event; stages outside the plan (e.g. `list`) are ignored. */
+  apply(stage: StageName, state: 'start' | 'end' | 'skip') {
+    const at = this.plan.indexOf(stage);
+    if (at < 0) return;
+    if (state === 'start') {
+      // A later step started: earlier ones that never reported ran without events or were left out
+      // (e.g. no Resolve export), and count as skipped.
+      for (const earlier of this.plan.slice(0, at)) {
+        const s = this.#states.get(earlier);
+        if (s === undefined) this.#states.set(earlier, 'skipped');
+        else if (s === 'current') this.#states.set(earlier, 'done');
+      }
+    }
+    this.#states.set(stage, state === 'start' ? 'current' : state === 'end' ? 'done' : 'skipped');
+  }
+
+  get steps(): Step[] {
+    return this.plan.map((stage) => ({ stage, state: this.#states.get(stage) ?? 'todo' }));
+  }
+
+  /** 1-based number of the step running now, or of the next one to come. */
+  get position(): number {
+    const steps = this.steps;
+    const current = steps.findIndex((s) => s.state === 'current');
+    if (current >= 0) return current + 1;
+    const next = steps.findIndex((s) => s.state === 'todo');
+    return next >= 0 ? next + 1 : steps.length;
+  }
+}

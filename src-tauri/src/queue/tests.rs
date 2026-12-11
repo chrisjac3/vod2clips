@@ -81,7 +81,13 @@ fn stop_leaves_every_vod_resumable() {
         statuses(&waiting),
         [("2", VodStatus::Open), ("3", VodStatus::Open)]
     );
-    assert_eq!(q.state(), &QueueState::Stopping { vod_id: "1".into() });
+    assert_eq!(
+        q.state(),
+        &QueueState::Stopping {
+            vod_id: "1".into(),
+            select_only: false
+        }
+    );
     assert!(q.start_next().is_none());
 
     let running = q.finish(Outcome::Cancelled);
@@ -335,8 +341,20 @@ fn a_waiting_job_grows_to_cover_a_second_request() {
 
 #[test]
 fn a_select_only_run_ends_in_review() {
-    let mut q = queue_of(&["1"]);
+    let mut q = Queue::default();
+    q.enqueue(Job {
+        select_only: true,
+        ..job("1")
+    });
     q.start_next().unwrap();
+    assert_eq!(
+        *q.state(),
+        QueueState::Running {
+            vod_id: "1".into(),
+            select_only: true
+        },
+        "the UI learns that this run ends after the selection"
+    );
     let changes = q.finish(Outcome::SelectionReady);
     assert_eq!(statuses(&changes), [("1", VodStatus::Review)]);
     assert_eq!(*q.state(), QueueState::Idle);

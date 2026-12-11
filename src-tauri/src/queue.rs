@@ -84,10 +84,13 @@ pub enum QueueState {
     Idle,
     Running {
         vod_id: String,
+        /// The run stops after choosing the clips (`--select-only`); the UI shows fewer steps.
+        select_only: bool,
     },
     /// Stop was requested; the core is finishing its current step.
     Stopping {
         vod_id: String,
+        select_only: bool,
     },
     /// Claude was unavailable; nothing starts until [`Queue::resume`].
     Paused {
@@ -167,7 +170,9 @@ impl Queue {
 
     fn running(&self) -> Option<&str> {
         match &self.state {
-            QueueState::Running { vod_id } | QueueState::Stopping { vod_id } => Some(vod_id),
+            QueueState::Running { vod_id, .. } | QueueState::Stopping { vod_id, .. } => {
+                Some(vod_id)
+            }
             _ => None,
         }
     }
@@ -195,6 +200,7 @@ impl Queue {
         let job = self.pending.pop_front()?;
         self.state = QueueState::Running {
             vod_id: job.vod_id.clone(),
+            select_only: job.select_only,
         };
         let change = Change::to(&job.vod_id, VodStatus::Running);
         Some((job, change))
@@ -203,9 +209,14 @@ impl Queue {
     /// Stop: waiting VODs go back to `open`; the running one is told to stop (the caller cancels
     /// the core) and also ends up `open` once its [`Outcome::Cancelled`] arrives.
     pub fn stop(&mut self) -> Vec<Change> {
-        if let QueueState::Running { vod_id } = &self.state {
+        if let QueueState::Running {
+            vod_id,
+            select_only,
+        } = &self.state
+        {
             self.state = QueueState::Stopping {
                 vod_id: vod_id.clone(),
+                select_only: *select_only,
             };
         }
         self.drain_to_open()

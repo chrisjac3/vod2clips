@@ -132,7 +132,10 @@ async fn stop_signals_the_running_job_and_releases_the_rest() {
     assert_eq!(store.take(), [s("2", VodStatus::Open)]);
     assert_eq!(
         q.snapshot().state,
-        QueueState::Stopping { vod_id: "1".into() }
+        QueueState::Stopping {
+            vod_id: "1".into(),
+            select_only: false
+        }
     );
 
     first.finish.send(Outcome::Cancelled).unwrap();

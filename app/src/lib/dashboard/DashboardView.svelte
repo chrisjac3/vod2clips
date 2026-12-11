@@ -9,6 +9,7 @@
   import { nav } from '../nav.svelte';
   import { queue } from '../vods/queue.svelte';
   import { formatEta, formatSpeed } from '../vods/progress';
+  import RunStepper from '../vods/RunStepper.svelte';
 
   let usage = $state<UsageSummary | null>(null);
   let error = $state('');
@@ -140,6 +141,7 @@
           ></div>
         </div>
       </div>
+      <RunStepper steps={queue.steps} position={queue.stepPosition} />
       {#if jobs.pending.length}
         <p class="text-fg-muted text-xs">{t('vods.waiting', { n: jobs.pending.length })}</p>
       {/if}

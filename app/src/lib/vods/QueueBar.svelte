@@ -4,6 +4,7 @@
   import { t } from '../i18n/index.svelte';
   import { formatEta, formatSpeed } from './progress';
   import { queue } from './queue.svelte';
+  import RunStepper from './RunStepper.svelte';
 
   let { onerror }: { onerror: (message: string) => void } = $props();
 
@@ -50,6 +51,7 @@
         </p>
       {/if}
     </div>
+    <RunStepper steps={queue.steps} position={queue.stepPosition} compact />
     {#if jobs.pending.length}
       <p class="text-fg-muted text-xs">{t('vods.waiting', { n: jobs.pending.length })}</p>
     {/if}

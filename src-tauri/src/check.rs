@@ -197,7 +197,13 @@ mod tests {
     fn the_check_is_done_when_the_queue_is_empty_or_paused() {
         assert!(is_done(&QueueState::Idle, 0));
         assert!(!is_done(&QueueState::Idle, 1));
-        assert!(!is_done(&QueueState::Running { vod_id: "1".into() }, 0));
+        assert!(!is_done(
+            &QueueState::Running {
+                vod_id: "1".into(),
+                select_only: false
+            },
+            0
+        ));
         assert!(is_done(
             &QueueState::Paused {
                 reason: "claude".into()
