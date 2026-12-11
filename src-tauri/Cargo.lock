@@ -4857,7 +4857,7 @@ version = "0.1.0-beta.1"
 dependencies = [
  "anyhow",
  "apple-native-keyring-store",
- "base64 0.22.1",
+ "base64 0.23.1",
  "chrono",
  "chrono-tz",
  "flate2",
