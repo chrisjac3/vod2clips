@@ -476,8 +476,22 @@ export const en = {
   'settings.pipeline.transcribe_mode': 'What is transcribed',
   'settings.pipeline.transcribe_mode.help':
     'full: the whole VOD. candidates: only the pre-selected moments. auto: the whole VOD on a graphics card, only the candidates on the processor.',
+  'settings.recommended': '{option} (recommended)',
+  'settings.whisper.large-v3':
+    'large-v3: the most accurate, also for names and slang. Slowest; download ~3 GB, needs ~5 GB of graphics memory.',
+  'settings.whisper.large-v3-turbo':
+    'large-v3-turbo: nearly as accurate as large-v3 and several times faster. Download ~1.6 GB, ~3 GB of graphics memory.',
+  'settings.whisper.medium':
+    'medium: good accuracy, noticeably slower than small on the CPU. Download ~1.5 GB.',
+  'settings.whisper.small':
+    'small: fast enough on the CPU, makes more mistakes with names and fast speech. Download ~0.5 GB.',
+  'settings.whisper.base':
+    'base: very fast and small (~150 MB), only for a quick first try; many mistakes.',
+  'settings.whisper.custom':
+    'A model set by hand in the settings file. It is used as it is; a new model downloads on the next run.',
   'settings.pipeline.whisper_model': 'Model (GPU)',
-  'settings.pipeline.whisper_model.help': 'Whisper model on an NVIDIA graphics card.',
+  'settings.pipeline.whisper_model.help':
+    'Whisper model on an NVIDIA graphics card. A model you have not used yet downloads on the next run.',
   'settings.pipeline.whisper_model_cpu': 'Model (CPU)',
   'settings.pipeline.whisper_model_cpu.help':
     'Smaller model for computers without a suitable graphics card.',
@@ -1140,8 +1154,22 @@ export const de: Messages = {
   'settings.pipeline.transcribe_mode': 'Was transkribiert wird',
   'settings.pipeline.transcribe_mode.help':
     'full: das ganze VOD. candidates: nur die vorausgewählten Momente. auto: mit Grafikkarte das ganze VOD, auf dem Prozessor nur die Kandidaten.',
+  'settings.recommended': '{option} (empfohlen)',
+  'settings.whisper.large-v3':
+    'large-v3: am genauesten, auch bei Namen und Slang. Am langsamsten; Download ca. 3 GB, braucht ca. 5 GB Grafikspeicher.',
+  'settings.whisper.large-v3-turbo':
+    'large-v3-turbo: fast so genau wie large-v3 und mehrfach schneller. Download ca. 1,6 GB, ca. 3 GB Grafikspeicher.',
+  'settings.whisper.medium':
+    'medium: gute Genauigkeit, auf der CPU deutlich langsamer als small. Download ca. 1,5 GB.',
+  'settings.whisper.small':
+    'small: auf der CPU schnell genug, macht mehr Fehler bei Namen und schnellem Sprechen. Download ca. 0,5 GB.',
+  'settings.whisper.base':
+    'base: sehr schnell und klein (ca. 150 MB), nur für einen schnellen ersten Test; viele Fehler.',
+  'settings.whisper.custom':
+    'Ein von Hand in der Einstellungsdatei gesetztes Modell. Es wird so verwendet; ein neues Modell wird beim nächsten Lauf geladen.',
   'settings.pipeline.whisper_model': 'Modell (GPU)',
-  'settings.pipeline.whisper_model.help': 'Whisper-Modell auf einer NVIDIA-Grafikkarte.',
+  'settings.pipeline.whisper_model.help':
+    'Whisper-Modell auf einer NVIDIA-Grafikkarte. Ein noch nicht genutztes Modell wird beim nächsten Lauf geladen.',
   'settings.pipeline.whisper_model_cpu': 'Modell (CPU)',
   'settings.pipeline.whisper_model_cpu.help':
     'Kleineres Modell für Rechner ohne passende Grafikkarte.',

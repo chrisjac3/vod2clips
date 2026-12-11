@@ -55,6 +55,12 @@
     return key in en ? t(key) : option;
   }
 
+  /** The description of the chosen option; a value set by hand in the settings file has none. */
+  function about(prefix: string, option: string): string {
+    const key = `${prefix}.${option}`;
+    return key in en ? t(key) : t(`${prefix}.custom`);
+  }
+
   const dirty = $derived(draft !== null && JSON.stringify(draft) !== baseline);
   const localCount = $derived(Object.keys(local).length);
   const allFields = GROUPS.flatMap((g) => g.fields);
@@ -256,7 +262,7 @@
   {@const problem = local[f.path]
     ? t(local[f.path]?.key ?? '', local[f.path]?.values ?? {})
     : fieldProblem(f)}
-  {@const describedBy = `${id(f.path)}-help${problem ? ` ${id(f.path)}-err` : ''}`}
+  {@const describedBy = `${id(f.path)}-help${f.type === 'select' && f.about ? ` ${id(f.path)}-about` : ''}${problem ? ` ${id(f.path)}-err` : ''}`}
   <div class="grid grid-cols-[minmax(0,16rem)_minmax(0,1fr)] items-start gap-x-6 gap-y-1 py-3">
     {#if f.type === 'bool'}
       <span class="text-fg pt-0.5 text-sm" id="{id(f.path)}-label">{t(`settings.${f.path}`)}</span>
@@ -295,14 +301,18 @@
           {@const current = String(value(f.path) ?? '')}
           <select
             id={id(f.path)}
-            class="input w-48"
+            class="input {f.recommended ? 'w-64' : 'w-48'}"
             value={current}
             aria-invalid={problem ? true : undefined}
             aria-describedby={describedBy}
             onchange={(e) => set(f.path, e.currentTarget.value)}
           >
             {#each [...new Set([...f.options, current])].filter(Boolean) as option (option)}
-              <option value={option}>{optionLabel(f.path, option)}</option>
+              <option value={option}>
+                {option === f.recommended
+                  ? t('settings.recommended', { option: optionLabel(f.path, option) })
+                  : optionLabel(f.path, option)}
+              </option>
             {/each}
           </select>
         {:else if f.type === 'list'}
@@ -382,6 +392,11 @@
     <p id="{id(f.path)}-help" class="text-fg-muted col-start-2 text-xs">
       {t(`settings.${f.path}.help`)}
     </p>
+    {#if f.type === 'select' && f.about}
+      <p id="{id(f.path)}-about" class="text-fg col-start-2 text-xs">
+        {about(f.about, String(value(f.path) ?? ''))}
+      </p>
+    {/if}
     {#if problem}
       <p id="{id(f.path)}-err" class="text-danger col-start-2 text-xs">{problem}</p>
     {/if}

@@ -6,7 +6,14 @@ export type FieldType =
   | { type: 'int'; min?: number; max?: number; unit?: string }
   | { type: 'float'; min: number; max: number; step: number; unit?: string }
   | { type: 'bool' }
-  | { type: 'select'; options: readonly string[] }
+  | {
+      type: 'select';
+      options: readonly string[];
+      /** Marked as recommended in the list. */
+      recommended?: string;
+      /** i18n prefix of a description per option, shown under the list (`<about>.<option>`). */
+      about?: string;
+    }
   | { type: 'list' }
   | { type: 'color' }
   | { type: 'folder' }
@@ -51,6 +58,15 @@ const list: FieldType = { type: 'list' };
 const color: FieldType = { type: 'color' };
 const select = (...options: string[]): FieldType => ({ type: 'select', options });
 
+/** faster-whisper models worth offering, most accurate first (#163). */
+export const WHISPER_MODELS = ['large-v3', 'large-v3-turbo', 'medium', 'small', 'base'] as const;
+const whisper = (recommended: string): FieldType => ({
+  type: 'select',
+  options: WHISPER_MODELS,
+  recommended,
+  about: 'settings.whisper',
+});
+
 export const GROUPS: Group[] = [
   {
     id: 'channel',
@@ -85,8 +101,8 @@ export const GROUPS: Group[] = [
     id: 'transcription',
     fields: [
       p('transcribe_mode', select('auto', 'full', 'candidates')),
-      p('whisper_model', text),
-      p('whisper_model_cpu', text),
+      p('whisper_model', whisper('large-v3-turbo')),
+      p('whisper_model_cpu', whisper('small')),
       p('whisper_device', select('auto', 'cuda', 'cpu')),
       p('language', text),
       p('transcribe.hotwords', list),
