@@ -51,6 +51,10 @@ pub struct ReviewClip {
     /// `words` and the core takes the transcript's words for the (maybe new) range.
     #[serde(default)]
     pub words_edited: bool,
+    /// Length after jump cuts (#124) as planned at the selection; read only. `None` without cuts
+    /// or once start or end were changed.
+    #[serde(default)]
+    pub cut_seconds: Option<f64>,
 }
 
 /// `vod_id` is a Twitch VOD id (digits only), so it is safe as a folder name.
@@ -119,6 +123,10 @@ fn validate(c: &ReviewClip) -> Result<(), String> {
 }
 
 fn apply(obj: &mut Map<String, Value>, c: &ReviewClip, transcript: &[Word]) {
+    let moved = |k: &str, v: f64| obj.get(k).and_then(Value::as_f64) != Some(round2(v));
+    if moved("start", c.start) || moved("end", c.end) {
+        obj.remove("cut_seconds"); // planned for the old range
+    }
     obj.insert("start".into(), json!(round2(c.start)));
     obj.insert("end".into(), json!(round2(c.end)));
     obj.insert("title".into(), json!(c.title.trim()));
@@ -178,6 +186,7 @@ fn from_json(c: &Value, transcript: &[Word]) -> Result<ReviewClip, String> {
         sfx,
         words_edited: own.is_some(),
         words: own.unwrap_or_else(|| words_in(transcript, start, end)),
+        cut_seconds: num("cut_seconds"),
     })
 }
 

@@ -154,3 +154,23 @@ fn only_twitch_ids_are_folder_names() {
         assert!(!valid_vod_id(bad), "{bad}");
     }
 }
+
+#[test]
+fn the_length_after_cuts_is_read_and_dropped_when_the_range_changes() {
+    let dir = vod_dir();
+    let mut sel = stored(dir.path());
+    sel[0]["cut_seconds"] = json!(3.8);
+    sel[1]["cut_seconds"] = json!(7.2);
+    std::fs::write(
+        dir.path().join("selection.json"),
+        Value::Array(sel).to_string(),
+    )
+    .unwrap();
+    let mut clips = load(dir.path()).unwrap();
+    assert_eq!(clips[0].cut_seconds, Some(3.8));
+    clips[1].end = 32.0;
+    save(dir.path(), &clips).unwrap();
+    let again = stored(dir.path());
+    assert_eq!(again[0]["cut_seconds"], json!(3.8));
+    assert!(again[1].get("cut_seconds").is_none());
+}
