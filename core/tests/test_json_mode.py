@@ -284,6 +284,29 @@ def test_download_progress_from_status_lines(tmp_path):
     assert all(e["stage"] == "download" for e in evs)
 
 
+def test_download_time_left_comes_from_the_recent_rate(tmp_path):
+    # 10 % after a 60 s start, then 10 % every 10 s: 40 s left at 60 %, not the 80 s an
+    # estimate from the step start would give (#170).
+    out = io.StringIO()
+    events.use(events.Emitter(out, clock=iter(range(0, 100, 1)).__next__))
+    times = iter([0, 60, 70, 80, 90, 100, 110, 120])
+    pcts = [0, 10, 20, 30, 40, 50, 60, 70]
+    script = (
+        "import sys\n"
+        f"for p in {pcts}:\n"
+        "    sys.stdout.write(f'[STATUS] - Downloading {p}%\\r'); sys.stdout.flush()\n"
+    )
+    try:
+        twitch._download_with_progress(VOD, [sys.executable, "-c", script], tmp_path, clock=times.__next__)
+    finally:
+        events.use(events.Emitter(enabled=False))
+    evs = parse(out.getvalue())
+    eta = {round(e["pct"]): e.get("eta_s") for e in evs}
+    assert eta[0] is None, "no estimate before there is a rate"
+    assert eta[60] == pytest.approx(40)
+    assert eta[70] == pytest.approx(30)
+
+
 @pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not on PATH")
 def test_ffmpeg_progress(tmp_path):
     seen = []

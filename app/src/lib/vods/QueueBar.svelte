@@ -2,6 +2,7 @@
   // The running job (VOD or Twitch clip) with its stage and a stop button, or the paused queue.
   import { errorText, vodsApi, type JobsSnapshot } from '../api';
   import { t } from '../i18n/index.svelte';
+  import { formatEta, formatSpeed } from './progress';
   import { queue } from './queue.svelte';
 
   let { onerror }: { onerror: (message: string) => void } = $props();
@@ -37,10 +38,15 @@
           : t('vods.processing', { title: queue.titles[runningId] || runningId })}
       </p>
       {#if progress?.vod === runningId}
-        <p class="text-fg-muted text-xs">
-          {t(`vods.stage.${progress.stage}`)}{progress.pct == null
-            ? ''
-            : ` · ${Math.round(progress.pct)} %`}
+        <p class="text-fg-muted text-xs tabular-nums">
+          {[
+            t(`vods.stage.${progress.stage}`),
+            progress.pct == null ? null : `${Math.round(progress.pct)} %`,
+            progress.eta_s == null ? null : formatEta(progress.eta_s),
+            progress.speed == null ? null : formatSpeed(progress.speed, progress.unit),
+          ]
+            .filter(Boolean)
+            .join(' · ')}
         </p>
       {/if}
     </div>
