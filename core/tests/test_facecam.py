@@ -44,3 +44,25 @@ def test_cam_rect_and_fullcam_are_even_and_in_frame():
     assert r["x"] >= 0 and r["y"] >= 0 and r["x"] + r["w"] <= 1920 and r["y"] + r["h"] <= 1080
     f = facecam.fullcam_x(face, 1920, 1080, 1080 / 1920)
     assert f["w"] % 2 == 0 and 0 <= f["x"] <= 1920 - f["w"]
+
+
+def test_a_face_in_the_chosen_corner_beats_a_bigger_one_elsewhere():
+    from vod2clips_core.facecam import DH, DW, pick_face
+
+    corner_cam = (DW - 150, 20, 80, 80, 0.9)  # top right, small
+    game_face = (DW / 2 - 100, DH / 2 - 100, 200, 200, 0.95)  # centre, big
+    other_corner = (20, DH - 120, 90, 90, 0.9)  # bottom left
+    assert pick_face([game_face, corner_cam], "top_right") == corner_cam
+    assert pick_face([game_face, other_corner], "top_right") == other_corner
+    assert pick_face([game_face], "top_right") == game_face
+    assert pick_face([game_face, corner_cam], "") == game_face  # no corner: as before
+    assert pick_face([], "top_right") is None
+
+
+def test_no_camera_skips_detection(cfg):
+    from vod2clips_core import render
+
+    plan = render.plan_layout(
+        None, {"start": 0, "end": 12}, {**cfg, "layout": "auto", "camera": {"source": "none"}}
+    )
+    assert [(s["layout"], s["end"]) for s in plan] == [("blur", 12)]

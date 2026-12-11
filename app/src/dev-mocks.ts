@@ -236,6 +236,7 @@ const pipelineDefaults = {
     second_pass: true,
   },
   cuts: { enabled: false, min_pause_seconds: 0.8, padding_seconds: 0.15 },
+  camera: { source: 'facecam', corner: 'top_right' },
 };
 
 export function installDevMocks() {
@@ -288,6 +289,7 @@ export function installDevMocks() {
             prompt: { channel_name: '', title_examples: [], chat_hints: [] },
             transcribe: { hotwords: [], replacements: [], second_pass: false },
             cuts: { enabled: false, min_pause_seconds: 0.8, padding_seconds: 0.15 },
+            camera: { source: '', corner: '' },
           };
         case 'settings_validate':
           return [];

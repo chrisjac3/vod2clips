@@ -23,7 +23,7 @@ fn original_config_round_trips_without_losing_anything() {
         .keys()
         .filter(|k| !orig.as_object().unwrap().contains_key(*k))
         .collect();
-    assert_eq!(added, ["cuts", "prompt", "transcribe"]);
+    assert_eq!(added, ["camera", "cuts", "prompt", "transcribe"]);
     assert_eq!(parse(out).unwrap(), config);
 }
 

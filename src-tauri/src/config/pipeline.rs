@@ -61,6 +61,8 @@ pub struct Pipeline {
     pub transcribe: Transcribe,
     /// Jump cuts: speech pauses cut out of the clips (#124).
     pub cuts: Cuts,
+    /// How the streamer is shown and where the camera sits (#133).
+    pub camera: Camera,
     #[serde(flatten)]
     pub extra: Extra,
 }
@@ -115,6 +117,7 @@ impl Default for Pipeline {
             prompt: PromptStyle::default(),
             transcribe: Transcribe::default(),
             cuts: Cuts::default(),
+            camera: Camera::default(),
             extra: Extra::new(),
         }
     }
@@ -354,4 +357,16 @@ impl Default for Cuts {
             extra: Extra::new(),
         }
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct Camera {
+    /// `none`, `facecam` or `vtuber`; empty until the user answered the question, and the face
+    /// detection then scans the whole frame as before.
+    pub source: String,
+    /// `top_left`, `top_right`, `bottom_left` or `bottom_right`; scanned first (#133).
+    pub corner: String,
+    #[serde(flatten)]
+    pub extra: Extra,
 }

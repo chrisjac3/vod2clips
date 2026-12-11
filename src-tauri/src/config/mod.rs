@@ -326,6 +326,7 @@ pub fn validate(config: &Config) -> Vec<FieldError> {
     check_selection(&config.pipeline, &mut c);
     check_video(&config.pipeline, &mut c);
     check_cuts(&config.pipeline, &mut c);
+    check_camera(&config.pipeline, &mut c);
     check_audio(&config.pipeline, &mut c);
     let mut errors = c.0;
     if parse_time(&config.app.daily_check_time).is_none() {
@@ -443,6 +444,19 @@ fn check_selection(p: &Pipeline, c: &mut Checker) {
         p.claude_timeout_seconds >= 30,
         "claude_timeout_seconds",
         "must be at least 30",
+    );
+}
+
+fn check_camera(p: &Pipeline, c: &mut Checker) {
+    c.one_of(
+        &p.camera.source,
+        &["", "none", "facecam", "vtuber"],
+        "camera.source",
+    );
+    c.one_of(
+        &p.camera.corner,
+        &["", "top_left", "top_right", "bottom_left", "bottom_right"],
+        "camera.corner",
     );
 }
 

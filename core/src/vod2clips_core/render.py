@@ -357,6 +357,8 @@ def build_video_filter(
 def plan_layout(video: Path, clip: dict, cfg: dict) -> list[dict]:
     layout = cfg.get("layout", "auto")
     dur = clip["end"] - clip["start"]
+    if layout == "auto" and (cfg.get("camera") or {}).get("source") == "none":
+        layout = "blur"  # streams without a camera: no face detection (#133)
     if layout == "auto":
         from .facecam import plan_segments
 

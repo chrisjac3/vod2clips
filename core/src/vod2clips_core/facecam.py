@@ -17,6 +17,10 @@ from .util import ffmpeg, ffprobe, log, run
 
 DW, DH = 960, 540  # analysis resolution
 YUNET = "face_detection_yunet_2023mar.onnx"
+# Corner the camera sits in (#133), as (right, bottom); a corner covers this share of each side.
+CORNERS = {"top_left": (0, 0), "top_right": (1, 0), "bottom_left": (0, 1), "bottom_right": (1, 1)}
+CORNER_SHARE = 0.45
+Face = tuple[float, float, float, float, float]
 
 
 @lru_cache(maxsize=4)
@@ -272,6 +276,27 @@ def fit_rect(overlay, face, src_w: int, src_h: int, aspect: float, inset: float 
     return {"x": int(x), "y": int(y), "w": int(w), "h": int(h)}
 
 
+def in_corner(face: Face, corner: str) -> bool:
+    """The face's centre lies in that corner of the analysis frame."""
+    right, bottom = CORNERS[corner]
+    cx, cy = (face[0] + face[2] / 2) / DW, (face[1] + face[3] / 2) / DH
+    in_x = cx > 1 - CORNER_SHARE if right else cx < CORNER_SHARE
+    in_y = cy > 1 - CORNER_SHARE if bottom else cy < CORNER_SHARE
+    return in_x and in_y
+
+
+def pick_face(faces: list[Face], corner: str = "") -> Face | None:
+    """The camera's face: with a known corner, a face there wins, then one in the other corners,
+    then any face; within a group the largest confident one. Without a corner: any face, as before.
+    """
+    groups = [[corner], [c for c in CORNERS if c != corner], None] if corner in CORNERS else [None]
+    for group in groups:
+        found = [f for f in faces if group is None or any(in_corner(f, c) for c in group)]
+        if found:
+            return max(found, key=lambda f: f[4] * f[2])
+    return None
+
+
 def plan_segments(
     video: Path, start: float, end: float, cfg: dict, out_w: int, out_h: int, cam_h: int
 ) -> list[dict]:
@@ -280,6 +305,7 @@ def plan_segments(
     fps = fc.get("sample_fps", 2)
     src_w, src_h = probe_size(str(video))
     det = Detector(fc.get("min_score", 0.7))
+    corner = (cfg.get("camera") or {}).get("corner", "")
 
     import cv2
 
@@ -295,7 +321,7 @@ def plan_segments(
             labels.append("none")
             boxes.append(None)
             continue
-        best = max(faces, key=lambda f: f[4] * f[2])
+        best = pick_face(faces, corner)
         labels.append("fullcam" if best[3] / DH >= fc.get("fullcam_face_height", 0.2) else "split")
         boxes.append(best)
 
