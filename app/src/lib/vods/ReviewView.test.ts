@@ -113,6 +113,33 @@ describe('ReviewView', () => {
     expect(calls).toEqual([['jobs_enqueue', { vodIds: ['42'], reselect: false }]]);
   });
 
+  it('discards a clip, renders the others and can take it back (#169)', async () => {
+    const onclose = vi.fn();
+    render(ReviewView, { vod: vod('review'), onclose });
+    const first = await screen.findByRole('region', { name: 'Clip 1' });
+    const user = userEvent.setup();
+
+    await user.click(within(first).getByRole('button', { name: 'Discard' }));
+    expect(within(first).queryByLabelText('Hook')).toBeNull();
+    expect(within(first).getByText(/Discarded: this clip is not rendered/)).toBeVisible();
+    const take = within(first).getByRole('button', { name: 'Take back' });
+    expect(take).toHaveAttribute('aria-pressed', 'true');
+    await user.click(take);
+    expect(within(first).getByLabelText('Hook')).toBeVisible();
+    await user.click(within(first).getByRole('button', { name: 'Discard' }));
+
+    await user.click(screen.getByRole('button', { name: 'Render kept clips (1)' }));
+    await waitFor(() => expect(onclose).toHaveBeenCalled());
+    expect(saved[0]?.map((c) => !!c.discarded)).toEqual([true, false]);
+    expect(calls).toEqual([['jobs_enqueue', { vodIds: ['42'], reselect: false }]]);
+  });
+
+  it('cannot render when every clip is discarded', async () => {
+    stored = [{ ...clip(1), discarded: true }];
+    render(ReviewView, { vod: vod('review'), onclose: vi.fn() });
+    expect(await screen.findByRole('button', { name: 'Render kept clips (0)' })).toBeDisabled();
+  });
+
   it('renders only the changed clips of a finished VOD again', async () => {
     const onclose = vi.fn();
     render(ReviewView, { vod: vod('done'), onclose });

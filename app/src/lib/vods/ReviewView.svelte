@@ -106,6 +106,15 @@
     touch(i);
   }
 
+  const kept = $derived(clips.filter((c) => !c.discarded).length);
+
+  function toggleDiscard(i: number) {
+    const clip = clips[i];
+    if (!clip) return;
+    clip.discarded = !clip.discarded;
+    touch(i);
+  }
+
   async function save(): Promise<boolean> {
     busy = true;
     error = '';
@@ -165,10 +174,10 @@
       <button
         type="button"
         class="btn-primary"
-        disabled={busy || loading || anyInvalid || clips.length === 0}
+        disabled={busy || loading || anyInvalid || kept === 0}
         onclick={() => render(null)}
       >
-        {t('review.render_all')}
+        {kept < clips.length ? t('review.render_kept', { n: kept }) : t('review.render_all')}
       </button>
     {:else}
       <button
@@ -197,6 +206,7 @@
   {#each clips as clip, i (i)}
     <section
       class="bg-surface-2 flex flex-col gap-3 rounded-lg p-4"
+      class:opacity-60={clip.discarded}
       aria-label={t('review.clip', { n: i + 1 })}
     >
       <div class="flex flex-wrap items-center gap-3">
@@ -215,6 +225,17 @@
         {#if changed.has(i)}
           <span class="text-warning text-xs">{t('review.changed')}</span>
         {/if}
+        {#if inReview}
+          <button
+            type="button"
+            class="btn-secondary"
+            aria-pressed={!!clip.discarded}
+            disabled={busy}
+            onclick={() => toggleDiscard(i)}
+          >
+            {clip.discarded ? t('review.restore') : t('review.discard')}
+          </button>
+        {/if}
         {#if !inReview}
           <button
             type="button"
@@ -227,159 +248,163 @@
         {/if}
       </div>
 
-      <div class="grid grid-cols-[8rem_8rem_1fr] gap-3">
-        <label class="flex flex-col gap-1 text-xs">
-          <span class="text-fg-muted">{t('review.field.start')}</span>
-          <input
-            class="input font-mono"
-            class:border-danger={parseTime(times[i]?.start ?? '') == null}
-            value={times[i]?.start}
-            oninput={(e) => setTime(i, 'start', e.currentTarget.value)}
-          />
-        </label>
-        <label class="flex flex-col gap-1 text-xs">
-          <span class="text-fg-muted">{t('review.field.end')}</span>
-          <input
-            class="input font-mono"
-            class:border-danger={invalid[i]}
-            value={times[i]?.end}
-            oninput={(e) => setTime(i, 'end', e.currentTarget.value)}
-          />
-        </label>
-        <label class="flex flex-col gap-1 text-xs">
-          <span class="text-fg-muted">{t('review.field.hook')}</span>
-          <input
-            class="input"
-            maxlength="60"
-            value={clip.hook}
-            oninput={(e) => {
-              clip.hook = e.currentTarget.value;
-              touch(i);
-            }}
-          />
-        </label>
-      </div>
-      {#if invalid[i]}
-        <p class="text-danger text-xs">{t('review.invalid')}</p>
-      {/if}
+      {#if clip.discarded}
+        <p class="text-fg-muted text-xs">{t('review.discarded')}</p>
+      {:else}
+        <div class="grid grid-cols-[8rem_8rem_1fr] gap-3">
+          <label class="flex flex-col gap-1 text-xs">
+            <span class="text-fg-muted">{t('review.field.start')}</span>
+            <input
+              class="input font-mono"
+              class:border-danger={parseTime(times[i]?.start ?? '') == null}
+              value={times[i]?.start}
+              oninput={(e) => setTime(i, 'start', e.currentTarget.value)}
+            />
+          </label>
+          <label class="flex flex-col gap-1 text-xs">
+            <span class="text-fg-muted">{t('review.field.end')}</span>
+            <input
+              class="input font-mono"
+              class:border-danger={invalid[i]}
+              value={times[i]?.end}
+              oninput={(e) => setTime(i, 'end', e.currentTarget.value)}
+            />
+          </label>
+          <label class="flex flex-col gap-1 text-xs">
+            <span class="text-fg-muted">{t('review.field.hook')}</span>
+            <input
+              class="input"
+              maxlength="60"
+              value={clip.hook}
+              oninput={(e) => {
+                clip.hook = e.currentTarget.value;
+                touch(i);
+              }}
+            />
+          </label>
+        </div>
+        {#if invalid[i]}
+          <p class="text-danger text-xs">{t('review.invalid')}</p>
+        {/if}
 
-      <label class="flex flex-col gap-1 text-xs">
-        <span class="text-fg-muted">
-          {t('review.field.subtitles')}
-          {#if clip.words_edited}
-            · {t('review.subtitles_edited')}
-            <button
-              type="button"
-              class="text-accent-text underline"
-              onclick={() => useTranscript(i)}
-            >
-              {t('review.use_transcript')}
-            </button>
-          {/if}
-        </span>
-        <textarea
-          class="input min-h-16 w-full text-sm"
-          value={texts[i]}
-          oninput={(e) => setText(i, e.currentTarget.value)}></textarea>
-      </label>
-
-      <label class="flex flex-col gap-1 text-xs">
-        <span class="text-fg-muted">{t('review.field.caption')}</span>
-        <textarea
-          class="input min-h-12 w-full text-sm"
-          value={clip.caption}
-          oninput={(e) => {
-            clip.caption = e.currentTarget.value;
-            touch(i);
-          }}></textarea>
-      </label>
-
-      <div class="flex flex-wrap items-start gap-6">
         <label class="flex flex-col gap-1 text-xs">
-          <span class="text-fg-muted">{t('review.field.music')}</span>
-          <select
-            class="input w-64"
-            value={clip.music}
-            onchange={(e) => {
-              clip.music = e.currentTarget.value;
-              touch(i);
-            }}
-          >
-            <option value="">{t('review.no_music')}</option>
-            {#each clip.music && !music.includes(clip.music) ? [clip.music, ...music] : music as name (name)}
-              <option value={name}>{name}</option>
-            {/each}
-          </select>
-        </label>
-
-        <fieldset class="flex flex-col gap-1 text-xs">
-          <legend class="text-fg-muted mb-1">{t('review.field.sfx')}</legend>
-          {#each clip.sfx as effect, j (j)}
-            <div class="flex items-center gap-2">
-              <select
-                class="input w-48"
-                aria-label={t('review.sfx_file')}
-                value={effect.file}
-                onchange={(e) => {
-                  effect.file = e.currentTarget.value;
-                  touch(i);
-                }}
-              >
-                {#each sfx.includes(effect.file) ? sfx : [effect.file, ...sfx] as name (name)}
-                  <option value={name}>{name}</option>
-                {/each}
-              </select>
-              <input
-                class="input w-20 font-mono"
-                type="number"
-                min="0"
-                step="0.1"
-                aria-label={t('review.sfx_at')}
-                value={effect.at}
-                oninput={(e) => {
-                  effect.at = Number(e.currentTarget.value) || 0;
-                  touch(i);
-                }}
-              />
-              <span class="text-fg-muted">s</span>
+          <span class="text-fg-muted">
+            {t('review.field.subtitles')}
+            {#if clip.words_edited}
+              · {t('review.subtitles_edited')}
               <button
                 type="button"
-                class="btn-secondary"
-                aria-label={t('review.sfx_remove')}
-                onclick={() => {
-                  clip.sfx.splice(j, 1);
-                  touch(i);
-                }}
+                class="text-accent-text underline"
+                onclick={() => useTranscript(i)}
               >
-                ×
+                {t('review.use_transcript')}
               </button>
-            </div>
-          {/each}
-          {#if sfx.length}
-            <button
-              type="button"
-              class="text-accent-text self-start underline"
-              onclick={() => {
-                clip.sfx.push({ file: sfx[0] ?? '', at: 0 });
+            {/if}
+          </span>
+          <textarea
+            class="input min-h-16 w-full text-sm"
+            value={texts[i]}
+            oninput={(e) => setText(i, e.currentTarget.value)}></textarea>
+        </label>
+
+        <label class="flex flex-col gap-1 text-xs">
+          <span class="text-fg-muted">{t('review.field.caption')}</span>
+          <textarea
+            class="input min-h-12 w-full text-sm"
+            value={clip.caption}
+            oninput={(e) => {
+              clip.caption = e.currentTarget.value;
+              touch(i);
+            }}></textarea>
+        </label>
+
+        <div class="flex flex-wrap items-start gap-6">
+          <label class="flex flex-col gap-1 text-xs">
+            <span class="text-fg-muted">{t('review.field.music')}</span>
+            <select
+              class="input w-64"
+              value={clip.music}
+              onchange={(e) => {
+                clip.music = e.currentTarget.value;
                 touch(i);
               }}
             >
-              {t('review.sfx_add')}
-            </button>
-          {/if}
-        </fieldset>
-      </div>
+              <option value="">{t('review.no_music')}</option>
+              {#each clip.music && !music.includes(clip.music) ? [clip.music, ...music] : music as name (name)}
+                <option value={name}>{name}</option>
+              {/each}
+            </select>
+          </label>
 
-      {#if clip.cut_seconds != null}
-        <p class="text-fg-muted text-xs">
-          {t('review.cut_length', {
-            cut: Math.round(clip.cut_seconds),
-            raw: Math.round(clip.end - clip.start),
-          })}
-        </p>
-      {/if}
-      {#if clip.reason}
-        <p class="text-fg-muted text-xs">{t('review.reason', { reason: clip.reason })}</p>
+          <fieldset class="flex flex-col gap-1 text-xs">
+            <legend class="text-fg-muted mb-1">{t('review.field.sfx')}</legend>
+            {#each clip.sfx as effect, j (j)}
+              <div class="flex items-center gap-2">
+                <select
+                  class="input w-48"
+                  aria-label={t('review.sfx_file')}
+                  value={effect.file}
+                  onchange={(e) => {
+                    effect.file = e.currentTarget.value;
+                    touch(i);
+                  }}
+                >
+                  {#each sfx.includes(effect.file) ? sfx : [effect.file, ...sfx] as name (name)}
+                    <option value={name}>{name}</option>
+                  {/each}
+                </select>
+                <input
+                  class="input w-20 font-mono"
+                  type="number"
+                  min="0"
+                  step="0.1"
+                  aria-label={t('review.sfx_at')}
+                  value={effect.at}
+                  oninput={(e) => {
+                    effect.at = Number(e.currentTarget.value) || 0;
+                    touch(i);
+                  }}
+                />
+                <span class="text-fg-muted">s</span>
+                <button
+                  type="button"
+                  class="btn-secondary"
+                  aria-label={t('review.sfx_remove')}
+                  onclick={() => {
+                    clip.sfx.splice(j, 1);
+                    touch(i);
+                  }}
+                >
+                  ×
+                </button>
+              </div>
+            {/each}
+            {#if sfx.length}
+              <button
+                type="button"
+                class="text-accent-text self-start underline"
+                onclick={() => {
+                  clip.sfx.push({ file: sfx[0] ?? '', at: 0 });
+                  touch(i);
+                }}
+              >
+                {t('review.sfx_add')}
+              </button>
+            {/if}
+          </fieldset>
+        </div>
+
+        {#if clip.cut_seconds != null}
+          <p class="text-fg-muted text-xs">
+            {t('review.cut_length', {
+              cut: Math.round(clip.cut_seconds),
+              raw: Math.round(clip.end - clip.start),
+            })}
+          </p>
+        {/if}
+        {#if clip.reason}
+          <p class="text-fg-muted text-xs">{t('review.reason', { reason: clip.reason })}</p>
+        {/if}
       {/if}
     </section>
   {/each}

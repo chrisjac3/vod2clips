@@ -174,3 +174,23 @@ fn the_length_after_cuts_is_read_and_dropped_when_the_range_changes() {
     assert_eq!(again[0]["cut_seconds"], json!(3.8));
     assert!(again[1].get("cut_seconds").is_none());
 }
+
+#[test]
+fn a_discarded_clip_is_marked_and_can_be_taken_back() {
+    let dir = vod_dir();
+    let mut clips = load(dir.path()).unwrap();
+    assert!(clips.iter().all(|c| !c.discarded));
+    clips[1].discarded = true;
+    save(dir.path(), &clips).unwrap();
+    assert_eq!(stored(dir.path())[1]["discarded"], true);
+    assert!(stored(dir.path())[0].get("discarded").is_none());
+    let mut again = load(dir.path()).unwrap();
+    assert!(again[1].discarded);
+
+    again[1].discarded = false;
+    save(dir.path(), &again).unwrap();
+    assert!(
+        stored(dir.path())[1].get("discarded").is_none(),
+        "taken back"
+    );
+}

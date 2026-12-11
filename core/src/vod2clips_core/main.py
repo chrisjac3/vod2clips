@@ -205,7 +205,8 @@ def process_vod(
         return None
     if only and not only <= set(range(1, len(clips) + 1)):
         raise ValueError(f"no clip {sorted(only - set(range(1, len(clips) + 1)))} in the selection")
-    todo = [i for i in range(1, len(clips) + 1) if not only or i in only]
+    # Clips discarded in the review (#169) are only rendered when asked for by number
+    todo = [i for i, c in enumerate(clips, 1) if (i in only if only else not c.get("discarded"))]
 
     out_dir = output_dir(vod_id, reuse=bool(only))
     clean_dir, music_dir = out_dir / "ohne_musik", out_dir / "mit_musik"
@@ -220,7 +221,8 @@ def process_vod(
     for i, c in enumerate(clips, 1):
         name = f"{i:02d}_{slug(c['title'])}.mp4"
         if i not in todo:
-            notes.append(_note(name, c))
+            if not c.get("discarded"):
+                notes.append(_note(name, c))
             continue
         em.check_cancel()  # between clips: finished clips stay, the VOD is not marked done
 

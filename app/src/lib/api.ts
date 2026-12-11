@@ -381,6 +381,8 @@ export type ReviewClip = {
   words_edited: boolean;
   /** Length after jump cuts as planned at the selection (#124); null without cuts. */
   cut_seconds?: number | null;
+  /** Discarded in the review (#169): kept in the selection, not rendered. */
+  discarded?: boolean;
 };
 
 export const reviewApi = {
