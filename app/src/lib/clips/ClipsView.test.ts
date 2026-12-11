@@ -21,7 +21,19 @@ vi.mock('@tauri-apps/api/core', () => ({
   }),
   convertFileSrc: (path: string) => `asset://localhost/${encodeURIComponent(path)}`,
 }));
-vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(() => Promise.resolve(() => {})) }));
+const listeners = new Map<string, Set<(event: { payload: unknown }) => void>>();
+vi.mock('@tauri-apps/api/event', () => ({
+  listen: vi.fn((name: string, cb: (event: { payload: unknown }) => void) => {
+    const set = listeners.get(name) ?? new Set();
+    set.add(cb);
+    listeners.set(name, set);
+    return Promise.resolve(() => set.delete(cb));
+  }),
+}));
+
+function emit(name: string, payload: unknown) {
+  for (const cb of listeners.get(name) ?? []) cb({ payload });
+}
 
 const clip = (index: number, over: Record<string, unknown> = {}) => ({
   vod_id: '7',
@@ -45,6 +57,7 @@ beforeEach(() => {
   i18n.locale = 'en';
   nav.go('clips');
   commands.clear();
+  listeners.clear();
   commands.set('clips_list', () => [
     clip(1),
     clip(2, { music_exists: false, music_file: null, resolve_dir: null }),
@@ -149,6 +162,27 @@ describe('clips gallery', () => {
     expect(clips[1]).toMatchObject({ start: 3720, end: 3756, cut_seconds: null });
     expect(clips[0]).toMatchObject({ start: 3725, end: 3755 });
     expect(rendered).toEqual([['7', [2]]]);
+  });
+
+  it('shows a clip rendered again without leaving the view (#150)', async () => {
+    const user = userEvent.setup();
+    commands.set('settings_load', () => ({ config: { pipeline: {} } }));
+    render(App);
+    await user.click(await screen.findByRole('button', { name: /Clip title 1/ }));
+    expect(screen.getByText('1:02:05 – 1:02:35')).toBeInTheDocument();
+    const thumbs = { count: 0 };
+    commands.set('clip_thumbnail', () => `data:image/jpeg;base64,${++thumbs.count}`);
+    commands.set('clips_list', () => [
+      clip(1, { start: 3730, end: 3750, created_at: Date.UTC(2026, 11, 11) }),
+    ]);
+
+    emit('jobs://events', [{ type: 'clip_done', index: 1, title: 'Clip title 1' }]);
+
+    expect(await screen.findByText('1:02:10 – 1:02:30')).toBeInTheDocument();
+    expect(screen.getByText('20 s')).toBeInTheDocument();
+    const trim = screen.getByRole('region', { name: 'Shorten or extend' });
+    expect(within(trim).getByText('Length 20 s')).toBeInTheDocument();
+    await waitFor(() => expect(thumbs.count).toBe(1)); // the old thumbnail is not kept
   });
 
   it('shows an empty state without clips', async () => {
