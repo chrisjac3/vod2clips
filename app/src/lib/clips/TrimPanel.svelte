@@ -179,7 +179,7 @@
 
   <label class="flex flex-col gap-1 text-xs">
     <span class="text-fg-muted">{t('clips.edit.hook')}</span>
-    <input class="input text-sm" bind:value={hook} />
+    <input class="input text-sm" maxlength="60" bind:value={hook} />
   </label>
   {#if stored}
     <label class="flex flex-col gap-1 text-xs">
