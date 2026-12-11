@@ -2,7 +2,14 @@
   import { ListVideo } from '@lucide/svelte';
   import { onMount } from 'svelte';
 
-  import { errorText, usageApi, vodsApi, type UsageSummary, type UsageTotals } from '../api';
+  import {
+    errorText,
+    setupApi,
+    usageApi,
+    vodsApi,
+    type UsageSummary,
+    type UsageTotals,
+  } from '../api';
   import CameraPrompt from '../camera/CameraPrompt.svelte';
   import EmptyState from '../components/EmptyState.svelte';
   import { i18n, t } from '../i18n/index.svelte';
@@ -12,6 +19,8 @@
   import RunStepper from '../vods/RunStepper.svelte';
 
   let usage = $state<UsageSummary | null>(null);
+  /** The usage cards are opt-in (#166); read from the settings on each visit. */
+  let showUsage = $state(false);
   let error = $state('');
   let notice = $state('');
 
@@ -21,6 +30,7 @@
   const title = $derived(runningId ? (queue.titles[runningId] ?? runningId) : '');
 
   async function loadUsage() {
+    if (!showUsage) return;
     try {
       usage = await usageApi.summary();
     } catch {
@@ -77,6 +87,13 @@
     void queue.start();
     // Titles for the running VOD; without a channel yet there is nothing to show.
     loadVods().catch(() => undefined);
+    setupApi
+      .settingsLoad()
+      .then((s) => {
+        showUsage = s.config.app.show_usage === true;
+        void loadUsage();
+      })
+      .catch(() => undefined);
     const timer = setInterval(() => void loadUsage(), 60_000);
     return () => clearInterval(timer);
   });
