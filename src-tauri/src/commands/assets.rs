@@ -93,6 +93,15 @@ pub async fn assets_remove_folder(kind: Kind, folder: String) -> Result<(), Stri
     assets::remove_folder(&assets_dir()?, kind, &folder)
 }
 
+/// The fonts installed on this computer, one per family (#162).
+#[tauri::command]
+pub async fn fonts_installed() -> Result<Vec<assets::InstalledFont>, String> {
+    let dirs = platform::current().font_dirs();
+    tokio::task::spawn_blocking(move || assets::installed_fonts(&dirs))
+        .await
+        .map_err(|e| e.to_string())
+}
+
 /// Open the kind's folder in Explorer.
 #[tauri::command]
 pub async fn assets_open_folder(app: tauri::AppHandle, kind: Kind) -> Result<(), String> {

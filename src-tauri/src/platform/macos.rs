@@ -167,6 +167,17 @@ impl Platform for MacOs {
         false
     }
 
+    fn font_dirs(&self) -> Vec<PathBuf> {
+        let mut dirs = vec![
+            PathBuf::from("/System/Library/Fonts"),
+            PathBuf::from("/Library/Fonts"),
+        ];
+        if let Some(home) = std::env::home_dir() {
+            dirs.push(home.join("Library/Fonts"));
+        }
+        dirs
+    }
+
     fn videos_dir(&self) -> Option<PathBuf> {
         std::env::home_dir().map(|h| h.join("Movies"))
     }
