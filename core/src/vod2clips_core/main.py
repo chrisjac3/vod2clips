@@ -250,14 +250,19 @@ def _apply_cuts(video: Path, c: dict, words: list[dict], loud, peaks: set[int], 
     """Source, clip and words for the render: the VOD as is, or the clip's kept pieces (#124)."""
     if not cuts.settings(cfg)["enabled"]:
         return video, c, words
+    lo, hi = cfg["clip_min_seconds"], cfg["clip_max_seconds"]
     pieces = cuts.keep_pieces(words, c["start"], c["end"], cfg, loud=loud, protect=peaks)
-    if len(pieces) < 2:
-        return video, c, words
-    if cuts.duration(pieces) < cfg["clip_min_seconds"]:
+    if cuts.duration(pieces) < lo:
         log.info(
             "Cuts would leave %.1f s, below clip_min_seconds: clip rendered uncut", cuts.duration(pieces)
         )
-        return video, c, words
+        pieces = [(c["start"], c["end"])]
+    # The selection may pick a longer window with cuts on; clip_max_seconds applies after cutting
+    pieces = cuts.fit(pieces, hi, words)
+    if len(pieces) < 2:
+        s, e = pieces[0]
+        sfx = [x for x in c.get("sfx_paths") or [] if x["at"] < e - s]
+        return video, {**c, "start": s, "end": e, "sfx_paths": sfx}, words
     log.info(
         "Cuts: %.1f s of %.1f s kept in %d pieces", cuts.duration(pieces), c["end"] - c["start"], len(pieces)
     )

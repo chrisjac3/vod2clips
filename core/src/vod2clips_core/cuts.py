@@ -18,6 +18,9 @@ import numpy as np
 from .util import ffmpeg, run
 
 DEFAULTS = {"enabled": False, "min_pause_seconds": 0.8, "padding_seconds": 0.15}
+# With cuts on, Claude may pick a window this much longer than clip_max_seconds; the clip is
+# trimmed to clip_max_seconds after the pauses are cut.
+RAW_WINDOW_FACTOR = 1.5
 # A kept piece shorter than this is joined to the one before it, so cuts do not flicker.
 MIN_PIECE_SECONDS = 0.4
 # A pause only counts as dead air when it is this much quieter than the clip's speech.
@@ -29,6 +32,12 @@ Piece = tuple[float, float]
 def settings(cfg: dict) -> dict:
     """``cfg["cuts"]`` with the defaults filled in."""
     return {**DEFAULTS, **(cfg.get("cuts") or {})}
+
+
+def raw_max_seconds(cfg: dict) -> float:
+    """Longest window the selection may pick: ``clip_max_seconds``, or more with cuts on."""
+    hi = cfg["clip_max_seconds"]
+    return round(hi * RAW_WINDOW_FACTOR) if settings(cfg)["enabled"] else hi
 
 
 def pauses(words: Sequence[dict], start: float, end: float) -> list[Piece]:
@@ -142,6 +151,18 @@ def trim(pieces: Sequence[Piece], max_seconds: float) -> list[Piece]:
             break
         out.append((s, round(min(e, s + left), 2)))
         left -= e - s
+    return out
+
+
+def fit(pieces: Sequence[Piece], max_seconds: float, words: Sequence[dict], pad: float = 0.15) -> list[Piece]:
+    """The pieces trimmed to ``max_seconds`` of clip time, ending after a whole word where possible."""
+    if duration(pieces) <= max_seconds:
+        return list(pieces)
+    out = trim(pieces, max_seconds)
+    s, e = out[-1]
+    ends = [w["end"] for w in words if s < w["end"] <= e - pad]
+    if ends:
+        out[-1] = (s, round(min(e, max(ends) + pad), 2))
     return out
 
 

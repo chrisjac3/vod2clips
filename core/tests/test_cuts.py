@@ -110,3 +110,16 @@ def test_cut_source_joins_the_kept_pieces(tmp_path, tmp_paths):
         check=True,
     )
     assert float(probe.stdout) == pytest.approx(5.0, abs=0.15)
+
+
+def test_raw_window_is_longer_only_with_cuts_on():
+    assert cuts.raw_max_seconds({"clip_max_seconds": 45}) == 45
+    assert cuts.raw_max_seconds({"clip_max_seconds": 45, **ON}) == 68
+
+
+def test_fit_trims_to_the_maximum_after_a_whole_word():
+    pieces = [(10.0, 30.0), (35.0, 60.0)]
+    words = [w(36.0, 40.0), w(40.5, 44.6), w(44.8, 47.0)]
+    # 20 s + 25 s = 45 s; a 30 s maximum ends in the second piece at 45.0, after the word ending 44.6
+    assert cuts.fit(pieces, 30.0, words) == [(10.0, 30.0), (35.0, 44.75)]
+    assert cuts.fit(pieces, 60.0, words) == pieces

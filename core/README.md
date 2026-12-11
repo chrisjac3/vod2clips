@@ -85,7 +85,7 @@ Off by default; with `cuts.enabled` false the clips stay as they were.
 
 | Key | Type | Default | Effect |
 | --- | --- | --- | --- |
-| `cuts.enabled` | bool | `false` | Quiet gaps between words are cut out of each clip before it is rendered (`cuts.py`). A gap stays when it is loud (game audio without speech), when it holds a loudness or chat peak (`analyze.peak_seconds`) or when cutting would leave the clip below `clip_min_seconds` |
+| `cuts.enabled` | bool | `false` | Quiet gaps between words are cut out of each clip before it is rendered (`cuts.py`). Claude may then pick windows up to 1.5 × `clip_max_seconds`; after cutting, the clip is trimmed to `clip_max_seconds` after a whole word. A gap stays when it is loud (game audio without speech), when it holds a loudness or chat peak (`analyze.peak_seconds`) or when cutting would leave the clip below `clip_min_seconds` |
 | `cuts.min_pause_seconds` | number | `0.8` | Shortest gap that is cut |
 | `cuts.padding_seconds` | number | `0.15` | Kept on the speech side of each cut |
 
