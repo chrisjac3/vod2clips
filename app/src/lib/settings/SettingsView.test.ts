@@ -324,6 +324,29 @@ describe('settings view', () => {
     expect((savedPipeline()['subtitles'] as Record<string, unknown>)['font']).toBe('Bebas Neue');
   });
 
+  it('shows the hook as set and follows a change at once (#165)', async () => {
+    const user = userEvent.setup();
+    const config = stored();
+    Object.assign(config.pipeline, {
+      title_overlay: { enabled: true, style: 'box', size: 80, position: 'above', gap: 14 },
+    });
+    commands.set('settings_load', () => ({ config, problems: [], exists: true, path: '' }));
+    render(App);
+    const preview = await screen.findByRole('img', { name: 'Hook preview' });
+    expect(preview).toHaveTextContent('NOBODY SAW THAT COMING');
+    const hook = within(preview).getByTestId('hook');
+    expect(hook.className).toContain('-translate-y-full');
+    expect(
+      await screen.findByText('Font: Anton (the first font in Assets → Fonts).'),
+    ).toBeVisible();
+
+    const position = screen
+      .getAllByLabelText('Position')
+      .find((el) => (el as HTMLSelectElement).value === 'above') as HTMLSelectElement;
+    await user.selectOptions(position, 'below');
+    expect(within(preview).getByTestId('hook').className).not.toContain('-translate-y-full');
+  });
+
   it('warns when the subtitle font is not in the assets', async () => {
     commands.set('assets_list', () => ({ dir: 'D:/assets', active_overlay: '', files: [] }));
     render(App);
