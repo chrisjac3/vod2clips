@@ -162,6 +162,11 @@ export const en = {
     'Edit clips and render the changed ones again; the other files stay. If the VOD was deleted after rendering, it is downloaded again first.',
   'review.save': 'Save',
   'review.render_all': 'Render clips',
+  'review.render_kept': 'Render kept clips ({n})',
+  'review.discard': 'Discard',
+  'review.restore': 'Take back',
+  'review.discarded':
+    'Discarded: this clip is not rendered. It stays here, so you can take it back.',
   'review.render_changed': 'Render changed clips ({n})',
   'review.render_one': 'Render this clip again',
   'review.saved': 'Saved.',
@@ -853,6 +858,11 @@ export const de: Messages = {
     'Bearbeite Clips und render die geänderten neu; die anderen Dateien bleiben. Wurde das VOD nach dem Rendern gelöscht, wird es vorher neu heruntergeladen.',
   'review.save': 'Speichern',
   'review.render_all': 'Clips rendern',
+  'review.render_kept': 'Behaltene Clips rendern ({n})',
+  'review.discard': 'Verwerfen',
+  'review.restore': 'Zurückholen',
+  'review.discarded':
+    'Verworfen: Dieser Clip wird nicht gerendert. Er bleibt hier, du kannst ihn zurückholen.',
   'review.render_changed': 'Geänderte Clips rendern ({n})',
   'review.render_one': 'Diesen Clip neu rendern',
   'review.saved': 'Gespeichert.',

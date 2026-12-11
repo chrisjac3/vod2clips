@@ -529,6 +529,30 @@ def test_a_full_video_from_an_earlier_run_is_used_with_audio_only(config, fake_p
     assert len(fake_pipeline) >= 2, "rendered from the full video, no section downloads"
 
 
+def test_discarded_clips_are_kept_but_not_rendered(config, fake_pipeline, capsys):
+    """#169: a clip discarded in the review stays in the selection, is skipped and not missed."""
+    assert cli(["run", "--config", str(config), "--vod", VOD, "--select-only", "--json"]) == 0
+    sel = config.parent / "data" / VOD / "selection.json"
+    clips = json.loads(sel.read_text(encoding="utf-8"))
+    clips[0]["discarded"] = True
+    sel.write_text(json.dumps(clips), encoding="utf-8")
+    capsys.readouterr()
+
+    assert cli(["run", "--config", str(config), "--vod", VOD, "--json"]) == 0
+    evs = parse(capsys.readouterr().out)
+    assert fake_pipeline == ["02_second.mp4"]
+    assert [e["index"] for e in evs if e["type"] == "clip_done"] == [2]
+    assert any(e["type"] == "vod_done" for e in evs)
+    done = next(e for e in evs if e["type"] == "vod_done")
+    notes = (Path(done["out_dir"]) / "captions.md").read_text(encoding="utf-8")
+    assert "second" in notes and "first" not in notes
+    assert json.loads(sel.read_text(encoding="utf-8"))[0]["discarded"] is True
+
+    # Asked for by number, a discarded clip is rendered after all
+    assert cli(["run", "--config", str(config), "--vod", VOD, "--clips", "1", "--json"]) == 0
+    assert fake_pipeline == ["02_second.mp4", "01_first.mp4"]
+
+
 def test_shift_moves_clip_and_nearby_words():
     words = [{"start": 1.0, "end": 1.4, "word": " a"}, {"start": 30.2, "end": 30.6, "word": " b"}]
     clip, moved = main.shift({"start": 30.0, "end": 40.0, "title": "t"}, words, 28)

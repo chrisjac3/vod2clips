@@ -55,6 +55,9 @@ pub struct ReviewClip {
     /// or once start or end were changed.
     #[serde(default)]
     pub cut_seconds: Option<f64>,
+    /// Not rendered (#169): kept in the selection so it can be taken back.
+    #[serde(default)]
+    pub discarded: bool,
 }
 
 /// `vod_id` is a Twitch VOD id (digits only), so it is safe as a folder name.
@@ -139,6 +142,11 @@ fn apply(obj: &mut Map<String, Value>, c: &ReviewClip, transcript: &[Word]) {
         .map(|s| json!({ "file": s.file, "at": round2(s.at) }))
         .collect();
     obj.insert("sfx_paths".into(), Value::Array(sfx));
+    if c.discarded {
+        obj.insert("discarded".into(), Value::Bool(true));
+    } else {
+        obj.remove("discarded");
+    }
     let words: Vec<Word> = c
         .words
         .iter()
@@ -187,6 +195,7 @@ fn from_json(c: &Value, transcript: &[Word]) -> Result<ReviewClip, String> {
         words_edited: own.is_some(),
         words: own.unwrap_or_else(|| words_in(transcript, start, end)),
         cut_seconds: num("cut_seconds"),
+        discarded: c.get("discarded").and_then(Value::as_bool) == Some(true),
     })
 }
 
