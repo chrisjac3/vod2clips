@@ -1,0 +1,154 @@
+"""A Twitch clip -> vertical clip (#136).
+
+The clip is its own selection: no chat, no candidate search, no Claude selection. Download,
+transcription and rendering are the same as for a VOD clip; the result goes to
+``<output>/<date>_clip_<slug>`` with both versions and a Resolve package.
+"""
+
+import re
+import shutil
+import time
+from pathlib import Path
+
+from . import analyze, cuts, events, highlights, paths, platform, render, resolve_export, transcribe, twitch
+from .main import _apply_cuts
+from .main import slug as file_name
+from .util import ffprobe, log, read_json, run, write_json
+
+# Twitch names a clip without a title after its creator; that is no hook.
+_DEFAULT_TITLE = re.compile(r"^clip (von|from|by)\b", re.IGNORECASE)
+
+
+def data_dir(slug: str) -> Path:
+    return paths.current().data / "clips" / slug
+
+
+def acquire_lock(slug: str):
+    """The same clip must not run twice."""
+    d = data_dir(slug)
+    d.mkdir(parents=True, exist_ok=True)
+    return platform.try_lock(d / "run.lock")
+
+
+def duration(video: Path) -> float:
+    res = run([ffprobe(), "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", video])
+    return float(res.stdout.strip())
+
+
+def selection(slug: str, title: str, length: float, cfg: dict) -> dict:
+    """The one clip of a Twitch clip: all of it, up to ``clip_max_seconds``."""
+    title = title.strip()
+    hook = "" if not title or _DEFAULT_TITLE.match(title) else title
+    return {
+        "start": 0.0,
+        "end": round(min(length, cfg["clip_max_seconds"]), 2),
+        "title": hook or f"clip_{slug[:30]}",
+        "overlay": hook[:60],
+        "caption": hook,
+        "reason": "Twitch clip",
+        "music": "",
+        "music_path": "",
+        "sfx_paths": [],
+    }
+
+
+def output_dir(slug: str) -> Path:
+    """``<date>_clip_<slug>``; a clip rendered again replaces its newest folder."""
+    out = paths.current().output
+    existing = sorted(p for p in out.glob(f"*_clip_{slug}") if p.is_dir())
+    return existing[-1] if existing else out / f"{time.strftime('%Y-%m-%d')}_clip_{slug}"
+
+
+def process_clip(slug: str, cfg: dict, title: str = "") -> Path:
+    """Render one Twitch clip in both versions; returns the output folder."""
+    em = events.current()
+    em.clip = slug  # reset by the caller
+    d = data_dir(slug)
+    video, wav = d / "clip.mp4", d / "audio.wav"
+
+    with em.stage_span("download"):
+        twitch.download_clip(slug, video)
+    em.check_cancel()
+    with em.stage_span("audio"):
+        analyze.extract_audio(video, wav)
+        samples = analyze.load_wav(wav)
+        loud = analyze.loudness_per_second(samples)
+    length = duration(video)
+
+    tr_file = d / "transcript.json"
+    tr = read_json(tr_file)
+    if tr is not None:
+        em.stage("transcribe", "skip")
+    else:
+        em.stage("transcribe", "start")
+        model = transcribe.load_model(cfg)[0]
+        segments = transcribe.transcribe_spans(
+            model, samples, [(0, int(length) + 1)], cfg["language"], transcribe.hotwords(cfg)
+        )
+        tr = {"segments": segments}
+        write_json(tr_file, tr)
+        em.stage("transcribe", "end")
+    segments = transcribe.apply_replacements(tr["segments"], transcribe.replacements(cfg))
+    words = [w for s in segments for w in s["words"]]
+
+    sel_file = d / "selection.json"
+    clip = (read_json(sel_file) or [None])[0] or selection(slug, title, length, cfg)
+    write_json(sel_file, [clip])
+    em.stage("select", "skip")
+    em.check_cancel()
+
+    out_dir = output_dir(slug)
+    clean_dir, music_dir = out_dir / "ohne_musik", out_dir / "mit_musik"
+    for p in (clean_dir, music_dir):
+        p.mkdir(parents=True, exist_ok=True)
+    name = f"01_{file_name(clip['title'])}.mp4"
+    both = cfg.get("audio", {}).get("both_versions", True)
+    work = d / "work"
+    clean = clean_dir / name if both else work / "clean.mp4"
+
+    em.stage("render", "start")
+    highlights.resolve_assets(clip)
+    highlights.ensure_music(clip, cfg)
+    # A Twitch clip is short: clip_min_seconds must not stop the jump cuts from shortening it.
+    ccfg = {**cfg, "clip_min_seconds": min(cfg["clip_min_seconds"], length / 2)}
+    peaks = analyze.peak_seconds(loud, None, 0) if cuts.settings(cfg)["enabled"] else set()
+    src, rc, rwords, pieces = _apply_cuts(video, clip, words, loud, peaks, work, ccfg)
+    rendered = render.render_clip(
+        src, rc, rwords, clean, work, cfg, progress=lambda pct: em.progress("render", pct)
+    )
+    if not render.add_music(clean, rc, music_dir / name, cfg) and not both:
+        shutil.copy2(clean, music_dir / name)
+    em.stage("render", "end")
+    if cfg.get("resolve_export", {}).get("enabled", False):
+        with em.stage_span("resolve"):
+            try:
+                package = resolve_export.export_clip(
+                    video if pieces else src,
+                    rc,
+                    rwords,
+                    rendered,
+                    out_dir / "resolve" / Path(name).stem,
+                    work / "resolve",
+                    cfg,
+                    pieces=pieces,
+                )
+                resolve_export.write_index(out_dir / "resolve", f"clip_{slug}", [package])
+            except Exception:  # noqa: BLE001  (finished MP4s matter more than the Resolve package)
+                log.exception("Resolve package for %s failed", name)
+    if not any(music_dir.iterdir()):
+        music_dir.rmdir()
+    em.clip_done(
+        index=1,
+        title=clip["title"],
+        hook=clip.get("overlay", ""),
+        caption=clip.get("caption", ""),
+        start=clip["start"],
+        end=clip["end"],
+        files=[str(f.resolve()) for f in (clean_dir / name, music_dir / name) if f.exists()],
+    )
+    shutil.rmtree(work, ignore_errors=True)
+    del samples  # close the memory map, otherwise Windows locks the WAV file
+    wav.unlink(missing_ok=True)
+    log.info("Done: Twitch clip %s in %s", slug, out_dir)
+    em.vod_done(clips=1, out_dir=str(out_dir.resolve()))
+    return out_dir

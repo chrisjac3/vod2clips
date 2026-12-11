@@ -22,8 +22,14 @@
       ]
     },
     "ts": { "type": "string", "format": "date-time" },
-    "vod": { "type": "string", "minLength": 1, "description": "Twitch VOD id the event belongs to" }
+    "vod": { "type": "string", "minLength": 1, "description": "Twitch VOD id the event belongs to" },
+    "clip": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]+$",
+      "description": "Slug of the Twitch clip the event belongs to (since 1.2, #136); never together with vod"
+    }
   },
+  "not": { "required": ["vod", "clip"] },
   "allOf": [
     {
       "if": { "properties": { "type": { "const": "hello" } } },

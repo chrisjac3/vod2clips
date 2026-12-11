@@ -2,6 +2,7 @@
 
 Usage: vod2clips-core run --config <file> [--vod ID] [--reselect] [--select-only] [--clips N,M]
        [--dry-run] [--all] [--json]
+       vod2clips-core run --config <file> --twitch-clip SLUG [--title TEXT] [--json]
 
 With ``--json`` stdout carries only protocol events (ADR 0002) and ``cancel`` on stdin stops the
 run at the next safe point.
@@ -280,6 +281,32 @@ def process_vod(
     return len(clips)
 
 
+def _run_clip(slug: str, title: str, cfg: dict) -> tuple[int, str]:
+    """Render one Twitch clip (#136); exit code and summary like :func:`_run`."""
+    from . import twitch_clip
+
+    em = events.current()
+    em.clip = slug
+    lock = twitch_clip.acquire_lock(slug)
+    if lock is None:
+        log.warning("Twitch clip %s is being processed by another run", slug)
+        em.clip = None
+        return 0, "Twitch clip already running"
+    try:
+        twitch_clip.process_clip(slug, cfg, title)
+        return 0, "1 Twitch clip"
+    except events.Cancelled:
+        log.info("Cancelled. Twitch clip %s stays open, finished steps will be reused.", slug)
+        return EXIT_CANCELLED, "cancelled"
+    except Exception as e:  # noqa: BLE001
+        log.exception("Twitch clip %s failed", slug)
+        em.error("clip_failed", str(e)[:500], retryable=True)
+        return 1, "Twitch clip failed"
+    finally:
+        em.clip = None
+        lock.close()
+
+
 SECTION_MARGIN = 2  # seconds downloaded around a clip in section mode (#128)
 
 
@@ -386,6 +413,8 @@ def main(argv: list[str] | None = None) -> int:
         type=_clip_numbers,
         help="render only these clips, e.g. 2,4, into the VOD's existing output folder (needs --vod)",
     )
+    ap.add_argument("--twitch-clip", metavar="SLUG", help="render this Twitch clip instead of VODs (#136)")
+    ap.add_argument("--title", default="", help="the Twitch clip's title, used as hook and caption")
     ap.add_argument("--dry-run", action="store_true", help="only show which VODs would be processed")
     ap.add_argument(
         "--all",
@@ -399,6 +428,8 @@ def main(argv: list[str] | None = None) -> int:
         ap.error("--select-only and --clips need --vod")
     if args.select_only and args.clips:
         ap.error("--select-only and --clips exclude each other")
+    if args.twitch_clip and (args.vod or args.all or args.reselect or args.dry_run):
+        ap.error("--twitch-clip excludes --vod, --all, --reselect and --dry-run")
 
     cfg = load_config(args.config)
     if not args.json:
@@ -430,6 +461,8 @@ def _run(args: argparse.Namespace, cfg: dict) -> tuple[int, str]:
         resolve_export.install_script()
     except Exception as e:  # noqa: BLE001
         log.warning("Resolve script not installed: %s", e)
+    if getattr(args, "twitch_clip", None):
+        return _run_clip(args.twitch_clip, args.title, cfg)
     state = read_json(state_file(), {"done": []})
 
     if args.vod:
