@@ -2,7 +2,7 @@
 
 VOD2Clips is a desktop app for Windows (macOS as a preview) that turns your Twitch past broadcasts into vertical clips you can post right away. It downloads a VOD and its chat and transcribes the speech. Your local Claude Code then picks the highlights. Each clip is rendered at 9:16 with facecam-aware framing, word-by-word subtitles, a hook title, music and sound effects. You also get a DaVinci Resolve package per clip if you want to edit further.
 
-> **Status:** early development. There is no release yet, and the first one will be a pre-release.
+> **Status:** beta. The first pre-release, [v0.1.0-beta.1](https://github.com/chrisjac3/vod2clips/releases/tag/v0.1.0-beta.1), is out for Windows. Expect rough edges and please report what breaks.
 
 ![Dashboard](docs/screenshots/readme-dashboard.png)
 
@@ -25,14 +25,14 @@ VOD2Clips is a desktop app for Windows (macOS as a preview) that turns your Twit
 
 - Windows 10 or 11, 64-bit. The installer adds WebView2 if it is missing.
 - Or macOS as a preview, tested on Apple Silicon. See [macOS (preview)](#macos-preview).
-- About 15 GB of free disk space for the Python runtime, the tools and the speech model, plus about 4 GB more with an NVIDIA graphics card.
+- About 3 GB of disk space after setup for the Python runtime, the tools and the speech models, or 5 to 6 GB with an NVIDIA graphics card. Processing a VOD needs a few more GB while it runs; the VOD is deleted at the end.
 - An NVIDIA graphics card is optional. Without one, transcription runs on the CPU and covers only the highlight candidates.
 - [Claude Code](https://docs.claude.com/en/docs/claude-code) installed and signed in with your own account. VOD2Clips does not run without it (see the notice below).
 - A Twitch channel. Signing in with Twitch is optional; the channel name is enough.
 
 ## Install
 
-Once a release is out, download the installer (`VOD2Clips_<version>_x64-setup.exe`) from the [Releases](https://github.com/chrisjac3/vod2clips/releases) page and run it. It installs for your user only and does not need admin rights.
+Download the installer (`VOD2Clips_<version>_x64-setup.exe`) from the [Releases](https://github.com/chrisjac3/vod2clips/releases) page and run it. It installs for your user only and does not need admin rights. The installer is not signed yet, so Windows SmartScreen warns about it; click **More info**, then **Run anyway**.
 
 On first start, a setup wizard checks your system, installs the Python runtime and downloads the tools (FFmpeg, TwitchDownloaderCLI, face detection and noise models). It then connects Twitch, checks Claude Code and asks for the output folder. Clips go to `Videos\VOD2Clips` by default.
 
