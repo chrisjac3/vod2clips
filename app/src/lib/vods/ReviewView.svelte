@@ -1,6 +1,7 @@
 <script lang="ts">
+  import { convertFileSrc } from '@tauri-apps/api/core';
   import { onMount } from 'svelte';
-  import { SvelteSet } from 'svelte/reactivity';
+  import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 
   import {
     assetsApi,
@@ -29,6 +30,9 @@
   let busy = $state(false);
   let error = $state('');
   let saved = $state(false);
+  type PreviewState =
+    { state: 'loading' } | { state: 'error'; message: string } | { state: 'ready'; src: string };
+  const previews = new SvelteMap<number, PreviewState>();
 
   const inReview = $derived(vod.status === 'review');
   const active = $derived(vod.status === 'running' || vod.status === 'queued');
@@ -77,10 +81,24 @@
     saved = false;
   }
 
+  async function showPreview(i: number) {
+    const clip = clips[i];
+    if (!clip) return;
+    previews.set(i, { state: 'loading' });
+    try {
+      const p = await reviewApi.preview(vod.id, i + 1, clip.start, clip.end);
+      // A media fragment starts at the clip and stops at its end
+      previews.set(i, { state: 'ready', src: `${convertFileSrc(p.file)}#t=${p.start},${p.end}` });
+    } catch (e) {
+      previews.set(i, { state: 'error', message: errorText(e) });
+    }
+  }
+
   function setTime(i: number, key: 'start' | 'end', value: string) {
     const clip = clips[i];
     const draft = times[i];
     if (!clip || !draft) return;
+    previews.delete(i); // shows the old range
     draft[key] = value;
     const seconds = parseTime(value);
     if (seconds != null) {
@@ -204,6 +222,7 @@
   {/if}
 
   {#each clips as clip, i (i)}
+    {@const preview = previews.get(i)}
     <section
       class="bg-surface-2 flex flex-col gap-3 rounded-lg p-4"
       class:opacity-60={clip.discarded}
@@ -224,6 +243,16 @@
         />
         {#if changed.has(i)}
           <span class="text-warning text-xs">{t('review.changed')}</span>
+        {/if}
+        {#if !clip.discarded}
+          <button
+            type="button"
+            class="btn-secondary"
+            disabled={invalid[i] || previews.get(i)?.state === 'loading'}
+            onclick={() => showPreview(i)}
+          >
+            {t('review.preview')}
+          </button>
         {/if}
         {#if inReview}
           <button
@@ -251,6 +280,21 @@
       {#if clip.discarded}
         <p class="text-fg-muted text-xs">{t('review.discarded')}</p>
       {:else}
+        {#if preview?.state === 'loading'}
+          <p role="status" class="text-fg-muted text-xs">{t('review.preview_loading')}</p>
+        {:else if preview?.state === 'error'}
+          <p role="alert" class="text-danger text-xs break-words">{preview.message}</p>
+        {:else if preview?.state === 'ready'}
+          <!-- svelte-ignore a11y_media_has_caption -->
+          <video
+            class="max-h-72 w-full rounded-md bg-black"
+            controls
+            autoplay
+            src={preview.src}
+            aria-label={t('review.preview_player', { n: i + 1 })}
+          ></video>
+        {/if}
+
         <div class="grid grid-cols-[8rem_8rem_1fr] gap-3">
           <label class="flex flex-col gap-1 text-xs">
             <span class="text-fg-muted">{t('review.field.start')}</span>

@@ -553,6 +553,14 @@ def test_discarded_clips_are_kept_but_not_rendered(config, fake_pipeline, capsys
     assert fake_pipeline == ["02_second.mp4", "01_first.mp4"]
 
 
+def test_review_previews_are_removed_after_the_render(config, fake_pipeline, capsys):
+    preview = config.parent / "data" / VOD / "preview" / "01_2_28.mp4"
+    preview.parent.mkdir(parents=True)
+    preview.write_bytes(b"mp4")
+    assert cli(["run", "--config", str(config), "--vod", VOD, "--json"]) == 0
+    assert not preview.parent.exists()
+
+
 def test_shift_moves_clip_and_nearby_words():
     words = [{"start": 1.0, "end": 1.4, "word": " a"}, {"start": 30.2, "end": 30.6, "word": " b"}]
     clip, moved = main.shift({"start": 30.0, "end": 40.0, "title": "t"}, words, 28)

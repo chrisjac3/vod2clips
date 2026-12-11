@@ -137,6 +137,7 @@ pub fn run() {
             commands::twitch_clips_list,
             commands::review_load,
             commands::review_save,
+            commands::review_preview,
             commands::jobs_stop,
             commands::jobs_resume,
             commands::vods_list,
