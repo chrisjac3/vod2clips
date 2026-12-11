@@ -178,14 +178,52 @@ pub enum RuntimeError {
     Io(#[from] std::io::Error),
 }
 
-/// SHA-256 of the core's lock file, as recorded in the manifest.
+/// SHA-256 over the core's lock file, `pyproject.toml` and every file below `src/`, as recorded in
+/// the manifest. The core is installed as a copy (`--no-editable`), so a new app version with
+/// changed core code but the same dependencies must still install it again.
 ///
 /// # Errors
-/// If the lock file cannot be read.
+/// If the lock file or a source file cannot be read.
 pub fn lock_hash(core_dir: &Path) -> std::io::Result<String> {
-    Ok(hex(&Sha256::digest(std::fs::read(
-        core_dir.join("uv.lock"),
-    )?)))
+    let mut files = vec![core_dir.join("uv.lock")];
+    let pyproject = core_dir.join("pyproject.toml");
+    if pyproject.is_file() {
+        files.push(pyproject);
+    }
+    collect_files(&core_dir.join("src"), &mut files)?;
+    let mut hasher = Sha256::new();
+    for file in &files {
+        // The relative path too, so moving a file changes the hash
+        let rel = file.strip_prefix(core_dir).unwrap_or(file);
+        hasher.update(rel.to_string_lossy().replace('\\', "/").as_bytes());
+        hasher.update([0]);
+        hasher.update(std::fs::read(file)?);
+        hasher.update([0]);
+    }
+    Ok(hex(&hasher.finalize()))
+}
+
+/// Files below `dir` in a stable order, without Python caches; nothing when `dir` is missing.
+fn collect_files(dir: &Path, out: &mut Vec<PathBuf>) -> std::io::Result<()> {
+    if !dir.is_dir() {
+        return Ok(());
+    }
+    let mut entries: Vec<PathBuf> = std::fs::read_dir(dir)?
+        .map(|e| e.map(|e| e.path()))
+        .collect::<Result<_, _>>()?;
+    entries.sort();
+    for path in entries {
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        if name == "__pycache__" || name.ends_with(".pyc") {
+            continue;
+        }
+        if path.is_dir() {
+            collect_files(&path, out)?;
+        } else {
+            out.push(path);
+        }
+    }
+    Ok(())
 }
 
 /// Compare what is installed with what this app version needs.
@@ -203,7 +241,7 @@ pub fn state(layout: &Layout, lock_hash: &str, cuda: bool) -> RuntimeState {
     let reason = if m.uv_version != UV_VERSION {
         "uv was updated"
     } else if m.lock_hash != lock_hash {
-        "the core's dependencies changed"
+        "the core was updated"
     } else if m.cuda != cuda {
         if cuda {
             "an NVIDIA GPU was found"
@@ -286,10 +324,19 @@ impl<'a> Installer<'a> {
         .await?;
         progress(Step::SyncPackages, None);
         let core = core_dir.as_os_str().to_owned();
-        let mut sync: Vec<OsString> =
-            ["sync", "--frozen", "--no-dev", "--no-editable", "--project"]
-                .map(OsString::from)
-                .to_vec();
+        let mut sync: Vec<OsString> = [
+            "sync",
+            "--frozen",
+            "--no-dev",
+            "--no-editable",
+            // The core keeps its version number between app versions; without this uv keeps
+            // the copy built from older sources
+            "--reinstall-package",
+            "vod2clips-core",
+            "--project",
+        ]
+        .map(OsString::from)
+        .to_vec();
         sync.push(core);
         if cuda {
             sync.extend(["--extra", "cuda"].map(OsString::from));
