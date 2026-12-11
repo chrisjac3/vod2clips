@@ -2,6 +2,7 @@
 hook and subtitles as data for the import script (which creates Text+ titles from them).
 
 Layout:  output/<date>_<vod>/resolve/<NN_title>/{video.mp4, musik.wav, sfx_01.wav, clip.lua}
+         ... and clip.xml, untertitel.srt, hook_01.png for Premiere Pro (premiere_export, #129)
          output/<date>_<vod>/resolve/index.lua     list of this VOD's clip packages
          output/resolve_latest.lua                 points to the most recent index.lua
 """
@@ -12,7 +13,7 @@ import json
 import shutil
 from pathlib import Path
 
-from . import paths, platform, render
+from . import paths, platform, premiere_export, render
 from .util import ffmpeg, ffprobe, log, run
 
 # Own file name, so the original pipeline's "TikTok Clips importieren.lua" is never overwritten.
@@ -229,6 +230,7 @@ def export_clip(
         "subs": _subtitle_chunks(words, clip, cfg) if cfg["subtitles"].get("enabled", True) else [],
     }
     (pkg / "clip.lua").write_text("return " + _lua(data) + "\n", encoding="utf-8")
+    premiere_export.write(pkg, data, clip, segments, cfg)
     return pkg
 
 

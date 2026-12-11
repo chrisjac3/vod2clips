@@ -255,6 +255,21 @@ fn assert_outputs(events: &[Envelope], root: &Path) {
             .contains("FIRST MOMENT")
     );
     assert!(out_dir.join("resolve/index.lua").exists());
+    // Every package also has the timeline for Premiere Pro (#129)
+    let packages: Vec<_> = std::fs::read_dir(out_dir.join("resolve"))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.is_dir())
+        .collect();
+    assert_ne!(packages.len(), 0);
+    for package in &packages {
+        let xml = std::fs::read_to_string(package.join("clip.xml")).unwrap();
+        assert!(
+            xml.contains("<xmeml version=\"4\">"),
+            "{}",
+            package.display()
+        );
+    }
     assert!(root.join("resolve-scripts/VOD2Clips Import.lua").exists());
     assert!(root.join("data/state.json").exists());
 }

@@ -1,6 +1,6 @@
 # VOD2Clips
 
-VOD2Clips is a desktop app for Windows (macOS as a preview) that turns your Twitch past broadcasts into vertical clips you can post right away. It downloads the sound and chat of a VOD and transcribes the speech. Your local Claude Code then picks the highlights. Each clip is rendered at 9:16 with facecam-aware framing, word-by-word subtitles, a hook title, music and sound effects. You also get a DaVinci Resolve package per clip if you want to edit further.
+VOD2Clips is a desktop app for Windows (macOS as a preview) that turns your Twitch past broadcasts into vertical clips you can post right away. It downloads the sound and chat of a VOD and transcribes the speech. Your local Claude Code then picks the highlights. Each clip is rendered at 9:16 with facecam-aware framing, word-by-word subtitles, a hook title, music and sound effects. You also get a DaVinci Resolve package per clip if you want to edit further; it also holds a timeline for Premiere Pro (`clip.xml`, with the subtitles as `untertitel.srt`).
 
 > **Status:** beta. The first pre-release, [v0.1.0-beta.1](https://github.com/chrisjac3/vod2clips/releases/tag/v0.1.0-beta.1), is out for Windows. Expect rough edges and please report what breaks.
 
