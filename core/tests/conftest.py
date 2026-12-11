@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from vod2clips_core import paths
+from vod2clips_core import fonts, paths, platform
 
 FIXTURES = Path(__file__).parent / "fixtures"
 REPO = Path(__file__).resolve().parents[2]
@@ -41,3 +41,12 @@ def tmp_paths(tmp_path: Path) -> paths.Paths:
     )
     paths.use(p)
     return p
+
+
+@pytest.fixture(autouse=True)
+def no_installed_fonts(monkeypatch):
+    """Tests do not depend on the fonts of the machine they run on (#162)."""
+    monkeypatch.setattr(platform, "font_dirs", lambda: [])
+    fonts.installed.cache_clear()
+    yield
+    fonts.installed.cache_clear()

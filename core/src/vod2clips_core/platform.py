@@ -56,6 +56,18 @@ def try_lock(lock_file: Path) -> IO | None:
     return fh
 
 
+def font_dirs() -> list[Path]:
+    """Folders with the fonts installed on this computer (#162), as in the app's Platform trait."""
+    if sys.platform == "win32":
+        dirs = [Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts"]
+        if os.environ.get("LOCALAPPDATA"):
+            dirs.append(Path(os.environ["LOCALAPPDATA"]) / "Microsoft" / "Windows" / "Fonts")
+        return dirs
+    if sys.platform == "darwin":
+        return [Path("/System/Library/Fonts"), Path("/Library/Fonts"), Path.home() / "Library" / "Fonts"]
+    return []
+
+
 def fallback_font() -> Path | None:
     """Impact from the system, for titles when no font is bundled; None where there is none."""
     if sys.platform == "win32":

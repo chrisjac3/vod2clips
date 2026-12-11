@@ -6,7 +6,7 @@ from collections.abc import Callable
 from functools import lru_cache
 from pathlib import Path
 
-from . import paths, platform
+from . import fonts, paths, platform
 from .util import ffmpeg, log, run, run_ffmpeg
 
 W, H = 1080, 1920
@@ -61,10 +61,12 @@ def _clean(word: str, upper: bool) -> str:
 
 
 def _font(name: str) -> str:
-    """Use the bundled font, otherwise Impact (part of Windows and macOS)."""
-    if any(name.lower().replace(" ", "") in f.stem.lower() for f in fonts_dir().glob("*.[ot]tf")):
+    """The family libass is asked for: an asset font, an installed one (#162), otherwise Impact
+    (part of Windows and macOS)."""
+    if any(name.lower().replace(" ", "") in f.stem.lower() for f in fonts.asset_fonts()):
         return name
-    return "Impact"
+    found = fonts.find(name)
+    return (fonts.family(found) or name) if found else "Impact"
 
 
 # Left and right margin of the subtitle style; libass wraps a chunk within the rest of the width.
@@ -72,12 +74,23 @@ SUB_MARGIN = 60
 
 
 def _font_file(name: str) -> Path | None:
-    """The font file libass uses for ``name``: a bundled one, else the system's Impact."""
-    key = name.lower().replace(" ", "")
-    for f in sorted(fonts_dir().glob("*.[ot]tf")):
-        if key in f.stem.lower():
-            return f
-    return platform.fallback_font()
+    """The font file libass uses for ``name``: an asset or installed one, else the system's Impact."""
+    return fonts.find(name) or platform.fallback_font()
+
+
+def title_font_file(tcfg: dict) -> Path | None:
+    """The hook's font: the one chosen (#162), else the first asset font, else Impact."""
+    chosen = fonts.find(tcfg.get("font") or "")
+    return chosen or next(iter(fonts.asset_fonts()), None) or platform.fallback_font()
+
+
+def copy_fonts(fdir: Path, cfg: dict) -> None:
+    """Asset fonts and an installed subtitle font next to the ASS file, for libass's fontsdir."""
+    fdir.mkdir(parents=True, exist_ok=True)
+    chosen = fonts.find(cfg.get("subtitles", {}).get("font", ""))
+    for f in {*fonts.asset_fonts(), *([chosen] if chosen else [])}:
+        # Contents only: system fonts on macOS carry flags that copy2 cannot set
+        shutil.copyfile(f, fdir / f.name)
 
 
 @lru_cache(maxsize=8)
@@ -125,11 +138,11 @@ def make_title_png(text: str, cfg: dict, path: Path) -> bool:
         return False
     tcfg = cfg.get("title_overlay", {})
     ss = 2  # draw at double size and scale down so the rounding is smooth
-    fonts = sorted(fonts_dir().glob("*.[ot]tf")) or [f for f in [platform.fallback_font()] if f]
-    if not fonts:
+    font_file = title_font_file(tcfg)
+    if not font_file:
         log.warning("No title font found, title without rounded corners")
         return False
-    font = ImageFont.truetype(str(fonts[0]), tcfg.get("size", 110) * ss)
+    font = ImageFont.truetype(str(font_file), tcfg.get("size", 110) * ss)
     pad_x, pad_y = tcfg.get("pad_x", 30) * ss, tcfg.get("pad_y", 14) * ss
     radius = tcfg.get("radius", 26) * ss
     max_w = (W - 80) * ss - 2 * pad_x
@@ -142,12 +155,12 @@ def make_title_png(text: str, cfg: dict, path: Path) -> bool:
     # Set long titles a bit smaller first, only then wrap (like "ER KANN DIE UHR NICHT LESEN")
     base = tcfg.get("size", 110) * ss
     for size in range(base, int(base * 0.62), -4):
-        font = ImageFont.truetype(str(fonts[0]), size)
+        font = ImageFont.truetype(str(font_file), size)
         b = bbox(text)
         if b[2] - b[0] <= max_w:
             break
     if b[2] - b[0] > max_w and " " in text:
-        font = ImageFont.truetype(str(fonts[0]), int(base * 0.8))
+        font = ImageFont.truetype(str(font_file), int(base * 0.8))
         words = text.split()
         best = min(
             range(1, len(words)), key=lambda i: abs(len(" ".join(words[:i])) - len(" ".join(words[i:])))
@@ -456,9 +469,7 @@ def render_clip(
     )
     # Copy fonts next to the ASS file: relative paths avoid escaping drive letters
     fdir = workdir / "fonts"
-    fdir.mkdir(exist_ok=True)
-    for f in fonts_dir().glob("*.[ot]tf"):
-        shutil.copy2(f, fdir / f.name)
+    copy_fonts(fdir, cfg)
 
     inputs = ["-ss", f"{start:.2f}", "-to", f"{end:.2f}", "-i", video.resolve()]
     idx = 1
