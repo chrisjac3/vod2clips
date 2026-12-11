@@ -112,6 +112,8 @@ export const GROUPS: Group[] = [
       p('facecam.w', int(1, undefined, 'px')),
       p('facecam.h', int(1, undefined, 'px')),
       p('split_cam_height', int(100, 1820, 'px')),
+      p('camera.source', select('none', 'facecam', 'vtuber')),
+      p('camera.corner', select('top_left', 'top_right', 'bottom_left', 'bottom_right')),
       p('facecam_detect.sample_fps', int(1, 30)),
       p('facecam_detect.min_score', float(0, 1, 0.05)),
       p('facecam_detect.fullcam_face_height', float(0, 1, 0.01)),

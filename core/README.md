@@ -89,6 +89,13 @@ Off by default; with `cuts.enabled` false the clips stay as they were.
 | `cuts.min_pause_seconds` | number | `0.8` | Shortest gap that is cut |
 | `cuts.padding_seconds` | number | `0.15` | Kept on the speech side of each cut |
 
+## Camera
+
+| Key | Type | Default | Effect |
+| --- | --- | --- | --- |
+| `camera.source` | `""`, `none`, `facecam`, `vtuber` | `""` | `none`: no face detection, `layout = auto` uses blur. Empty (not answered yet) keeps the whole-frame detection |
+| `camera.corner` | `top_left`, `top_right`, `bottom_left`, `bottom_right` | `""` | Faces in this corner win, then faces in the other corners, then any face (`facecam.pick_face`) |
+
 ## Tests against the original pipeline
 
 `tests/test_equivalence.py` imports the original modules from `.local-fixtures/original-pipeline/`

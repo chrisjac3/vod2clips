@@ -454,6 +454,19 @@ export const en = {
   'settings.pipeline.split_cam_height': 'Facecam height in the video',
   'settings.pipeline.split_cam_height.help':
     'Height of the facecam part in the 1080×1920 split layout.',
+  'settings.pipeline.camera.source': 'Camera in the stream',
+  'settings.pipeline.camera.source.help':
+    'Without a camera, no face detection runs and clips use the blur layout. With a facecam or VTuber model, the corner chosen in the next field is searched first.',
+  'settings.pipeline.camera.source.option.none': 'No camera',
+  'settings.pipeline.camera.source.option.facecam': 'Facecam',
+  'settings.pipeline.camera.source.option.vtuber': 'VTuber model',
+  'settings.pipeline.camera.corner': 'Camera corner',
+  'settings.pipeline.camera.corner.help':
+    'Where the camera sits on the screen. The detection searches this corner first, then the other corners, then the whole picture.',
+  'settings.pipeline.camera.corner.option.top_left': 'Top left',
+  'settings.pipeline.camera.corner.option.top_right': 'Top right',
+  'settings.pipeline.camera.corner.option.bottom_left': 'Bottom left',
+  'settings.pipeline.camera.corner.option.bottom_right': 'Bottom right',
   'settings.pipeline.facecam_detect.sample_fps': 'Detection frames per second',
   'settings.pipeline.facecam_detect.sample_fps.help':
     'How often the face detection looks at the video.',
@@ -1030,6 +1043,19 @@ export const de: Messages = {
   'settings.pipeline.facecam.h.help': 'Höhe des Facecam-Bereichs.',
   'settings.pipeline.split_cam_height': 'Facecam-Höhe im Video',
   'settings.pipeline.split_cam_height.help': 'Höhe des Facecam-Teils im 1080×1920-Split-Layout.',
+  'settings.pipeline.camera.source': 'Kamera im Stream',
+  'settings.pipeline.camera.source.help':
+    'Ohne Kamera läuft keine Gesichtserkennung und die Clips nutzen das blur-Layout. Mit Facecam oder VTuber-Modell wird zuerst die darunter gewählte Ecke gesucht.',
+  'settings.pipeline.camera.source.option.none': 'Keine Kamera',
+  'settings.pipeline.camera.source.option.facecam': 'Facecam',
+  'settings.pipeline.camera.source.option.vtuber': 'VTuber-Modell',
+  'settings.pipeline.camera.corner': 'Ecke der Kamera',
+  'settings.pipeline.camera.corner.help':
+    'Wo die Kamera im Bild sitzt. Die Erkennung sucht zuerst in dieser Ecke, dann in den anderen Ecken, dann im ganzen Bild.',
+  'settings.pipeline.camera.corner.option.top_left': 'Oben links',
+  'settings.pipeline.camera.corner.option.top_right': 'Oben rechts',
+  'settings.pipeline.camera.corner.option.bottom_left': 'Unten links',
+  'settings.pipeline.camera.corner.option.bottom_right': 'Unten rechts',
   'settings.pipeline.facecam_detect.sample_fps': 'Erkennung: Bilder pro Sekunde',
   'settings.pipeline.facecam_detect.sample_fps.help':
     'Wie oft die Gesichtserkennung ins Video schaut.',
