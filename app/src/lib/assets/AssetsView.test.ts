@@ -56,6 +56,7 @@ beforeEach(() => {
   dropHandler = null;
   files = [
     file('music', 'Chill/lofi.mp3'),
+    file('music', 'Chill/deep/rain.mp3'),
     file('music', 'upbeat.mp3'),
     file('sfx', 'whoosh.wav'),
     file('overlay', 'Overlay.png'),
@@ -75,20 +76,21 @@ beforeEach(() => {
   track('assets_pick', () => ['C:/Users/Demo/Music/new.mp3', 'C:/Users/Demo/notes.txt']);
   track('pick_folder', () => 'C:/Users/Demo/Music/Pack');
   track('assets_remove', () => null);
+  track('assets_remove_folder', () => null);
   track('assets_open_folder', () => null);
 });
 
 describe('assets view', () => {
   it('lists the music with players and counts per kind', async () => {
     render(App);
-    expect(await screen.findByText('Chill/lofi.mp3')).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: /Music 2/ })).toHaveAttribute('aria-selected', 'true');
+    expect(await screen.findByText('lofi.mp3')).toHaveAttribute('title', 'Chill/lofi.mp3');
+    expect(screen.getByRole('tab', { name: /Music 3/ })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('tab', { name: /Overlay 2/ })).toBeInTheDocument();
     expect(screen.getByLabelText('Play upbeat.mp3')).toHaveAttribute(
       'src',
       `asset://localhost/${encodeURIComponent('D:/data/assets/music/upbeat.mp3')}`,
     );
-    expect(screen.getAllByText('3.2 MB')).toHaveLength(2);
+    expect(screen.getAllByText('3.2 MB')).toHaveLength(3);
   });
 
   it('shows a loading state and no counts until the files are listed (#146)', async () => {
@@ -102,7 +104,7 @@ describe('assets view', () => {
     expect(screen.getByRole('tab', { name: 'Music' })).toBeInTheDocument();
     expect(screen.queryByText('No music yet', { exact: false })).not.toBeInTheDocument();
     release();
-    expect(await screen.findByRole('tab', { name: /Music 2/ })).toBeInTheDocument();
+    expect(await screen.findByRole('tab', { name: /Music 3/ })).toBeInTheDocument();
     expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
   });
 
@@ -170,6 +172,41 @@ describe('assets view', () => {
       kind: 'music',
       name: 'upbeat.mp3',
     });
+  });
+
+  it('groups the files of a folder and removes the folder after a second click (#161)', async () => {
+    const user = userEvent.setup();
+    render(App);
+    const remove = await screen.findByRole('button', { name: 'Remove the folder Chill' });
+    const group = remove.closest('li') as HTMLElement;
+    expect(within(group).getByText('2 files')).toBeInTheDocument();
+    expect(within(group).getByText('deep/rain.mp3')).toBeInTheDocument();
+    expect(within(group).queryByText('upbeat.mp3')).not.toBeInTheDocument();
+
+    await user.click(remove);
+    expect(calls.some((c) => c.cmd === 'assets_remove_folder')).toBe(false);
+    await user.click(
+      screen.getByRole('button', { name: 'Really remove the folder Chill with 2 files?' }),
+    );
+    expect(calls.find((c) => c.cmd === 'assets_remove_folder')?.args).toEqual({
+      kind: 'music',
+      folder: 'Chill',
+    });
+  });
+
+  it('warns before removing a folder with the overlay in use (#161)', async () => {
+    const user = userEvent.setup();
+    files = [file('overlay', 'Stream/Overlay.png'), file('overlay', 'Other.png')];
+    commands.set('assets_list', () => ({
+      dir: 'D:/data/assets',
+      active_overlay: 'overlay/Stream/Overlay.png',
+      files,
+    }));
+    render(App);
+    await user.click(await screen.findByRole('tab', { name: /Overlay/ }));
+    expect(screen.queryByText('This folder contains the overlay in use.')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Remove the folder Stream' }));
+    expect(screen.getByText('This folder contains the overlay in use.')).toBeInTheDocument();
   });
 
   it('shows an error from the backend', async () => {

@@ -11,6 +11,8 @@
     type AssetKind,
     type AssetsView,
   } from '../api';
+  import { FolderOpen } from '@lucide/svelte';
+
   import Loading from '../components/Loading.svelte';
   import { t } from '../i18n/index.svelte';
 
@@ -33,6 +35,23 @@
   );
   const isActive = (f: AssetFile) =>
     f.path === hookFont || (f.kind === 'overlay' && `overlay/${f.name}` === view?.active_overlay);
+
+  /** Loose files first, then each folder (e.g. one added with "Add folder") with its files (#161). */
+  const groups = $derived.by(() => {
+    const loose: AssetFile[] = [];
+    const folders: Record<string, AssetFile[]> = {};
+    for (const f of files) {
+      const slash = f.name.indexOf('/');
+      if (slash < 0) loose.push(f);
+      else (folders[f.name.slice(0, slash)] ??= []).push(f);
+    }
+    return {
+      loose,
+      folders: Object.entries(folders)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([name, files]) => ({ name, files, active: files.some(isActive) })),
+    };
+  });
 
   async function load() {
     try {
@@ -82,6 +101,22 @@
     confirming = null;
     try {
       await assetsApi.remove(file.kind, file.name);
+      report = null;
+      await load();
+    } catch (e) {
+      error = errorText(e);
+    }
+  }
+
+  async function removeFolder(folder: string) {
+    const key = `folder:${folder}`;
+    if (confirming !== key) {
+      confirming = key;
+      return;
+    }
+    confirming = null;
+    try {
+      await assetsApi.removeFolder(kind, folder);
       report = null;
       await load();
     } catch (e) {
@@ -225,56 +260,99 @@
       <p class="text-fg-muted py-8 text-center text-sm">{t(`assets.empty.${kind}`)}</p>
     {:else}
       <ul class="divide-line divide-y">
-        {#each files as file (file.path)}
-          <li class="flex items-center gap-4 py-2.5">
-            {#if kind === 'overlay'}
-              <img
-                src={convertFileSrc(file.path)}
-                alt=""
-                class="bg-surface-2 aspect-[9/16] w-12 shrink-0 rounded object-contain"
-              />
-            {/if}
-            <div class="min-w-0 flex-1">
-              <p class="text-fg truncate text-sm" title={file.name}>
-                {file.name}
-                {#if isActive(file)}
-                  <span class="bg-accent/20 text-fg ml-2 rounded px-1.5 py-0.5 text-xs">
-                    {t(kind === 'font' ? 'assets.in_use_hook' : 'assets.in_use')}
-                  </span>
-                {/if}
-              </p>
-              <p class="text-fg-muted text-xs tabular-nums">{size(file.size)}</p>
-              {#if file.problem}
-                <p class="text-danger text-xs">{file.problem}</p>
-              {/if}
-              {#if kind === 'font' && fontFamilies[file.path]}
-                <p class="text-fg mt-1 text-lg" style="font-family: {fontFamilies[file.path]}">
-                  {t('assets.font_sample')}
+        {#each groups.loose as file (file.path)}
+          {@render fileRow(file)}
+        {/each}
+        {#each groups.folders as folder (folder.name)}
+          {@const asking = confirming === `folder:${folder.name}`}
+          <li class="py-2.5">
+            <div class="flex items-center gap-3">
+              <FolderOpen size={16} class="text-fg-muted shrink-0" aria-hidden="true" />
+              <div class="min-w-0 flex-1">
+                <p class="text-fg truncate text-sm font-medium" title={folder.name}>
+                  {folder.name}
                 </p>
-              {/if}
+                <p class="text-fg-muted text-xs">
+                  {t('assets.folder_files', { n: folder.files.length })}
+                </p>
+                {#if asking && folder.active}
+                  <p class="text-warning text-xs">
+                    {t(kind === 'font' ? 'assets.folder_in_use_hook' : 'assets.folder_in_use')}
+                  </p>
+                {/if}
+              </div>
+              <button
+                type="button"
+                class={asking ? 'btn-danger' : 'btn-secondary'}
+                aria-label={asking
+                  ? t('assets.remove_folder_confirm_label', {
+                      name: folder.name,
+                      n: folder.files.length,
+                    })
+                  : t('assets.remove_folder_label', { name: folder.name })}
+                onclick={() => removeFolder(folder.name)}
+              >
+                {asking ? t('assets.remove_confirm') : t('assets.remove_folder')}
+              </button>
             </div>
-            {#if kind === 'music' || kind === 'sfx'}
-              <audio
-                controls
-                preload="none"
-                src={convertFileSrc(file.path)}
-                class="h-8 w-64 shrink-0"
-                aria-label={t('assets.play', { name: file.name })}
-              ></audio>
-            {/if}
-            <button
-              type="button"
-              class={confirming === file.path ? 'btn-danger' : 'btn-secondary'}
-              aria-label={confirming === file.path
-                ? t('assets.remove_confirm_label', { name: file.name })
-                : t('assets.remove_label', { name: file.name })}
-              onclick={() => remove(file)}
-            >
-              {confirming === file.path ? t('assets.remove_confirm') : t('assets.remove')}
-            </button>
+            <ul class="divide-line border-line mt-2 ml-2 divide-y border-l pl-4">
+              {#each folder.files as file (file.path)}
+                {@render fileRow(file, file.name.slice(folder.name.length + 1))}
+              {/each}
+            </ul>
           </li>
         {/each}
       </ul>
     {/if}
   </div>
 </div>
+
+{#snippet fileRow(file: AssetFile, shown = file.name)}
+  <li class="flex items-center gap-4 py-2.5">
+    {#if kind === 'overlay'}
+      <img
+        src={convertFileSrc(file.path)}
+        alt=""
+        class="bg-surface-2 aspect-[9/16] w-12 shrink-0 rounded object-contain"
+      />
+    {/if}
+    <div class="min-w-0 flex-1">
+      <p class="text-fg truncate text-sm" title={file.name}>
+        {shown}
+        {#if isActive(file)}
+          <span class="bg-accent/20 text-fg ml-2 rounded px-1.5 py-0.5 text-xs">
+            {t(kind === 'font' ? 'assets.in_use_hook' : 'assets.in_use')}
+          </span>
+        {/if}
+      </p>
+      <p class="text-fg-muted text-xs tabular-nums">{size(file.size)}</p>
+      {#if file.problem}
+        <p class="text-danger text-xs">{file.problem}</p>
+      {/if}
+      {#if kind === 'font' && fontFamilies[file.path]}
+        <p class="text-fg mt-1 text-lg" style="font-family: {fontFamilies[file.path]}">
+          {t('assets.font_sample')}
+        </p>
+      {/if}
+    </div>
+    {#if kind === 'music' || kind === 'sfx'}
+      <audio
+        controls
+        preload="none"
+        src={convertFileSrc(file.path)}
+        class="h-8 w-64 shrink-0"
+        aria-label={t('assets.play', { name: file.name })}
+      ></audio>
+    {/if}
+    <button
+      type="button"
+      class={confirming === file.path ? 'btn-danger' : 'btn-secondary'}
+      aria-label={confirming === file.path
+        ? t('assets.remove_confirm_label', { name: file.name })
+        : t('assets.remove_label', { name: file.name })}
+      onclick={() => remove(file)}
+    >
+      {confirming === file.path ? t('assets.remove_confirm') : t('assets.remove')}
+    </button>
+  </li>
+{/snippet}

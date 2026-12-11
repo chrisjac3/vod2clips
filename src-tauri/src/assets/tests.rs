@@ -219,3 +219,46 @@ fn a_real_font_names_its_family() {
     };
     assert_eq!(font_family(&data).as_deref(), Some("Arial"));
 }
+
+#[test]
+fn removing_a_folder_stays_inside_the_kind_folder() {
+    let tmp = tempfile::tempdir().unwrap();
+    let assets = tmp.path().join("assets");
+    write(&assets.join("music/Chill/a.mp3"), b"a");
+    write(&assets.join("music/Chill/deep/b.mp3"), b"b");
+    write(&assets.join("music/Pack/Sub/c.mp3"), b"c");
+    write(&assets.join("music/keep.mp3"), b"k");
+    let outside = write(&tmp.path().join("Music/x.mp3"), b"x");
+
+    for bad in [
+        "",
+        "..",
+        "../Music",
+        "/",
+        "Chill/../..",
+        "keep.mp3",
+        "Missing",
+    ] {
+        assert!(remove_folder(&assets, Kind::Music, bad).is_err(), "{bad:?}");
+    }
+    assert!(
+        remove_folder(&assets, Kind::Sfx, "Chill").is_err(),
+        "only in its own kind"
+    );
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(tmp.path().join("Music"), assets.join("music/Link")).unwrap();
+        assert!(
+            remove_folder(&assets, Kind::Music, "Link").is_err(),
+            "a link is not followed"
+        );
+    }
+    assert!(outside.is_file());
+
+    remove_folder(&assets, Kind::Music, "Chill").unwrap();
+    assert!(!assets.join("music/Chill").exists());
+    remove_folder(&assets, Kind::Music, "Pack/Sub").unwrap();
+    assert!(!assets.join("music/Pack").exists(), "empty parents removed");
+    assert!(assets.join("music/keep.mp3").is_file());
+    assert!(outside.is_file());
+}
