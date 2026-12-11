@@ -26,3 +26,9 @@ def test_install_script_uses_own_name_and_output_root(tmp_paths):
     assert [f.name for f in files] == ["VOD2Clips Import.lua"]
     text = files[0].read_text(encoding="utf-8")
     assert str(tmp_paths.output.resolve()) in text and "__OUTPUT_ROOT__" not in text
+
+
+def test_piece_offsets_are_relative_and_keep_the_endcard():
+    pieces = [(100.0, 104.5), (107.0, 112.0)]
+    assert resolve_export.piece_offsets(pieces, 12.0) == [[0.0, 4.5], [7.0, 12.0]]
+    assert resolve_export.piece_offsets(pieces, 15.0) == [[0.0, 4.5], [7.0, 12.0], [12.0, 15.0]]
