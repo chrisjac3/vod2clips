@@ -457,8 +457,11 @@ export const en = {
   'settings.pipeline.look_back_vods': 'Look back',
   'settings.pipeline.look_back_vods.help':
     'How many of the newest VODs are checked for unprocessed ones.',
+  'settings.pipeline.download_audio_only': 'Download audio only',
+  'settings.pipeline.download_audio_only.help':
+    'Loads only the sound of the VOD (about 300 MB instead of about 10 GB) and then only the parts with clips, in the quality below. Off: the whole VOD is downloaded first.',
   'settings.pipeline.quality': 'Download quality',
-  'settings.pipeline.quality.help': 'Resolution and frame rate of the downloaded VOD.',
+  'settings.pipeline.quality.help': 'Resolution and frame rate of the downloaded video.',
   'settings.pipeline.download_threads': 'Download threads',
   'settings.pipeline.download_threads.help': 'Parallel connections while downloading.',
   'settings.pipeline.keep_vod': 'Keep the VOD',
@@ -1140,8 +1143,11 @@ export const de: Messages = {
   'settings.pipeline.look_back_vods': 'Rückblick',
   'settings.pipeline.look_back_vods.help':
     'Wie viele der neuesten VODs auf unverarbeitete geprüft werden.',
+  'settings.pipeline.download_audio_only': 'Nur Ton laden',
+  'settings.pipeline.download_audio_only.help':
+    'Lädt nur den Ton des VODs (etwa 300 MB statt etwa 10 GB) und danach nur die Stellen mit Clips, in der Qualität unten. Aus: Zuerst wird das ganze VOD geladen.',
   'settings.pipeline.quality': 'Download-Qualität',
-  'settings.pipeline.quality.help': 'Auflösung und Bildrate des geladenen VODs.',
+  'settings.pipeline.quality.help': 'Auflösung und Bildrate des geladenen Videos.',
   'settings.pipeline.download_threads': 'Download-Threads',
   'settings.pipeline.download_threads.help': 'Parallele Verbindungen beim Download.',
   'settings.pipeline.keep_vod': 'VOD behalten',

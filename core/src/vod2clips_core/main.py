@@ -91,6 +91,8 @@ def process_vod(
     d = paths.current().data / vod_id
     d.mkdir(parents=True, exist_ok=True)
     video, chat_file, wav = d / "vod.mp4", d / "chat.json", d / "audio.wav"
+    # Only the audio rendition (~300 MB instead of ~10 GB, #160); clips render from sections.
+    audio = d / "audio.m4a"
     em = events.current()
     em.vod = vod_id  # reset by the caller once the VOD is finished or failed
     # The VOD was deleted after its selection (keep_vod = false): the stored transcript and
@@ -102,11 +104,19 @@ def process_vod(
         and (d / "selection.json").exists()
     )
     analyze.configure(cfg)
+    # A full video from an earlier run is used as it is; otherwise the setting decides.
+    audio_only = not video.exists() and cfg.get("download_audio_only", True)
 
     with em.stage_span("download"):
         twitch.download_chat(vod_id, chat_file)
-        if not sections:
+        if sections:
+            pass
+        elif audio_only:
+            twitch.download_video(vod_id, audio, twitch.AUDIO_QUALITY, cfg["download_threads"])
+        else:
             twitch.download_video(vod_id, video, cfg["quality"], cfg["download_threads"])
+    # Without the full video every clip is rendered from its own section download (#128).
+    from_sections = sections or audio_only
     em.check_cancel()
     msgs = analyze.load_chat(chat_file)
     if sections:
@@ -119,7 +129,7 @@ def process_vod(
             log.info("VOD %s was deleted: downloading only the sections of clips %s", vod_id, which)
     else:
         with em.stage_span("audio"):
-            analyze.extract_audio(video, wav)
+            analyze.extract_audio(audio if audio_only else video, wav)
             samples = analyze.load_wav(wav)
             duration = len(samples) / analyze.SR
             loud = analyze.loudness_per_second(samples)
@@ -224,7 +234,7 @@ def process_vod(
         work = d / "work" / f"{i:02d}"
         clean = clean_dir / name if both else work / "clean.mp4"
         clip_words = c.get("words") or words
-        if sections:
+        if from_sections:
             source, c_loud, c_peaks, rc0, clip_words = _section(vod_id, d, i, c, clip_words, msgs, cfg)
         else:
             source, c_loud, c_peaks, rc0 = video, loud, peaks, c
@@ -270,8 +280,8 @@ def process_vod(
     shutil.rmtree(d / "sections", ignore_errors=True)
     if not cfg.get("keep_vod", True):
         del samples  # close the memory map, otherwise Windows locks the WAV file
-        freed = sum(f.stat().st_size for f in (video, wav) if f.exists())
-        for f in (video, wav):
+        freed = sum(f.stat().st_size for f in (video, audio, wav) if f.exists())
+        for f in (video, audio, wav):
             f.unlink(missing_ok=True)
         shutil.rmtree(d / "tmp", ignore_errors=True)
         log.info("VOD video and audio deleted (%.1f GB freed), transcript and selection kept", freed / 1e9)

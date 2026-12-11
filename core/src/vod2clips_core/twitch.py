@@ -140,11 +140,16 @@ def download_clip(slug: str, out: Path) -> None:
     tmp.replace(out)
 
 
+# TwitchDownloaderCLI's quality for the audio rendition; the output must end in .m4a (#160).
+AUDIO_QUALITY = "audio"
+
+
 def download_video(vod_id: str, out: Path, quality: str, threads: int) -> None:
+    """The whole VOD; with ``quality`` :data:`AUDIO_QUALITY` and an ``.m4a`` file only its audio."""
     if out.exists() and out.stat().st_size > 0:
-        log.info("Video already present: %s", out.name)
+        log.info("Already present: %s", out.name)
         return
-    tmp = out.with_name(out.stem + ".part.mp4")
+    tmp = out.with_name(out.stem + ".part" + out.suffix)
     if _complete_leftover(tmp, out.parent / "chat.json"):
         log.info("Found a complete file from an interrupted run, using it")
         tmp.replace(out)

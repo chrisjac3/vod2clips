@@ -16,14 +16,25 @@ fn original_config_round_trips_without_losing_anything() {
     for (key, value) in orig.as_object().unwrap() {
         assert_eq!(&out["pipeline"][key], value, "pipeline.{key}");
     }
-    // Only keys the original lacks are added (channel style for the prompt, #8).
+    // Only keys the original lacks are added (channel style for the prompt, #8; audio-only
+    // download, #160, on also for configs without the key).
     let added: Vec<_> = out["pipeline"]
         .as_object()
         .unwrap()
         .keys()
         .filter(|k| !orig.as_object().unwrap().contains_key(*k))
         .collect();
-    assert_eq!(added, ["camera", "cuts", "prompt", "transcribe"]);
+    assert_eq!(
+        added,
+        [
+            "camera",
+            "cuts",
+            "download_audio_only",
+            "prompt",
+            "transcribe"
+        ]
+    );
+    assert_eq!(out["pipeline"]["download_audio_only"], json!(true));
     assert_eq!(parse(out).unwrap(), config);
 }
 

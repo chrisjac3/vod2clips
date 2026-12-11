@@ -48,13 +48,13 @@ and their reasons live in [`docs/adr/`](adr/).
 ## Pipeline stages (unchanged from the existing pipeline)
 
 1. List VODs: yt-dlp, `filter=archives` only; skip VODs that are still live or ended < 30 min ago.
-2. Download chat and video: TwitchDownloaderCLI; resumable via `vod.part.mp4` and the complete-leftover check.
+2. Download chat and video: TwitchDownloaderCLI; resumable via `vod.part.mp4` and the complete-leftover check. With `download_audio_only` (the default, #160) only the audio rendition is downloaded (`audio.m4a`, about 300 MB for a 3-hour VOD instead of about 10 GB). Steps 3 to 6 need only the audio, and step 7 renders every clip from a download of its own section (as for a deleted VOD, see step 8). A `vod.mp4` from an earlier run is still used.
 3. Audio extraction (16 kHz mono WAV, memory-mapped), loudness per second, chat score (regex reactions, 6 s chat delay), candidate windows, "heat" minutes.
 4. Transcription: faster-whisper `large-v3-turbo` on CUDA (full VOD) or `small` int8 on CPU (candidates only), word timestamps.
 5. Selection: `claude -p --output-format json --tools "" --no-session-persistence --max-turns 1`; normalization to word boundaries; fill-up from signal peaks; if Claude fails, the VOD stays open and no further VODs start.
 6. Facecam: YuNet, Haar cascade as fallback, activity map for overlay edges, inset fix, fullcam / split / blur segments.
 7. Render: ffmpeg 1080×1920, ASS subtitles (word highlight), rounded hook PNG, brand overlay in split layout only, denoise, loudnorm −14 LUFS; second pass adds music (−30 LUFS, sidechain ducking) and SFX. Both versions per clip.
-8. Resolve package per clip plus import script; per-VOD lock; delete video and WAV at the end when `keep_vod` is false. Rendering single clips again (`--clips`) after that downloads only each clip's section plus 2 s (`twitch.download_section`, #128); transcript and selection are kept.
+8. Resolve package per clip plus import script; per-VOD lock; delete video, audio and WAV at the end when `keep_vod` is false. Rendering single clips again (`--clips`) after that downloads only each clip's section plus 2 s (`twitch.download_section`, #128); transcript and selection are kept.
 
 The port into `core/` changes configuration and output plumbing only. Behaviour changes need
 their own issue and are called out in the PR.
