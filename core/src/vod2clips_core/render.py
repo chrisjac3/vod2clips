@@ -67,6 +67,55 @@ def _font(name: str) -> str:
     return "Impact"
 
 
+# Left and right margin of the subtitle style; libass wraps a chunk within the rest of the width.
+SUB_MARGIN = 60
+
+
+def _font_file(name: str) -> Path | None:
+    """The font file libass uses for ``name``: a bundled one, else the system's Impact."""
+    key = name.lower().replace(" ", "")
+    for f in sorted(fonts_dir().glob("*.[ot]tf")):
+        if key in f.stem.lower():
+            return f
+    return platform.fallback_font()
+
+
+@lru_cache(maxsize=8)
+def _measuring_font(path: str | None):
+    """A Pillow font at 100 px and its line height; Pillow's own font where there is no file."""
+    from PIL import ImageFont
+
+    font = ImageFont.truetype(path, 100) if path else ImageFont.load_default(100)
+    ascent, descent = font.getmetrics()
+    return font, ascent + descent
+
+
+def text_width(text: str, font: Path | None, size: float) -> float | None:
+    """Width of ``text`` in pixels at the libass font size ``size``, without the outline.
+
+    libass sizes a font by its line height (ascent + descent), so the width is scaled by that,
+    not by the em size. None if the font cannot be read.
+    """
+    try:
+        measure, line = _measuring_font(str(font) if font else None)
+    except (ImportError, OSError):
+        return None
+    return measure.getlength(text) * size / line
+
+
+def fit_size(words: list[str], font: Path | None, size: int, outline: int) -> int:
+    """The font size at which the widest word of a chunk fits between the margins (#164).
+
+    libass wraps a long chunk into several lines, but a single word wider than the frame runs
+    out of it; only then the chunk gets smaller.
+    """
+    room = W - 2 * SUB_MARGIN - 2 * outline
+    widest = max((text_width(w, font, size) or 0.0 for w in words), default=0.0)
+    if widest <= room:
+        return size
+    return max(1, int(size * room / widest))
+
+
 def make_title_png(text: str, cfg: dict, path: Path) -> bool:
     """Title as a PNG with a rounded box. False if Pillow is missing (then an ASS title without rounding)."""
     try:
@@ -245,14 +294,18 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             chunks.append(cur)
         hl, y = _bgr(sub["highlight_color"]), sub["y"]
         upper = sub.get("uppercase", True)
+        font_file = _font_file(font)
         events = []
         for chunk in chunks:
+            cleaned = [_clean(x["word"], upper) for x in chunk]
+            fs = fit_size(cleaned, font_file, size, out)
+            # \r goes back to the style, so a smaller chunk sets its size again after it.
+            start_tag, reset = ("", "{\\r}") if fs == size else (f"{{\\fs{fs}}}", f"{{\\r\\fs{fs}}}")
             for i, w in enumerate(chunk):
                 s = w["start"] - clip_start
                 e = (chunk[i + 1]["start"] if i + 1 < len(chunk) else w["end"] + 0.15) - clip_start
-                text = " ".join(
-                    (f"{{\\c{hl}}}{_clean(x['word'], upper)}{{\\r}}" if j == i else _clean(x["word"], upper))
-                    for j, x in enumerate(chunk)
+                text = start_tag + " ".join(
+                    (f"{{\\c{hl}}}{word}{reset}" if j == i else word) for j, word in enumerate(cleaned)
                 )
                 events.append([s, e, text])
         # libass would stack overlapping events on top of each other

@@ -1,5 +1,9 @@
 import copy
 import re
+import shutil
+import subprocess
+
+import pytest
 
 from vod2clips_core import render
 
@@ -69,3 +73,66 @@ def test_title_png_falls_back_to_the_system_font(cfg, tmp_paths, tmp_path, monke
         monkeypatch.setattr(render.platform, "fallback_font", lambda: system_font)
         assert render.make_title_png("Titel", cfg, tmp_path / "t.png") is True
         assert (tmp_path / "t.png").stat().st_size > 0
+
+
+LONG_WORD = [{"start": 10.0, "end": 11.0, "word": " Donaudampfschifffahrtsgesellschaft"}]
+SHORT_CHUNK = [
+    {"start": 10.0 + i * 0.3, "end": 10.2 + i * 0.3, "word": f" {w}"}
+    for i, w in enumerate(["das", "war", "wirklich", "so", "knapp", "gerade", "eben", "geschafft"])
+]
+
+
+def test_a_chunk_shrinks_only_when_one_word_is_wider_than_the_frame(cfg, tmp_paths):
+    font = render._font_file("Anton")  # not in the temp fonts folder: Impact or Pillow's font
+    size, outline = 140, 7
+    assert render.fit_size(["DAS", "WAR"], font, size, outline) == size
+    fitted = render.fit_size(["DONAUDAMPFSCHIFFFAHRTSGESELLSCHAFT"], font, size, outline)
+    assert fitted < size
+    room = render.W - 2 * render.SUB_MARGIN - 2 * outline
+    assert render.text_width("DONAUDAMPFSCHIFFFAHRTSGESELLSCHAFT", font, fitted) <= room
+
+
+def test_ass_sets_a_smaller_size_for_a_too_long_word_and_keeps_it_after_the_highlight(cfg, tmp_paths):
+    cfg = copy.deepcopy(cfg)
+    cfg["subtitles"].update(size=140, words_per_chunk=2)
+    subs = [d for d in render.build_ass(LONG_WORD, CLIP, SEGS, cfg).splitlines() if ",Sub," in d]
+    fs = int(re.search(r"\\fs(\d+)", subs[0]).group(1))
+    assert fs < 140
+    assert subs[0].endswith(f"{{\\fs{fs}}}{{\\c&HD84FFF&}}DONAUDAMPFSCHIFFFAHRTSGESELLSCHAFT{{\\r\\fs{fs}}}")
+
+    cfg["subtitles"]["words_per_chunk"] = 8
+    subs = [d for d in render.build_ass(SHORT_CHUNK, CLIP, SEGS, cfg).splitlines() if ",Sub," in d]
+    assert not any("\\fs" in d for d in subs), "short words wrap instead of shrinking"
+
+
+def _has_ass_filter() -> bool:
+    ff = shutil.which("ffmpeg")
+    if ff is None:
+        return False
+    out = subprocess.run([ff, "-hide_banner", "-h", "filter=ass"], capture_output=True, text=True)
+    return "Render ASS subtitles" in out.stdout
+
+
+@pytest.mark.skipif(not _has_ass_filter(), reason="ffmpeg with libass not on PATH")
+def test_rendered_subtitles_stay_inside_the_frame(cfg, tmp_paths, tmp_path):
+    cfg = copy.deepcopy(cfg)
+    cfg["subtitles"].update(size=200, outline=4, words_per_chunk=1, y=960)
+    clip = {"start": 9.5, "end": 12.0, "overlay": ""}
+    (tmp_path / "subs.ass").write_text(
+        render.build_ass(LONG_WORD, clip, [], cfg, ass_title=False), encoding="utf-8"
+    )
+    frame = tmp_path / "frame.gray"
+    subprocess.run(
+        [
+            "ffmpeg", "-v", "error", "-y",
+            "-f", "lavfi", "-i", f"color=c=black:s={render.W}x{render.H}:d=2",
+            "-vf", "ass=subs.ass,format=gray", "-ss", "1", "-frames:v", "1",
+            "-f", "rawvideo", str(frame),
+        ],
+        cwd=tmp_path,
+        check=True,
+    )  # fmt: skip
+    pixels = frame.read_bytes()
+    lit = [x for y in range(render.H) for x in range(render.W) if pixels[y * render.W + x] > 128]
+    assert lit, "the word is drawn"
+    assert min(lit) > 0 and max(lit) < render.W - 1, "nothing touches the edge of the frame"

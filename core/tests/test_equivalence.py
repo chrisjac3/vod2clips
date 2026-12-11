@@ -82,8 +82,11 @@ def test_prompt_input(orig, cfg, data):
         ].build_input(cfg, tr["segments"], heat, cands, full)
 
 
-def test_subtitles_filters_and_resolve_data(orig, cfg, data):
+def test_subtitles_filters_and_resolve_data(orig, cfg, data, monkeypatch):
     _, sel, words = data
+    # Deliberate change (#164): a word wider than the frame gets a smaller \fs. Everything else
+    # must stay as in the original.
+    monkeypatch.setattr(render, "fit_size", lambda words, font, size, outline: size)
     for clip in sel:
         segs = segments_for(clip)
         for ass_title in (True, False):
