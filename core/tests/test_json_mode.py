@@ -2,6 +2,7 @@
 
 import io
 import json
+import math
 import shutil
 import sys
 from pathlib import Path
@@ -42,7 +43,14 @@ def kinds(evs: list[dict]) -> list[str]:
 
 @pytest.fixture
 def config(tmp_path, cfg):
-    cfg = dict(cfg, clips_per_vod=2, clips_max_per_vod=2, resolve_export={"enabled": False}, keep_vod=True)
+    cfg = dict(
+        cfg,
+        clips_per_vod=2,
+        clips_max_per_vod=2,
+        resolve_export={"enabled": False},
+        keep_vod=True,
+        download_audio_only=False,
+    )
     cfg["paths"] = {
         "data": "data",
         "output": "output",
@@ -351,7 +359,14 @@ def test_children_do_not_inherit_stdin(monkeypatch):
 
 
 def test_replacements_fix_the_cached_transcript(tmp_path, cfg, fake_pipeline):
-    cfg = dict(cfg, clips_per_vod=2, clips_max_per_vod=2, resolve_export={"enabled": False}, keep_vod=True)
+    cfg = dict(
+        cfg,
+        clips_per_vod=2,
+        clips_max_per_vod=2,
+        resolve_export={"enabled": False},
+        keep_vod=True,
+        download_audio_only=False,
+    )
     cfg["transcribe"] = {"replacements": ["w5 = five"]}
     cfg["paths"] = {
         "data": "data",
@@ -369,7 +384,14 @@ def test_replacements_fix_the_cached_transcript(tmp_path, cfg, fake_pipeline):
 
 
 def test_second_pass_transcribes_the_chosen_clips_once(tmp_path, cfg, fake_pipeline, monkeypatch):
-    cfg = dict(cfg, clips_per_vod=2, clips_max_per_vod=2, resolve_export={"enabled": False}, keep_vod=True)
+    cfg = dict(
+        cfg,
+        clips_per_vod=2,
+        clips_max_per_vod=2,
+        resolve_export={"enabled": False},
+        keep_vod=True,
+        download_audio_only=False,
+    )
     cfg["transcribe"] = {"second_pass": True, "replacements": ["better = best"]}
     cfg["paths"] = {
         "data": "data",
@@ -449,6 +471,62 @@ def test_a_deleted_vod_is_rendered_again_from_a_section(config, fake_pipeline, c
     done = next(e for e in evs if e["type"] == "clip_done")
     assert (done["index"], done["start"], done["end"]) == (2, 30.0, 52.0)
     assert not (data / "sections").exists()
+
+
+def test_audio_only_downloads_the_sound_and_renders_from_sections(config, fake_pipeline, capsys, monkeypatch):
+    """#160: no full video; analysis on the audio rendition, every clip from its own section."""
+    cfg = json.loads(config.read_text(encoding="utf-8"))
+    config.write_text(json.dumps(dict(cfg, download_audio_only=True, keep_vod=False)), encoding="utf-8")
+    data = config.parent / "data" / VOD
+    downloads, extracted, sections, seen = [], [], [], []
+
+    def download_video(vid, out, quality, threads):
+        downloads.append((out.name, quality))
+        out.write_bytes(b"audio")
+
+    def download_section(vid, out, start, end, quality, threads):
+        sections.append((start, end, quality))
+        out.write_bytes(b"section")
+
+    def spy(video, clip, words, out, *a, **kw):
+        seen.append((video.parent.name, clip["start"]))
+        out.write_bytes(b"mp4")
+        return [{"start": 0.0, "end": clip["end"] - clip["start"], "layout": "blur", "params": {}}]
+
+    monkeypatch.setattr(twitch, "download_video", download_video)
+    monkeypatch.setattr(twitch, "download_section", download_section)
+    monkeypatch.setattr(analyze, "extract_audio", lambda src, wav: extracted.append(src.name))
+    monkeypatch.setattr(render, "render_clip", spy)
+
+    assert cli(["run", "--config", str(config), "--vod", VOD, "--json"]) == 0
+    evs = parse(capsys.readouterr().out)
+    assert downloads == [("audio.m4a", twitch.AUDIO_QUALITY)]
+    assert extracted == ["audio.m4a"]
+    clips = json.loads((data / "selection.json").read_text(encoding="utf-8"))
+    margin = main.SECTION_MARGIN
+    assert sections == [
+        (int(c["start"]) - margin, math.ceil(c["end"]) + margin, cfg["quality"]) for c in clips
+    ]
+    assert [name for name, _ in seen] == ["sections", "sections"]
+    assert [start for _, start in seen] == [pytest.approx(c["start"] % 1 + margin) for c in clips]
+    assert [e["index"] for e in evs if e["type"] == "clip_done"] == [1, 2]
+    assert not (data / "vod.mp4").exists()
+    assert not (data / "audio.m4a").exists(), "deleted with keep_vod = false"
+    assert (data / "selection.json").exists() and (data / "transcript.json").exists()
+
+
+def test_a_full_video_from_an_earlier_run_is_used_with_audio_only(config, fake_pipeline, capsys, monkeypatch):
+    cfg = json.loads(config.read_text(encoding="utf-8"))
+    config.write_text(json.dumps(dict(cfg, download_audio_only=True)), encoding="utf-8")
+    (config.parent / "data" / VOD / "vod.mp4").write_bytes(b"video")
+
+    def no_download(*a):
+        raise AssertionError("nothing to download")
+
+    monkeypatch.setattr(twitch, "download_video", lambda vid, out, q, t: out.exists() or no_download())
+    monkeypatch.setattr(twitch, "download_section", no_download)
+    assert cli(["run", "--config", str(config), "--vod", VOD, "--json"]) == 0
+    assert len(fake_pipeline) >= 2, "rendered from the full video, no section downloads"
 
 
 def test_shift_moves_clip_and_nearby_words():

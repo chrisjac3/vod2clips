@@ -77,6 +77,7 @@ export const GROUPS: Group[] = [
       p('prompt.chat_hints', list),
       p('max_vods_per_run', int(1)),
       p('look_back_vods', int(1)),
+      p('download_audio_only', bool),
       p('quality', { type: 'select', options: QUALITIES }),
       p('download_threads', int(1, 32)),
       p('keep_vod', bool),

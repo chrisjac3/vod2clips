@@ -18,6 +18,9 @@ pub struct Pipeline {
     /// `1080p60`, `720p60`, … as offered by `TwitchDownloaderCLI`.
     pub quality: String,
     pub download_threads: u32,
+    /// Download only the VOD's audio (~300 MB instead of ~10 GB) and render every clip from a
+    /// download of its own section (#160). On by default, also when the key is missing.
+    pub download_audio_only: bool,
     pub keep_vod: bool,
     pub clips_per_vod: u32,
     pub clips_max_per_vod: u32,
@@ -75,6 +78,7 @@ impl Default for Pipeline {
             look_back_vods: 3,
             quality: "1080p60".into(),
             download_threads: 6,
+            download_audio_only: true,
             keep_vod: false,
             clips_per_vod: 10,
             clips_max_per_vod: 20,
