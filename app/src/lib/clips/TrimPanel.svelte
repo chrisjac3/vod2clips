@@ -1,11 +1,15 @@
 <script lang="ts">
-  // Shorten or extend a finished clip and render it again (#128). The new times go into the VOD's
-  // selection, then only this clip is rendered; a deleted VOD is fetched as a section only.
+  // Edit a finished clip and render it again: its times (#128, #172), its hook and its subtitles
+  // with a live preview (#131). The edits go into the VOD's selection, then only this clip is
+  // rendered; a deleted VOD is fetched as a section only.
   import { onMount } from 'svelte';
 
-  import { errorText, reviewApi, setupApi, vodsApi, type ClipItem } from '../api';
+  import { errorText, reviewApi, setupApi, vodsApi, type ClipItem, type ReviewClip } from '../api';
+  import { previewFonts } from '../fonts.svelte';
   import { t } from '../i18n/index.svelte';
-  import { formatTime, parseTime } from '../vods/review';
+  import HookPreview from '../settings/HookPreview.svelte';
+  import SubtitlePreview from '../settings/SubtitlePreview.svelte';
+  import { formatTime, parseTime, retext, wordsText } from '../vods/review';
   import TrimTimeline from './TrimTimeline.svelte';
 
   let { clip }: { clip: ClipItem } = $props();
@@ -20,19 +24,58 @@
   let busy = $state(false);
   let error = $state('');
   let notice = $state('');
+  /** The clip as stored in the selection, for its subtitle words. */
+  let stored = $state<ReviewClip | null>(null);
+  // svelte-ignore state_referenced_locally
+  let hook = $state(clip.hook);
+  let text = $state('');
+  let pipeline = $state<Record<string, unknown>>({});
+  /** Which chunk of the subtitles the preview shows. */
+  let chunk = $state(0);
 
   onMount(async () => {
+    void previewFonts.refresh();
     try {
-      const p = (await setupApi.settingsLoad()).config.pipeline as Record<string, unknown>;
-      limits = { min: Number(p['clip_min_seconds'] ?? 0), max: Number(p['clip_max_seconds'] ?? 0) };
+      pipeline = (await setupApi.settingsLoad()).config.pipeline as Record<string, unknown>;
+      limits = {
+        min: Number(pipeline['clip_min_seconds'] ?? 0),
+        max: Number(pipeline['clip_max_seconds'] ?? 0),
+      };
     } catch {
       limits = null; // the core checks the limits again
     }
+    try {
+      stored = (await reviewApi.load(clip.vod_id))[clip.index - 1] ?? null;
+      if (stored) text = wordsText(stored.words ?? []);
+    } catch {
+      stored = null; // the text fields stay hidden; the times can still be changed
+    }
   });
+
+  const subtitles = $derived((pipeline['subtitles'] ?? {}) as Record<string, unknown>);
+  const title = $derived((pipeline['title_overlay'] ?? {}) as Record<string, unknown>);
+  const splitHeight = $derived(Number(pipeline['split_cam_height'] ?? 620));
+  const subtitleFont = $derived(previewFonts.file(String(subtitles['font'] ?? '')));
+  const hookFont = $derived(previewFonts.hook(String(title['font'] ?? '')));
+  $effect(() => {
+    void previewFonts.use(subtitleFont);
+    void previewFonts.use(hookFont);
+  });
+  const chunks = $derived.by(() => {
+    const all = text.split(/\s+/).filter(Boolean);
+    const n = Math.max(1, Number(subtitles['words_per_chunk'] ?? 2));
+    const out: string[] = [];
+    for (let i = 0; i < all.length; i += n) out.push(all.slice(i, i + n).join(' '));
+    return out;
+  });
+  const shownChunk = $derived(Math.min(chunk, Math.max(0, chunks.length - 1)));
+  const textChanged = $derived(!!stored && text !== wordsText(stored.words ?? []));
 
   const round1 = (x: number) => Math.round(x * 10) / 10;
   const length = $derived(round1(end - start));
-  const changed = $derived(start !== clip.start || end !== clip.end);
+  const changed = $derived(
+    start !== clip.start || end !== clip.end || hook.trim() !== clip.hook.trim() || textChanged,
+  );
   const problem = $derived.by(() => {
     if (start < 0 || end <= start) return t('clips.trim.order');
     if (limits?.min && length < limits.min) return t('clips.trim.short', { min: limits.min });
@@ -60,9 +103,14 @@
       const clips = await reviewApi.load(clip.vod_id);
       const c = clips[clip.index - 1];
       if (!c) throw new Error(t('clips.trim.gone'));
+      if (start !== clip.start || end !== clip.end) c.cut_seconds = null;
+      if (textChanged) {
+        c.words = retext(c.words ?? [], text, start, end);
+        c.words_edited = true;
+      }
       c.start = start;
       c.end = end;
-      c.cut_seconds = null;
+      c.hook = hook.trim();
       await reviewApi.save(clip.vod_id, clips);
       await vodsApi.renderClips(clip.vod_id, [clip.index]);
       notice = t('clips.trim.queued');
@@ -75,7 +123,7 @@
 </script>
 
 <section aria-labelledby="trim-title" class="border-line flex flex-col gap-3 border-t pt-3">
-  <h3 id="trim-title" class="text-fg text-sm font-medium">{t('clips.trim.title')}</h3>
+  <h3 id="trim-title" class="text-fg text-sm font-medium">{t('clips.edit.title')}</h3>
   <TrimTimeline bind:start bind:end original={clip} invalid={!!problem} />
   <p class="text-fg-muted text-xs">{t('clips.trim.drag')}</p>
   {#each [{ edge: 'start', label: t('clips.trim.start'), text: startText }, { edge: 'end', label: t('clips.trim.end'), text: endText }] as row (row.edge)}
@@ -128,6 +176,62 @@
   {#if problem}
     <p role="alert" class="text-danger text-xs">{problem}</p>
   {/if}
+
+  <label class="flex flex-col gap-1 text-xs">
+    <span class="text-fg-muted">{t('clips.edit.hook')}</span>
+    <input class="input text-sm" bind:value={hook} />
+  </label>
+  {#if stored}
+    <label class="flex flex-col gap-1 text-xs">
+      <span class="text-fg-muted">{t('clips.edit.subtitles')}</span>
+      <textarea class="input min-h-20 text-sm" bind:value={text}></textarea>
+    </label>
+  {/if}
+  <div class="flex flex-wrap items-start gap-3">
+    <HookPreview
+      {title}
+      {splitHeight}
+      family={previewFonts.css(hookFont)}
+      text={hook.trim()}
+      label={t('clips.edit.hook_preview')}
+      offLabel={t('settings.hook_preview.off')}
+    />
+    {#if stored}
+      <div class="flex flex-col items-center gap-1">
+        <SubtitlePreview
+          {subtitles}
+          {splitHeight}
+          family={previewFonts.css(subtitleFont)}
+          sample={chunks[shownChunk] ?? ''}
+          label={t('clips.edit.subtitle_preview')}
+          offLabel={t('settings.preview.off')}
+        />
+        <div class="flex items-center gap-2 text-xs">
+          <button
+            type="button"
+            class="btn-secondary px-2"
+            aria-label={t('clips.edit.chunk_prev')}
+            disabled={shownChunk === 0}
+            onclick={() => (chunk = shownChunk - 1)}
+          >
+            ‹
+          </button>
+          <span class="text-fg-muted tabular-nums">
+            {t('clips.edit.chunk', { n: shownChunk + 1, of: chunks.length })}
+          </span>
+          <button
+            type="button"
+            class="btn-secondary px-2"
+            aria-label={t('clips.edit.chunk_next')}
+            disabled={shownChunk >= chunks.length - 1}
+            onclick={() => (chunk = shownChunk + 1)}
+          >
+            ›
+          </button>
+        </div>
+      </div>
+    {/if}
+  </div>
   <div class="flex gap-2">
     <button
       type="button"
@@ -144,6 +248,8 @@
         onclick={() => {
           start = clip.start;
           end = clip.end;
+          hook = clip.hook;
+          if (stored) text = wordsText(stored.words ?? []);
         }}
       >
         {t('clips.trim.reset')}

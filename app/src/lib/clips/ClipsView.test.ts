@@ -159,7 +159,7 @@ describe('clips gallery', () => {
     commands.set('jobs_render_clips', (args) => rendered.push([args?.['vodId'], args?.['clips']]));
     render(App);
     await user.click(await screen.findByRole('button', { name: /Clip title 2/ }));
-    const trim = screen.getByRole('region', { name: 'Shorten or extend' });
+    const trim = screen.getByRole('region', { name: 'Edit and render again' });
     const again = within(trim).getByRole('button', { name: 'Render again' });
     expect(again).toBeDisabled(); // nothing changed yet
 
@@ -181,6 +181,70 @@ describe('clips gallery', () => {
     expect(rendered).toEqual([['7', [2]]]);
   });
 
+  it('edits hook and subtitles with a live preview and renders the clip again (#131)', async () => {
+    const user = userEvent.setup();
+    const word = (t: number, w: string) => ({ start: t, end: t + 0.4, word: ` ${w}` });
+    const selection = [1, 2].map((n) => ({
+      start: 3725,
+      end: 3755,
+      title: `t${n}`,
+      hook: `Hook ${n}`,
+      caption: '',
+      reason: '',
+      music: '',
+      sfx: [],
+      words: [word(3726, 'hello'), word(3727, 'there'), word(3728, 'chat'), word(3729, 'friends')],
+      words_edited: false,
+    }));
+    const saved: unknown[] = [];
+    commands.set('settings_load', () => ({
+      config: {
+        pipeline: {
+          clip_min_seconds: 15,
+          clip_max_seconds: 40,
+          subtitles: { enabled: true, words_per_chunk: 2, uppercase: true },
+          title_overlay: { enabled: true, style: 'box', size: 80, position: 'above', gap: 14 },
+        },
+      },
+    }));
+    commands.set('review_load', () => structuredClone(selection));
+    commands.set('review_save', (args) => saved.push(args?.['clips']));
+    commands.set('jobs_render_clips', () => null);
+    render(App);
+    await user.click(await screen.findByRole('button', { name: /Clip title 2/ }));
+    const edit = screen.getByRole('region', { name: 'Edit and render again' });
+    const subtitles = await within(edit).findByLabelText('Subtitles');
+    expect(subtitles).toHaveValue('hello there chat friends');
+    const words = within(edit).getByRole('img', { name: 'Subtitle preview' });
+    expect(words).toHaveTextContent('HELLO THERE');
+    await user.click(within(edit).getByRole('button', { name: 'Next part of the subtitles' }));
+    expect(words).toHaveTextContent('CHAT FRIENDS');
+    expect(within(edit).getByText('Part 2 of 2')).toBeVisible();
+
+    const hook = within(edit).getByLabelText('Hook');
+    expect(hook).toHaveValue('Hook 2');
+    await user.clear(hook);
+    await user.type(hook, 'NOBODY SAW THAT');
+    expect(within(edit).getByRole('img', { name: 'Hook preview' })).toHaveTextContent(
+      'NOBODY SAW THAT',
+    );
+    await user.clear(subtitles);
+    await user.type(subtitles, 'hello there everyone');
+    expect(within(edit).getByText('Part 2 of 2')).toBeVisible();
+
+    await user.click(within(edit).getByRole('button', { name: 'Render again' }));
+    expect(await within(edit).findByRole('status')).toHaveTextContent('Queued.');
+    const clip = (saved[0] as Record<string, unknown>[])[1];
+    expect(clip).toMatchObject({ hook: 'NOBODY SAW THAT', words_edited: true, start: 3725 });
+    expect((clip?.['words'] as { word: string }[]).map((w) => w.word)).toEqual([
+      ' hello',
+      ' there',
+      ' everyone',
+    ]);
+    expect(clip).not.toHaveProperty('cut_seconds', null);
+    expect((saved[0] as Record<string, unknown>[])[0]).toMatchObject({ hook: 'Hook 1' });
+  });
+
   it('drags the start and end of a clip on the timeline and moves them with the keys (#172)', async () => {
     const user = userEvent.setup();
     commands.set('settings_load', () => ({
@@ -188,7 +252,7 @@ describe('clips gallery', () => {
     }));
     render(App);
     await user.click(await screen.findByRole('button', { name: /Clip title 2/ }));
-    const trim = screen.getByRole('region', { name: 'Shorten or extend' });
+    const trim = screen.getByRole('region', { name: 'Edit and render again' });
     const start = within(trim).getByRole('slider', { name: 'Start in the VOD' });
     const end = within(trim).getByRole('slider', { name: 'End in the VOD' });
     expect(start).toHaveAttribute('aria-valuetext', '1:02:05.0');
@@ -298,7 +362,7 @@ describe('clips gallery', () => {
 
     expect(await screen.findByText('1:02:10 – 1:02:30')).toBeInTheDocument();
     expect(screen.getByText('20 s')).toBeInTheDocument();
-    const trim = screen.getByRole('region', { name: 'Shorten or extend' });
+    const trim = screen.getByRole('region', { name: 'Edit and render again' });
     expect(within(trim).getByText('Length 20 s')).toBeInTheDocument();
     await waitFor(() => expect(thumbs.count).toBe(1)); // the old thumbnail is not kept
   });

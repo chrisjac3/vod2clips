@@ -1,18 +1,12 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
 
-  import { convertFileSrc } from '@tauri-apps/api/core';
-
   import {
-    assetsApi,
     errorText,
-    fontsApi,
     scheduleApi,
     setupApi,
-    type AssetFile,
     type Config,
     type FieldError,
-    type InstalledFont,
     type SaveError,
   } from '../api';
   import { t as translate } from '../i18n/index.svelte';
@@ -30,6 +24,7 @@
     type Field,
     type Group,
   } from './fields';
+  import { previewFonts } from '../fonts.svelte';
   import FontPicker from './FontPicker.svelte';
   import HookPreview from './HookPreview.svelte';
   import SubtitlePreview from './SubtitlePreview.svelte';
@@ -84,69 +79,25 @@
     notice = '';
   }
 
-  /** Fonts in the assets, for the subtitle font choice and the preview. */
-  let fonts = $state<AssetFile[]>([]);
-  /** CSS family under which each font file was loaded, by path. */
-  let loaded = $state<Record<string, string>>({});
+  /** Font families in the assets and installed on the computer, for the font choice. */
   const families = $derived([
-    ...new Set(fonts.map((f) => f.family).filter((f): f is string => Boolean(f))),
+    ...new Set(previewFonts.own.map((f) => f.family).filter((f): f is string => Boolean(f))),
   ]);
+  const installedFamilies = $derived(previewFonts.installed.map((f) => f.family));
   const subtitles = $derived(
     (draft ? getPath(draft, 'pipeline.subtitles') : {}) as Record<string, unknown>,
   );
   const titleOverlay = $derived(
     ((draft ? getPath(draft, 'pipeline.title_overlay') : null) ?? {}) as Record<string, unknown>,
   );
-  /** Fonts installed on the computer (#162). */
-  let installedFonts = $state<InstalledFont[]>([]);
-  const installedFamilies = $derived(installedFonts.map((f) => f.family));
-  type FontRef = { family: string; path: string };
-
-  /** The file of a family as the core finds it: the assets first, then the installed fonts. */
-  function fontFile(family: string): FontRef | null {
-    const key = family.toLocaleLowerCase();
-    if (!key) return null;
-    const own = fonts.find((f) => f.family?.toLocaleLowerCase() === key);
-    if (own) return { family: own.family ?? family, path: own.path };
-    return installedFonts.find((f) => f.family.toLocaleLowerCase() === key) ?? null;
-  }
-
-  const subtitleFont = $derived(fontFile(String(subtitles['font'] ?? '')));
+  const subtitleFont = $derived(previewFonts.file(String(subtitles['font'] ?? '')));
   /** The chosen hook font, else the first font file directly in the fonts folder, as the core. */
-  const hookFont = $derived.by((): FontRef | null => {
-    const chosen = fontFile(String(titleOverlay['font'] ?? ''));
-    const first = fonts.find((f) => !f.name.includes('/'));
-    return chosen ?? (first ? { family: first.family ?? first.name, path: first.path } : null);
-  });
-
-  /** Font files being loaded; not state, only a guard against loading twice. */
-  const pending: string[] = [];
-  /** Load a font file into the webview for the previews, once. */
-  async function useFont(path: string) {
-    if (typeof FontFace === 'undefined' || loaded[path] || pending.includes(path)) return;
-    pending.push(path);
-    const family = `preview-font-${pending.length}`;
-    try {
-      document.fonts.add(await new FontFace(family, `url("${convertFileSrc(path)}")`).load());
-      loaded[path] = family;
-    } catch {
-      // not loadable in the webview; the preview uses the fallback
-    }
-  }
+  const hookFont = $derived(previewFonts.hook(String(titleOverlay['font'] ?? '')));
 
   $effect(() => {
-    for (const font of [subtitleFont, hookFont]) if (font) void useFont(font.path);
+    void previewFonts.use(subtitleFont);
+    void previewFonts.use(hookFont);
   });
-
-  async function loadFonts() {
-    const [own, system] = await Promise.all([
-      assetsApi.list().catch(() => null),
-      fontsApi.installed().catch(() => []),
-    ]);
-    // Without them the previews fall back to a system font
-    fonts = own ? own.files.filter((f) => f.kind === 'font' && !f.problem) : [];
-    installedFonts = system;
-  }
 
   async function load() {
     try {
@@ -290,7 +241,7 @@
 
   onMount(() => {
     void load();
-    void loadFonts();
+    void previewFonts.refresh();
   });
 </script>
 
@@ -503,7 +454,7 @@
               <SubtitlePreview
                 {subtitles}
                 splitHeight={Number(value('pipeline.split_cam_height') ?? 620)}
-                family={subtitleFont ? (loaded[subtitleFont.path] ?? null) : null}
+                family={previewFonts.css(subtitleFont)}
                 sample={t('settings.preview.sample')}
                 label={t('settings.preview.label')}
                 offLabel={t('settings.preview.off')}
@@ -523,7 +474,7 @@
               <HookPreview
                 title={titleOverlay}
                 splitHeight={Number(value('pipeline.split_cam_height') ?? 620)}
-                family={hookFont ? (loaded[hookFont.path] ?? null) : null}
+                family={previewFonts.css(hookFont)}
                 text={t('settings.hook_preview.sample')}
                 label={t('settings.hook_preview.label')}
                 offLabel={t('settings.hook_preview.off')}
