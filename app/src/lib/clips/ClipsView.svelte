@@ -3,7 +3,7 @@
   import { Clapperboard } from '@lucide/svelte';
   import { onMount } from 'svelte';
 
-  import { clipsApi, errorText, type ClipItem } from '../api';
+  import { clipsApi, errorText, onCoreEvents, type ClipItem } from '../api';
   import EmptyState from '../components/EmptyState.svelte';
   import { i18n, t } from '../i18n/index.svelte';
   import { nav } from '../nav.svelte';
@@ -11,12 +11,16 @@
 
   let clips = $state<ClipItem[] | null>(null);
   let thumbs = $state<Record<string, string>>({});
+  /** The clip version each thumbnail was made from. */
+  const shown: Record<string, string> = {};
   let selected = $state<ClipItem | null>(null);
   let withMusic = $state(true);
   let error = $state('');
   let notice = $state('');
 
   const key = (c: ClipItem) => `${c.vod_id}/${c.index}`;
+  /** Changes when the clip is rendered again (#150): the files keep their paths. */
+  const version = (c: ClipItem) => `${key(c)}@${c.created_at}`;
   /** The file a card shows: the music version if there is one, else the clean one. */
   const preferred = (c: ClipItem) =>
     c.music_exists ? c.music_file : c.clean_exists ? c.clean_file : null;
@@ -25,6 +29,14 @@
     try {
       clips = await clipsApi.list();
       error = '';
+      // A clip rendered again: show its new times and files, and drop its old thumbnail.
+      const open = selected;
+      if (open) selected = clips.find((c) => key(c) === key(open)) ?? null;
+      thumbs = Object.fromEntries(
+        Object.entries(thumbs).filter(([k]) =>
+          clips?.some((c) => key(c) === k && shown[k] === version(c)),
+        ),
+      );
     } catch (e) {
       error = errorText(e);
       clips = [];
@@ -35,6 +47,7 @@
       if (!file || thumbs[key(clip)]) continue;
       try {
         thumbs[key(clip)] = await clipsApi.thumbnail(file);
+        shown[key(clip)] = version(clip);
       } catch {
         // no thumbnail; the card shows a placeholder
       }
@@ -80,7 +93,14 @@
     `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   const dateFormat = $derived(new Intl.DateTimeFormat(i18n.locale, { dateStyle: 'medium' }));
 
-  onMount(load);
+  onMount(() => {
+    void load();
+    // A finished clip (e.g. one rendered again from the trim panel) shows up without leaving the view.
+    const off = onCoreEvents((batch) => {
+      if (batch.some((e) => e.type === 'clip_done')) void load();
+    });
+    return () => void off.then((f) => f());
+  });
 </script>
 
 {#if error}
@@ -144,7 +164,7 @@
       >
         <h2 id="clip-title" class="text-fg text-base font-medium">{selected.title}</h2>
         {#if playing}
-          {#key playing}
+          {#key `${playing}@${selected.created_at}`}
             <!-- svelte-ignore a11y_media_has_caption (burned-in subtitles are part of the video) -->
             <video
               src={convertFileSrc(playing)}
@@ -203,7 +223,7 @@
         {#if notice}
           <p role="status" class="text-fg-muted text-xs">{notice}</p>
         {/if}
-        {#key key(clip)}
+        {#key version(clip)}
           <TrimPanel {clip} />
         {/key}
       </section>
