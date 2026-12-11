@@ -10,3 +10,5 @@
 {"v":1,"type":"error","ts":"2026-12-09T14:00:00Z","code":"Bad Code","msg":"m","retryable":false}
 {"v":1,"type":"hello","ts":"2026-12-09T14:00:00Z","protocol_version":"2.0","core_version":"0.1.0","python":"3.12","cuda":false}
 {"v":1,"ts":"2026-12-09T14:00:00Z","msg":"type missing"}
+{"v":1,"type":"log","ts":"2026-12-11T14:00:00Z","vod":"1","clip":"Slug","level":"info","msg":"vod and clip together"}
+{"v":1,"type":"log","ts":"2026-12-11T14:00:00Z","clip":"no/slash","level":"info","msg":"clip slug with a slash"}

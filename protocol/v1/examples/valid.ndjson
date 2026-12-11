@@ -13,3 +13,6 @@
 {"v":1,"type":"error","ts":"2026-12-09T14:00:11Z","vod":"1234567890","code":"claude_timeout","msg":"claude -p did not answer within 900 s","retryable":true}
 {"v":1,"type":"done","ts":"2026-12-09T14:00:12Z","exit_code":0,"summary":"1 VOD, 12 clips"}
 {"v":1,"type":"log","ts":"2026-12-09T14:00:13Z","level":"info","msg":"forward compatible","added_in_1_1":{"x":1}}
+{"v":1,"type":"stage","ts":"2026-12-11T14:00:00Z","clip":"FunnyClipSlug-_Ab1","name":"download","state":"start"}
+{"v":1,"type":"clip_done","ts":"2026-12-11T14:00:20Z","clip":"FunnyClipSlug-_Ab1","index":1,"title":"Clip title","hook":"","caption":"","start":0,"end":31,"files":["C:\\Clips\\2026-12-11_clip_FunnyClipSlug-_Ab1\\ohne_musik\\01_Clip_title.mp4"]}
+{"v":1,"type":"vod_done","ts":"2026-12-11T14:00:21Z","clip":"FunnyClipSlug-_Ab1","clips":1,"out_dir":"C:\\Clips\\2026-12-11_clip_FunnyClipSlug-_Ab1"}

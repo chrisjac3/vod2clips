@@ -19,7 +19,7 @@ from typing import Any, Literal, TextIO
 from . import __version__
 
 PROTOCOL_MAJOR = 1
-PROTOCOL_VERSION = f"{PROTOCOL_MAJOR}.1"
+PROTOCOL_VERSION = f"{PROTOCOL_MAJOR}.2"  # 1.2: `clip` (#136)
 PROGRESS_INTERVAL_S = 0.25  # at most 4 progress events per second and stage
 
 Stage = Literal[
@@ -32,6 +32,7 @@ class Emitter:
         self.stream = stream
         self.enabled = enabled
         self.vod: str | None = None  # added to every event while set
+        self.clip: str | None = None  # the same for a Twitch clip job (#136)
         self._clock = clock
         self._last_progress: dict[str, float] = {}
         self._lock = threading.Lock()
@@ -48,6 +49,8 @@ class Emitter:
         vod = fields.pop("vod", None) or self.vod
         if vod:
             event["vod"] = str(vod)
+        elif self.clip:
+            event["clip"] = self.clip
         event.update(fields)
         line = json.dumps(event, ensure_ascii=False, separators=(",", ":"))
         with self._lock:
