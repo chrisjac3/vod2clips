@@ -7,7 +7,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from . import assets, events, paths
+from . import assets, cuts, events, paths
 from .util import claude_cli, hms, log
 
 
@@ -112,7 +112,7 @@ def build_input(cfg: dict, segments: list[dict], heat: list[str], cands: list[di
         clips=cfg["clips_per_vod"],
         clips_max=cfg.get("clips_max_per_vod", cfg["clips_per_vod"]),
         min=cfg["clip_min_seconds"],
-        max=cfg["clip_max_seconds"],
+        max=cuts.raw_max_seconds(cfg),
         max_sfx=acfg.get("max_sfx", 3),
     )
     mus = list(assets.music()) if acfg.get("music", True) else []
@@ -252,7 +252,7 @@ def _snap(t: float, words: list[dict], key: str, maxdist: float = 2.0) -> float:
 def normalize(
     raw: list[dict], cfg: dict, words: list[dict], duration: float, spans: list[tuple[int, int]]
 ) -> list[dict]:
-    lo, hi = cfg["clip_min_seconds"], cfg["clip_max_seconds"]
+    lo, hi = cfg["clip_min_seconds"], cuts.raw_max_seconds(cfg)
     mus, fx = assets.music(), assets.sfx()
     max_sfx = cfg.get("audio", {}).get("max_sfx", 3)
     clips = []
