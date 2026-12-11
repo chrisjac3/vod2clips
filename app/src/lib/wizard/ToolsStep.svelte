@@ -12,6 +12,7 @@
   import { formatBytes } from '../format';
   import { i18n, t } from '../i18n/index.svelte';
   import type { MessageKey } from '../i18n/messages';
+  import Loading from '../components/Loading.svelte';
   import Check from './Check.svelte';
   import Progress from './Progress.svelte';
 
@@ -91,6 +92,9 @@
 </script>
 
 <p class="text-fg-muted mb-4 text-sm">{t('wizard.tools.intro')}</p>
+{#if !status && !error}
+  <Loading label={t('wizard.checking')} />
+{/if}
 {#if status}
   <ul class="mb-4 flex flex-col gap-2">
     {#each status.tools as tool (tool.id)}

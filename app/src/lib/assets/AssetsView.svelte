@@ -11,6 +11,7 @@
     type AssetKind,
     type AssetsView,
   } from '../api';
+  import Loading from '../components/Loading.svelte';
   import { t } from '../i18n/index.svelte';
 
   const KINDS: AssetKind[] = ['music', 'sfx', 'overlay', 'font'];
@@ -166,7 +167,9 @@
         onkeydown={onTabKey}
       >
         {t(`assets.kind.${k}`)}
-        <span class="text-fg-muted ml-1 tabular-nums">{count(k)}</span>
+        {#if view}
+          <span class="text-fg-muted ml-1 tabular-nums">{count(k)}</span>
+        {/if}
       </button>
     {/each}
   </div>
@@ -214,7 +217,11 @@
       </div>
     {/if}
 
-    {#if view && files.length === 0}
+    {#if !view}
+      {#if !error}
+        <Loading />
+      {/if}
+    {:else if files.length === 0}
       <p class="text-fg-muted py-8 text-center text-sm">{t(`assets.empty.${kind}`)}</p>
     {:else}
       <ul class="divide-line divide-y">

@@ -3,6 +3,7 @@
 
   import { errorText, saveErrorText, setupApi, type TwitchPrompt, type TwitchUser } from '../api';
   import { t } from '../i18n/index.svelte';
+  import Loading from '../components/Loading.svelte';
   import Check from './Check.svelte';
 
   let { ready = $bindable(false), busy = $bindable(false) }: { ready?: boolean; busy?: boolean } =
@@ -13,6 +14,8 @@
   let channel = $state('');
   let savedChannel = $state('');
   let error = $state('');
+  /** The saved channel and the login are known (also after a failed load). */
+  let loaded = $state(false);
 
   /** Store the channel in the settings (the login name after a Twitch login). */
   async function saveChannel(name: string) {
@@ -33,6 +36,7 @@
     } catch (e) {
       error = errorText(e);
     }
+    loaded = true;
   }
 
   async function connect() {
@@ -69,7 +73,9 @@
 </script>
 
 <p class="text-fg-muted mb-4 text-sm">{t('wizard.twitch.intro')}</p>
-{#if user}
+{#if !loaded}
+  <Loading label={t('wizard.checking')} />
+{:else if user}
   <ul class="mb-4 flex flex-col gap-2">
     <Check
       ok={true}

@@ -1,5 +1,6 @@
 export const en = {
   'app.skip': 'Skip to content',
+  'app.loading': 'Loading…',
   'nav.label': 'Main navigation',
   'nav.dashboard': 'Dashboard',
   'nav.vods': 'VODs',
@@ -635,6 +636,7 @@ export type Messages = Record<MessageKey, string>;
 
 export const de: Messages = {
   'app.skip': 'Zum Inhalt springen',
+  'app.loading': 'Wird geladen …',
   'nav.label': 'Hauptnavigation',
   'nav.dashboard': 'Übersicht',
   'nav.vods': 'VODs',

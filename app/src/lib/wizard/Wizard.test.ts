@@ -307,6 +307,59 @@ describe('first-run wizard', () => {
     expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled();
   });
 
+  it('shows a loading state in each step until its data is there (#146)', async () => {
+    // Each answer waits until the test releases it.
+    const later = <T>(value: () => T) => {
+      let release: () => void = () => {};
+      const answer = new Promise<T>((resolve) => (release = () => resolve(value())));
+      return { answer, release: () => release() };
+    };
+
+    wizard.go('tools');
+    const tools = later(() => ({
+      dir: 't',
+      tools: [tool('ffmpeg', false, 100 * 1024 ** 2)],
+      system_ffmpeg: { Err: { reason: 'not_found' } },
+    }));
+    commands.set('tools_status', () => tools.answer);
+    const { unmount } = render(App);
+    expect(await screen.findByRole('status')).toHaveTextContent('Checking…');
+    expect(screen.queryByRole('button', { name: /Download/ })).not.toBeInTheDocument();
+    tools.release();
+    expect(await screen.findByRole('button', { name: 'Download (100 MB)' })).toBeInTheDocument();
+    expect(screen.queryByText('Checking…')).not.toBeInTheDocument();
+    unmount();
+
+    wizard.go('twitch');
+    settings.channel = 'examplechannel';
+    const load = later(settingsResult);
+    commands.set('settings_load', () => load.answer);
+    const twitch = render(App);
+    expect(await screen.findByRole('status')).toHaveTextContent('Checking…');
+    expect(screen.queryByRole('button', { name: 'Connect with Twitch' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Or only the channel name')).not.toBeInTheDocument();
+    load.release();
+    expect(await screen.findByText('Connected as examplechannel')).toBeInTheDocument();
+    twitch.unmount();
+
+    wizard.go('camera');
+    const saved = later(() => {
+      const r = settingsResult();
+      (r.config.pipeline as Record<string, unknown>)['camera'] = {
+        source: 'facecam',
+        corner: 'top_right',
+      };
+      return r;
+    });
+    commands.set('settings_load', () => saved.answer);
+    render(App);
+    expect(await screen.findByRole('status')).toHaveTextContent('Loading…');
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+    saved.release();
+    expect(await screen.findByRole('radio', { name: 'With a facecam' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Top right' })).toBeChecked();
+  });
+
   it('accepts a channel name without a Twitch login', async () => {
     const user = userEvent.setup();
     wizard.go('twitch');
