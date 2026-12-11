@@ -124,9 +124,31 @@ def _hook_items(clip: dict, segments: list[dict], cfg: dict) -> list[dict]:
     return items
 
 
+def piece_offsets(pieces: list[tuple[float, float]], video_duration: float) -> list[list[float]]:
+    """Kept pieces as seconds in the uncut ``video.mp4``; an endcard after the window is one more piece."""
+    first, last = pieces[0][0], pieces[-1][1]
+    out = [[round(s - first, 3), round(e - first, 3)] for s, e in pieces]
+    if video_duration - (last - first) > 0.05:
+        out.append([round(last - first, 3), round(video_duration, 3)])
+    return out
+
+
 def export_clip(
-    video: Path, clip: dict, words: list[dict], segments: list[dict], pkg: Path, workdir: Path, cfg: dict
+    video: Path,
+    clip: dict,
+    words: list[dict],
+    segments: list[dict],
+    pkg: Path,
+    workdir: Path,
+    cfg: dict,
+    pieces: list[tuple[float, float]] | None = None,
 ) -> Path:
+    """Resolve package of one clip.
+
+    With ``pieces`` (jump cuts, #124) ``video`` is the VOD and ``clip``, ``words`` and ``segments``
+    are on the cut timeline: ``video.mp4`` is then the uncut window, and the import script puts each
+    kept piece on the timeline as its own item, so every cut can be moved in Resolve.
+    """
     pkg.mkdir(parents=True, exist_ok=True)
     dur = clip["end"] - clip["start"]
 
@@ -134,7 +156,11 @@ def export_clip(
     base_cfg = copy.deepcopy(cfg)
     base_cfg["subtitles"]["enabled"] = False
     base_cfg.setdefault("title_overlay", {})["enabled"] = False
-    render.render_clip(video, clip, [], pkg / "video.mp4", workdir, base_cfg, segments=segments)
+    if pieces:
+        raw = {**clip, "start": pieces[0][0], "end": pieces[-1][1], "sfx_paths": []}
+        render.render_clip(video, raw, [], pkg / "video.mp4", workdir, base_cfg)
+    else:
+        render.render_clip(video, clip, [], pkg / "video.mp4", workdir, base_cfg, segments=segments)
     fps, vdur = _probe(pkg / "video.mp4")
 
     acfg = cfg.get("audio", {})
@@ -196,6 +222,7 @@ def export_clip(
         "video": (pkg / "video.mp4").resolve(),
         "video_duration": vdur,
         "clip_duration": dur,
+        "pieces": piece_offsets(pieces, vdur) if pieces else None,
         "music": music,
         "sfx": sfx,
         "hook": _hook_items(clip, segments, cfg),

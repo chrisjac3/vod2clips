@@ -130,8 +130,20 @@ local function importClip(pkgPath)
   local audioTracks = 2 + math.min(#C.sfx, 2)
   while tl:GetTrackCount("audio") < audioTracks do tl:AddTrack("audio", "stereo") end
 
-  local infos = { { mediaPoolItem = media(C.video), startFrame = 0, endFrame = fr(C.video_duration) - 1,
-                    trackIndex = 1, recordFrame = start } }
+  local infos = {}
+  if C.pieces then
+    -- Jump cuts: each kept piece of the uncut video is its own item, so the cuts can be moved
+    local rec = start
+    for _, p in ipairs(C.pieces) do
+      local a, b = fr(p[1]), fr(p[2])
+      infos[#infos + 1] = { mediaPoolItem = media(C.video), startFrame = a, endFrame = b - 1,
+                            trackIndex = 1, recordFrame = rec }
+      rec = rec + (b - a)
+    end
+  else
+    infos[1] = { mediaPoolItem = media(C.video), startFrame = 0, endFrame = fr(C.video_duration) - 1,
+                 trackIndex = 1, recordFrame = start }
+  end
   if C.music and media(C.music.file) then
     infos[#infos + 1] = { mediaPoolItem = media(C.music.file), startFrame = 0,
                           endFrame = fr(C.music.duration) - 1, trackIndex = 2, recordFrame = start, mediaType = 2 }

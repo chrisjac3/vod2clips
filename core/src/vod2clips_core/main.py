@@ -195,7 +195,7 @@ def process_vod(
         work = d / "work" / f"{i:02d}"
         clean = clean_dir / name if both else work / "clean.mp4"
         clip_words = c.get("words") or words
-        src, rc, rwords = _apply_cuts(video, c, clip_words, loud, peaks, work, cfg)
+        src, rc, rwords, pieces = _apply_cuts(video, c, clip_words, loud, peaks, work, cfg)
         segments = render.render_clip(src, rc, rwords, clean, work, cfg, progress=clip_progress)
         if not render.add_music(clean, rc, music_dir / name, cfg) and not both:
             shutil.copy2(clean, music_dir / name)
@@ -203,13 +203,14 @@ def process_vod(
             try:
                 packages.append(
                     resolve_export.export_clip(
-                        src,
+                        video if pieces else src,
                         rc,
                         rwords,
                         segments,
                         out_dir / "resolve" / Path(name).stem,
                         work / "resolve",
                         cfg,
+                        pieces=pieces,
                     )
                 )
             except Exception:  # noqa: BLE001  (finished MP4s matter more than the Resolve package)
@@ -247,9 +248,13 @@ def process_vod(
 
 
 def _apply_cuts(video: Path, c: dict, words: list[dict], loud, peaks: set[int], work: Path, cfg: dict):
-    """Source, clip and words for the render: the VOD as is, or the clip's kept pieces (#124)."""
+    """Source, clip, words and kept pieces for the render (#124).
+
+    Without cuts: the VOD, the clip (perhaps trimmed) and ``None``. With cuts: the joined pieces as an
+    intermediate file, the clip and words on its timeline, and the pieces in VOD time.
+    """
     if not cuts.settings(cfg)["enabled"]:
-        return video, c, words
+        return video, c, words, None
     lo, hi = cfg["clip_min_seconds"], cfg["clip_max_seconds"]
     pieces = cuts.keep_pieces(words, c["start"], c["end"], cfg, loud=loud, protect=peaks)
     if cuts.duration(pieces) < lo:
@@ -262,12 +267,12 @@ def _apply_cuts(video: Path, c: dict, words: list[dict], loud, peaks: set[int], 
     if len(pieces) < 2:
         s, e = pieces[0]
         sfx = [x for x in c.get("sfx_paths") or [] if x["at"] < e - s]
-        return video, {**c, "start": s, "end": e, "sfx_paths": sfx}, words
+        return video, {**c, "start": s, "end": e, "sfx_paths": sfx}, words, None
     log.info(
         "Cuts: %.1f s of %.1f s kept in %d pieces", cuts.duration(pieces), c["end"] - c["start"], len(pieces)
     )
     rc, rwords = cuts.remap(c, words, pieces)
-    return cuts.cut_source(video, pieces, work / "cut.mkv"), rc, rwords
+    return cuts.cut_source(video, pieces, work / "cut.mkv"), rc, rwords, pieces
 
 
 def _note(name: str, c: dict) -> str:
