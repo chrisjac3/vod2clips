@@ -54,7 +54,7 @@ and their reasons live in [`docs/adr/`](adr/).
 5. Selection: `claude -p --output-format json --tools "" --no-session-persistence --max-turns 1`; normalization to word boundaries; fill-up from signal peaks; if Claude fails, the VOD stays open and no further VODs start.
 6. Facecam: YuNet, Haar cascade as fallback, activity map for overlay edges, inset fix, fullcam / split / blur segments.
 7. Render: ffmpeg 1080×1920, ASS subtitles (word highlight), rounded hook PNG, brand overlay in split layout only, denoise, loudnorm −14 LUFS; second pass adds music (−30 LUFS, sidechain ducking) and SFX. Both versions per clip.
-8. Resolve package per clip plus import script; per-VOD lock; delete video and WAV at the end when `keep_vod` is false.
+8. Resolve package per clip plus import script; per-VOD lock; delete video and WAV at the end when `keep_vod` is false. Rendering single clips again (`--clips`) after that downloads only each clip's section plus 2 s (`twitch.download_section`, #128); transcript and selection are kept.
 
 The port into `core/` changes configuration and output plumbing only. Behaviour changes need
 their own issue and are called out in the PR.

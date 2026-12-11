@@ -117,6 +117,44 @@ def download_video(vod_id: str, out: Path, quality: str, threads: int) -> None:
     tmp.replace(out)
 
 
+def download_section(vod_id: str, out: Path, start: int, end: int, quality: str, threads: int) -> None:
+    """Only ``start`` to ``end`` seconds of the VOD (#128), for re-rendering after the VOD was deleted."""
+    if out.exists() and out.stat().st_size > 0:
+        return
+    tmp = out.with_name(out.stem + ".part.mp4")
+    temp = out.parent / "tmp"
+    shutil.rmtree(temp, ignore_errors=True)
+    log.info("Downloading %d s of VOD %s (%s) ...", end - start, vod_id, quality)
+    _download_with_progress(
+        vod_id,
+        [
+            twitch_downloader(),
+            "videodownload",
+            "--id",
+            vod_id,
+            "-b",
+            f"{start}s",
+            "-e",
+            f"{end}s",
+            "-o",
+            tmp,
+            "-q",
+            quality,
+            "-t",
+            str(threads),
+            "--ffmpeg-path",
+            ffmpeg(),
+            "--temp-path",
+            temp,
+            "--collision",
+            "Overwrite",
+        ],
+        temp,
+    )
+    tmp.replace(out)
+    log.info("Section downloaded: %.1f MB", out.stat().st_size / 1e6)
+
+
 def download_chat(vod_id: str, out: Path) -> None:
     if out.exists() and out.stat().st_size > 0:
         return
