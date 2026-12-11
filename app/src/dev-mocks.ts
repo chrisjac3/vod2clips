@@ -3,6 +3,7 @@
 // `?step=<wizard step>` opens the wizard at that step; `?state=busy` shows an install running.
 // `?view=<view>` opens a view with the wizard closed; `?group=<id>` scrolls the settings there.
 // `?review=<vod id>` opens the clip review of a VOD (one in status `review`: 2599999997).
+// `?slow=1` answers every command after 3 s, to see the loading states (#146).
 import { emit } from '@tauri-apps/api/event';
 import { mockConvertFileSrc, mockIPC } from '@tauri-apps/api/mocks';
 
@@ -14,6 +15,7 @@ const GB = 1024 ** 3;
 const MB = 1024 ** 2;
 const params = new URLSearchParams(location.search);
 const busy = params.get('state') === 'busy';
+const slow = params.get('slow') === '1';
 
 const DAY = 86_400_000;
 const titles = [
@@ -283,156 +285,158 @@ const pipelineDefaults = {
   camera: { source: 'facecam', corner: 'top_right' },
 };
 
+const later = (answer: () => unknown) =>
+  new Promise((resolve) => setTimeout(() => resolve(answer()), 3000));
+
 export function installDevMocks() {
   mockConvertFileSrc('windows');
-  mockIPC(
-    (cmd, args) => {
-      switch (cmd) {
-        case 'system_check':
-          return {
-            nvidia_gpu: true,
-            data_dir: String.raw`C:\Users\Demo\AppData\Local\VOD2Clips`,
-            free_bytes: 412 * GB,
-            needed_bytes: 19 * GB,
-            webview2: '143.0.3650.75',
-          };
-        case 'runtime_status':
-          return { state: 'missing', cuda: true, root: '' };
-        case 'runtime_install':
-          void emit('runtime://progress', { step: 'sync_packages', pct: null });
-          return new Promise(() => {}); // stays busy for the screenshot
-        case 'tools_status':
-          return { dir: '', tools: tools(false), system_ffmpeg: { Ok: '7.1.1' } };
-        case 'tools_install':
-          void emit('tools://progress', { id: 'twitch-downloader', pct: 63 });
-          return new Promise(() => {});
-        case 'settings_load':
-        case 'settings_save':
-          return {
-            config: {
-              schema_version: 1,
-              app: {
-                locale: '',
-                output_dir: '',
-                data_dir: '',
-                close_to_tray: false,
-                notifications: true,
-                daily_check: 'off',
-                daily_check_time: '06:00',
-              },
-              pipeline: { ...pipelineDefaults, channel: 'examplechannel' },
+  mockIPC((cmd, args) => (slow ? later(() => answer(cmd, args)) : answer(cmd, args)), {
+    shouldMockEvents: true,
+  });
+
+  function answer(cmd: string, args: unknown): unknown {
+    switch (cmd) {
+      case 'system_check':
+        return {
+          nvidia_gpu: true,
+          data_dir: String.raw`C:\Users\Demo\AppData\Local\VOD2Clips`,
+          free_bytes: 412 * GB,
+          needed_bytes: 19 * GB,
+          webview2: '143.0.3650.75',
+        };
+      case 'runtime_status':
+        return { state: 'missing', cuda: true, root: '' };
+      case 'runtime_install':
+        void emit('runtime://progress', { step: 'sync_packages', pct: null });
+        return new Promise(() => {}); // stays busy for the screenshot
+      case 'tools_status':
+        return { dir: '', tools: tools(false), system_ffmpeg: { Ok: '7.1.1' } };
+      case 'tools_install':
+        void emit('tools://progress', { id: 'twitch-downloader', pct: 63 });
+        return new Promise(() => {});
+      case 'settings_load':
+      case 'settings_save':
+        return {
+          config: {
+            schema_version: 1,
+            app: {
+              locale: '',
+              output_dir: '',
+              data_dir: '',
+              close_to_tray: false,
+              notifications: true,
+              daily_check: 'off',
+              daily_check_time: '06:00',
             },
-            problems: [],
-            exists: true,
-            path: '',
-            output_dir: String.raw`C:\Users\Demo\Videos\VOD2Clips`,
-          };
-        case 'settings_defaults':
-          return {
-            ...pipelineDefaults,
-            prompt: { channel_name: '', title_examples: [], chat_hints: [] },
-            transcribe: { hotwords: [], replacements: [], second_pass: false },
-            cuts: { enabled: false, min_pause_seconds: 0.8, padding_seconds: 0.15 },
-            camera: { source: '', corner: '' },
-          };
-        case 'settings_validate':
-          return [];
-        case 'pick_folder':
-          return String.raw`D:\Streams\TikTok`;
-        case 'twitch_status':
-          return null;
-        case 'twitch_login_start':
-          return {
-            user_code: 'WDJB-MJHT',
-            verification_uri: 'https://www.twitch.tv/activate',
-            expires_in_s: 1800,
-          };
-        case 'twitch_open_activation':
-        case 'open_support_page':
-          return null;
-        case 'twitch_login_wait':
-          return new Promise(() => {});
-        case 'claude_status':
-          return {
-            state: 'installed',
-            path: String.raw`C:\Users\Demo\.local\bin\claude.exe`,
-            version: '2.1.340',
-            auth: { state: 'logged_in', method: 'claude.ai', subscription: 'max' },
-          };
-        case 'vods_list':
-        case 'vods_refresh':
-          return vodList;
-        case 'tray_update':
-          return null;
-        case 'notify':
-          return false;
-        case 'schedule_status':
-          return { legacy_task: true, task: false, autostart: false };
-        case 'jobs_state':
-          return params.get('state') === 'idle'
-            ? { state: { state: 'idle' }, pending: [] }
-            : running;
-        case 'usage_summary': {
-          const totals = (calls: number, cost: number) => ({
-            calls,
-            input: 41_000 * calls,
-            cache_write: 18_000 * calls,
-            cache_read: 260_000 * calls,
-            output: 2_400 * calls,
-            cost_usd: cost,
-            duration_s: 95 * calls,
-          });
-          return {
-            current_run: totals(1, 0.38),
-            last_5h: totals(2, 0.71),
-            today: totals(3, 1.04),
-            last_7_days: totals(14, 4.86),
-          };
-        }
-        case 'assets_list':
-          return {
-            dir: 'D:/VOD2Clips/assets',
-            active_overlay: 'overlay/Overlay.png',
-            files: assetFiles,
-          };
-        case 'assets_pick':
-          return [];
-        case 'review_load':
-          return reviewClips;
-        case 'review_save':
-          return null;
-        case 'clips_list':
-          return clips;
-        case 'twitch_clips_list':
-          return new Promise((resolve) =>
-            setTimeout(() => resolve({ channel: 'examplechannel', clips: twitchClips }), 600),
-          );
-        case 'jobs_enqueue_twitch_clips':
-          return running;
-        case 'clip_thumbnail':
-          return thumb(String((args as { path: string }).path));
-        case 'clip_reveal':
-          return null;
-        case 'logs_search': {
-          const order = ['trace', 'debug', 'info', 'warn', 'error'];
-          const { query, level } = args as { query: string; level: string | null };
-          const lines = LOG.map(([file, lvl, text], i) => ({
-            file,
-            level: lvl,
-            text: `2026-12-10T21:${String(14 + i).padStart(2, '0')}:07Z ${text}`,
-          })).filter(
-            (l) =>
-              l.text.toLowerCase().includes(query.toLowerCase()) &&
-              (level === null || order.indexOf(l.level) >= order.indexOf(level)),
-          );
-          return { lines, total: lines.length, dir: null };
-        }
-        default:
-          return Promise.reject(`${cmd} is not mocked`);
+            pipeline: { ...pipelineDefaults, channel: 'examplechannel' },
+          },
+          problems: [],
+          exists: true,
+          path: '',
+          output_dir: String.raw`C:\Users\Demo\Videos\VOD2Clips`,
+        };
+      case 'settings_defaults':
+        return {
+          ...pipelineDefaults,
+          prompt: { channel_name: '', title_examples: [], chat_hints: [] },
+          transcribe: { hotwords: [], replacements: [], second_pass: false },
+          cuts: { enabled: false, min_pause_seconds: 0.8, padding_seconds: 0.15 },
+          camera: { source: '', corner: '' },
+        };
+      case 'settings_validate':
+        return [];
+      case 'pick_folder':
+        return String.raw`D:\Streams\TikTok`;
+      case 'twitch_status':
+        return null;
+      case 'twitch_login_start':
+        return {
+          user_code: 'WDJB-MJHT',
+          verification_uri: 'https://www.twitch.tv/activate',
+          expires_in_s: 1800,
+        };
+      case 'twitch_open_activation':
+      case 'open_support_page':
+        return null;
+      case 'twitch_login_wait':
+        return new Promise(() => {});
+      case 'claude_status':
+        return {
+          state: 'installed',
+          path: String.raw`C:\Users\Demo\.local\bin\claude.exe`,
+          version: '2.1.340',
+          auth: { state: 'logged_in', method: 'claude.ai', subscription: 'max' },
+        };
+      case 'vods_list':
+      case 'vods_refresh':
+        return vodList;
+      case 'tray_update':
+        return null;
+      case 'notify':
+        return false;
+      case 'schedule_status':
+        return { legacy_task: true, task: false, autostart: false };
+      case 'jobs_state':
+        return params.get('state') === 'idle' ? { state: { state: 'idle' }, pending: [] } : running;
+      case 'usage_summary': {
+        const totals = (calls: number, cost: number) => ({
+          calls,
+          input: 41_000 * calls,
+          cache_write: 18_000 * calls,
+          cache_read: 260_000 * calls,
+          output: 2_400 * calls,
+          cost_usd: cost,
+          duration_s: 95 * calls,
+        });
+        return {
+          current_run: totals(1, 0.38),
+          last_5h: totals(2, 0.71),
+          today: totals(3, 1.04),
+          last_7_days: totals(14, 4.86),
+        };
       }
-    },
-    { shouldMockEvents: true },
-  );
+      case 'assets_list':
+        return {
+          dir: 'D:/VOD2Clips/assets',
+          active_overlay: 'overlay/Overlay.png',
+          files: assetFiles,
+        };
+      case 'assets_pick':
+        return [];
+      case 'review_load':
+        return reviewClips;
+      case 'review_save':
+        return null;
+      case 'clips_list':
+        return clips;
+      case 'twitch_clips_list':
+        return new Promise((resolve) =>
+          setTimeout(() => resolve({ channel: 'examplechannel', clips: twitchClips }), 600),
+        );
+      case 'jobs_enqueue_twitch_clips':
+        return running;
+      case 'clip_thumbnail':
+        return thumb(String((args as { path: string }).path));
+      case 'clip_reveal':
+        return null;
+      case 'logs_search': {
+        const order = ['trace', 'debug', 'info', 'warn', 'error'];
+        const { query, level } = args as { query: string; level: string | null };
+        const lines = LOG.map(([file, lvl, text], i) => ({
+          file,
+          level: lvl,
+          text: `2026-12-10T21:${String(14 + i).padStart(2, '0')}:07Z ${text}`,
+        })).filter(
+          (l) =>
+            l.text.toLowerCase().includes(query.toLowerCase()) &&
+            (level === null || order.indexOf(l.level) >= order.indexOf(level)),
+        );
+        return { lines, total: lines.length, dir: null };
+      }
+      default:
+        return Promise.reject(`${cmd} is not mocked`);
+    }
+  }
 
   const view = params.get('view');
   if (view) {

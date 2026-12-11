@@ -91,6 +91,21 @@ describe('assets view', () => {
     expect(screen.getAllByText('3.2 MB')).toHaveLength(2);
   });
 
+  it('shows a loading state and no counts until the files are listed (#146)', async () => {
+    let release: () => void = () => {};
+    const listed = new Promise((resolve) => {
+      release = () => resolve({ dir: 'D:/data/assets', active_overlay: '', files });
+    });
+    track('assets_list', () => listed);
+    render(App);
+    expect(await screen.findByText('Loading…')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Music' })).toBeInTheDocument();
+    expect(screen.queryByText('No music yet', { exact: false })).not.toBeInTheDocument();
+    release();
+    expect(await screen.findByRole('tab', { name: /Music 2/ })).toBeInTheDocument();
+    expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
+  });
+
   it('shows the overlay in use and why another one cannot be used', async () => {
     const user = userEvent.setup();
     render(App);

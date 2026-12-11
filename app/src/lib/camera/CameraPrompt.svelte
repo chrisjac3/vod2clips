@@ -40,7 +40,7 @@
   <section aria-labelledby="camera-prompt" class="border-accent bg-surface rounded-card border p-5">
     <h2 id="camera-prompt" class="text-fg mb-1 font-semibold">{t('camera.prompt.title')}</h2>
     <p class="text-fg-muted mb-4 text-sm">{t('camera.prompt.intro')}</p>
-    <CameraChoice bind:source bind:corner />
+    <CameraChoice bind:source bind:corner hideQuestion />
     {#if error}
       <p role="alert" class="text-danger mt-3 text-sm break-words">{error}</p>
     {/if}

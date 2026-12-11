@@ -4,6 +4,7 @@
   import { saveErrorText, setupApi } from '../api';
   import CameraChoice from '../camera/CameraChoice.svelte';
   import { answered, cameraOf, withCamera, type CameraSource, type Corner } from '../camera/camera';
+  import Loading from '../components/Loading.svelte';
   import { t } from '../i18n/index.svelte';
 
   let { ready = $bindable(false) }: { ready?: boolean; busy?: boolean } = $props();
@@ -47,7 +48,11 @@
 </script>
 
 <p class="text-fg-muted mb-4 text-sm">{t('wizard.camera.intro')}</p>
-<CameraChoice bind:source bind:corner />
+{#if loaded}
+  <CameraChoice bind:source bind:corner />
+{:else}
+  <Loading />
+{/if}
 {#if error}
   <p role="alert" class="text-danger mt-3 text-sm break-words">{error}</p>
 {/if}

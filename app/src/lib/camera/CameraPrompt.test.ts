@@ -37,6 +37,9 @@ describe('CameraPrompt', () => {
     const user = userEvent.setup();
     render(CameraPrompt);
     expect(await screen.findByRole('heading', { name: 'How do you stream?' })).toBeVisible();
+    // The card's heading asks the question; the group label is only for screen readers (#146).
+    expect(screen.getAllByText('How do you stream?')).toHaveLength(2);
+    expect(screen.getByText('How do you stream?', { selector: 'legend' })).toHaveClass('sr-only');
     const save = screen.getByRole('button', { name: 'Save' });
     await user.click(screen.getByRole('radio', { name: 'With a facecam' }));
     expect(save).toBeDisabled(); // the corner is still missing
