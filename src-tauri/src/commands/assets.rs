@@ -87,6 +87,12 @@ pub async fn assets_remove(kind: Kind, name: String) -> Result<(), String> {
     assets::remove(&assets_dir()?, kind, &name)
 }
 
+/// Delete a folder of assets with its files (#161).
+#[tauri::command]
+pub async fn assets_remove_folder(kind: Kind, folder: String) -> Result<(), String> {
+    assets::remove_folder(&assets_dir()?, kind, &folder)
+}
+
 /// Open the kind's folder in Explorer.
 #[tauri::command]
 pub async fn assets_open_folder(app: tauri::AppHandle, kind: Kind) -> Result<(), String> {

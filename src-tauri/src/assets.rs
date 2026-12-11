@@ -384,5 +384,43 @@ pub fn remove(assets: &Path, kind: Kind, name: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Delete a folder of assets with everything in it, e.g. one added with "Add folder" (#161).
+/// `folder` is its path inside the kind's folder; the kind's folder itself cannot be removed.
+///
+/// # Errors
+/// The folder is not inside the kind's folder (`..`, an absolute path, a link), or cannot be
+/// deleted.
+pub fn remove_folder(assets: &Path, kind: Kind, folder: &str) -> Result<(), String> {
+    let not_inside = || format!("{folder} is not a folder in the {} folder", kind.dir());
+    let rel = Path::new(folder);
+    let plain = !folder.trim().is_empty()
+        && rel
+            .components()
+            .all(|c| matches!(c, std::path::Component::Normal(_)));
+    if !plain {
+        return Err(not_inside());
+    }
+    let root = assets.join(kind.dir());
+    let dir = root.join(rel);
+    // A link is not followed: its target may be anywhere.
+    let is_dir = std::fs::symlink_metadata(&dir).is_ok_and(|m| m.file_type().is_dir());
+    let inside = match (std::fs::canonicalize(&root), std::fs::canonicalize(&dir)) {
+        (Ok(root), Ok(dir)) => dir.starts_with(&root) && dir != root,
+        _ => false,
+    };
+    if !is_dir || !inside {
+        return Err(not_inside());
+    }
+    std::fs::remove_dir_all(&dir).map_err(|e| format!("could not delete {folder}: {e}"))?;
+    let mut parent = dir.parent();
+    while let Some(d) = parent.filter(|d| *d != root) {
+        if std::fs::remove_dir(d).is_err() {
+            break; // not empty
+        }
+        parent = d.parent();
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests;

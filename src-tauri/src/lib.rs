@@ -124,6 +124,7 @@ pub fn run() {
             commands::assets_add,
             commands::assets_pick,
             commands::assets_remove,
+            commands::assets_remove_folder,
             commands::assets_open_folder,
             commands::clips_list,
             commands::clip_thumbnail,

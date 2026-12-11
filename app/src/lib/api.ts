@@ -395,5 +395,8 @@ export const assetsApi = {
   /** File picker for a kind; empty when cancelled. */
   pick: (kind: AssetKind) => invoke<string[]>('assets_pick', { kind }),
   remove: (kind: AssetKind, name: string) => invoke('assets_remove', { kind, name }),
+  /** Delete a folder inside the kind's folder with its files (#161). */
+  removeFolder: (kind: AssetKind, folder: string) =>
+    invoke('assets_remove_folder', { kind, folder }),
   openFolder: (kind: AssetKind) => invoke('assets_open_folder', { kind }),
 };
