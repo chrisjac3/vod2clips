@@ -119,6 +119,7 @@ pub fn run() {
             commands::schedule_status,
             commands::pick_folder,
             commands::twitch_open_activation,
+            commands::open_support_page,
             commands::assets_list,
             commands::assets_add,
             commands::assets_pick,

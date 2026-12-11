@@ -38,6 +38,10 @@ These are installed from PyPI into the app's own Python environment, at the vers
 
 The NVIDIA CUDA libraries for the GPU path come from PyPI as well, under the NVIDIA license that accompanies those wheels.
 
+## Fonts bundled with the app
+
+- **Cookie** by Ania Kruk, SIL Open Font License 1.1 (Reserved Font Name "Cookie"). Used unmodified for the "Buy me a coffee" button. File: `app/src/assets/fonts/Cookie-Regular.ttf`, licence: `app/src/assets/fonts/Cookie-OFL.txt`. Source: [google/fonts](https://github.com/google/fonts/tree/main/ofl/cookie).
+
 ## Libraries built into the app
 
 The Rust crates and npm packages compiled into the app are listed with their licenses by `scripts/licenses.py`. Every CI run generates the full list (Rust, npm, Python) as the `dependency-licenses` artifact. The run fails when a dependency has a license that is neither on the allow list nor offers an allowed alternative.

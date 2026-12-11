@@ -57,6 +57,10 @@ VOD2Clips selects highlights by running **your own local Claude Code installatio
 
 VOD2Clips is likewise not affiliated with Twitch Interactive, Inc.
 
+## Support
+
+If VOD2Clips saves you time, you can [buy me a coffee](https://buymeacoffee.com/dozytv). The button in the app's sidebar opens the same page in your browser; the app itself loads nothing from it.
+
 ## Contributing
 
 Bug reports, ideas and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to build the app and what a pull request needs. To report a security problem, follow [SECURITY.md](SECURITY.md), not a public issue. Everyone taking part agrees to the [Code of Conduct](CODE_OF_CONDUCT.md).
