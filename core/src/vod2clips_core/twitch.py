@@ -79,6 +79,66 @@ def is_finished(info: dict, grace_minutes: int = 30) -> bool:
     return not (ts and dur and time.time() - (ts + dur) < grace_minutes * 60)
 
 
+def _clip_range(days: int) -> str:
+    """Twitch's clip page offers only these periods; the smallest one that covers ``days``."""
+    if days <= 1:
+        return "24hr"
+    if days <= 7:
+        return "7d"
+    return "30d" if days <= 30 else "all"
+
+
+def list_clips(channel: str, days: int, limit: int) -> list[dict]:
+    """The channel's Twitch clips of the last ``days`` (#136), most viewed first, without a login.
+
+    ``slug`` identifies a clip for :func:`download_clip`; the title is the one its creator gave it
+    (often only "Clip von <name>")."""
+    url = f"https://www.twitch.tv/{channel}/clips?filter=clips&range={_clip_range(days)}"
+    res = run(_ytdlp() + ["--flat-playlist", "--dump-single-json", "--playlist-end", str(limit), url])
+    clips = []
+    for e in json.loads(res.stdout).get("entries") or []:
+        m = re.search(r"/clip/([A-Za-z0-9_-]+)", e.get("url") or "")
+        if not m:
+            continue
+        ts, dur = e.get("timestamp"), e.get("duration")
+        clips.append(
+            {
+                "slug": m.group(1),
+                "title": (e.get("title") or "").strip(),
+                "created_at": int(ts * 1000) if ts else None,
+                "duration_s": float(dur) if dur else None,
+                "views": int(e.get("view_count") or 0),
+                "thumbnail": e.get("thumbnail"),
+            }
+        )
+    return clips
+
+
+def download_clip(slug: str, out: Path) -> None:
+    """A Twitch clip in its best quality (#136). Clips are short, so there is no progress display."""
+    if out.exists() and out.stat().st_size > 0:
+        log.info("Clip already present: %s", out.name)
+        return
+    out.parent.mkdir(parents=True, exist_ok=True)
+    tmp = out.with_name(out.stem + ".part.mp4")
+    log.info("Downloading Twitch clip %s ...", slug)
+    run(
+        [
+            twitch_downloader(),
+            "clipdownload",
+            "--id",
+            slug,
+            "-o",
+            tmp,
+            "--ffmpeg-path",
+            ffmpeg(),
+            "--collision",
+            "Overwrite",
+        ]
+    )
+    tmp.replace(out)
+
+
 def download_video(vod_id: str, out: Path, quality: str, threads: int) -> None:
     if out.exists() and out.stat().st_size > 0:
         log.info("Video already present: %s", out.name)
