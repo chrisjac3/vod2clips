@@ -8,6 +8,7 @@ run at the next safe point.
 """
 
 import argparse
+import math
 import re
 import shutil
 import sys
@@ -91,24 +92,39 @@ def process_vod(
     video, chat_file, wav = d / "vod.mp4", d / "chat.json", d / "audio.wav"
     em = events.current()
     em.vod = vod_id  # reset by the caller once the VOD is finished or failed
+    # Re-rendering after the VOD was deleted: only each clip's section is downloaded (#128)
+    sections = (
+        bool(only)
+        and not reselect
+        and not video.exists()
+        and (d / "transcript.json").exists()
+        and (d / "selection.json").exists()
+    )
+    analyze.configure(cfg)
 
     with em.stage_span("download"):
         twitch.download_chat(vod_id, chat_file)
-        twitch.download_video(vod_id, video, cfg["quality"], cfg["download_threads"])
+        if not sections:
+            twitch.download_video(vod_id, video, cfg["quality"], cfg["download_threads"])
     em.check_cancel()
-    with em.stage_span("audio"):
-        analyze.extract_audio(video, wav)
-
-        analyze.configure(cfg)
-        samples = analyze.load_wav(wav)
-        duration = len(samples) / analyze.SR
-        loud = analyze.loudness_per_second(samples)
-        msgs = analyze.load_chat(chat_file)
-        chat = analyze.chat_per_second(msgs, len(loud))
-        score = analyze.score_timeline(loud, chat, len(msgs))
-        cands = analyze.pick_candidates(score, cfg["candidate_count"], cfg["candidate_window_seconds"])
-        heat = analyze.heat_lines(analyze.loud_score(loud), chat, msgs)
-    log.info("VOD %s: %s long, %d chat messages, %d candidates", vod_id, hms(duration), len(msgs), len(cands))
+    msgs = analyze.load_chat(chat_file)
+    if sections:
+        em.stage("audio", "skip")
+        samples = loud = chat = None
+        log.info("VOD %s was deleted: downloading only the sections of clips %s", vod_id, sorted(only or ()))
+    else:
+        with em.stage_span("audio"):
+            analyze.extract_audio(video, wav)
+            samples = analyze.load_wav(wav)
+            duration = len(samples) / analyze.SR
+            loud = analyze.loudness_per_second(samples)
+            chat = analyze.chat_per_second(msgs, len(loud))
+            score = analyze.score_timeline(loud, chat, len(msgs))
+            cands = analyze.pick_candidates(score, cfg["candidate_count"], cfg["candidate_window_seconds"])
+            heat = analyze.heat_lines(analyze.loud_score(loud), chat, msgs)
+        log.info(
+            "VOD %s: %s long, %d chat messages, %d candidates", vod_id, hms(duration), len(msgs), len(cands)
+        )
 
     tr_file = d / "transcript.json"
     tr = read_json(tr_file)
@@ -158,10 +174,10 @@ def process_vod(
             clips += highlights.fallback(cands, cfg, duration, taken=clips, count=missing)
         write_json(sel_file, clips)
         em.stage("select", "end")
-    if cfg.get("transcribe", {}).get("second_pass"):
+    if cfg.get("transcribe", {}).get("second_pass") and not sections:
         segments = _second_pass(tr, tr_file, clips, samples, duration, cfg)
         words = [w for s in segments for w in s["words"]]
-    if cuts.settings(cfg)["enabled"]:
+    if cuts.settings(cfg)["enabled"] and not sections:
         # The review shows the length after cutting; the render plans the cuts again from the
         # (maybe edited) clip
         peaks = analyze.peak_seconds(loud, chat, len(msgs))
@@ -184,7 +200,8 @@ def process_vod(
     notes = [f"# Clips aus VOD {vod_id}\n"]
     packages = []
     em.stage("render", "start")
-    peaks = analyze.peak_seconds(loud, chat, len(msgs)) if cuts.settings(cfg)["enabled"] else set()
+    use_cuts = cuts.settings(cfg)["enabled"]
+    peaks = analyze.peak_seconds(loud, chat, len(msgs)) if use_cuts and not sections else set()
     for i, c in enumerate(clips, 1):
         name = f"{i:02d}_{slug(c['title'])}.mp4"
         if i not in todo:
@@ -202,7 +219,11 @@ def process_vod(
         work = d / "work" / f"{i:02d}"
         clean = clean_dir / name if both else work / "clean.mp4"
         clip_words = c.get("words") or words
-        src, rc, rwords, pieces = _apply_cuts(video, c, clip_words, loud, peaks, work, cfg)
+        if sections:
+            source, c_loud, c_peaks, rc0, clip_words = _section(vod_id, d, i, c, clip_words, msgs, cfg)
+        else:
+            source, c_loud, c_peaks, rc0 = video, loud, peaks, c
+        src, rc, rwords, pieces = _apply_cuts(source, rc0, clip_words, c_loud, c_peaks, work, cfg)
         segments = render.render_clip(src, rc, rwords, clean, work, cfg, progress=clip_progress)
         if not render.add_music(clean, rc, music_dir / name, cfg) and not both:
             shutil.copy2(clean, music_dir / name)
@@ -210,7 +231,7 @@ def process_vod(
             try:
                 packages.append(
                     resolve_export.export_clip(
-                        video if pieces else src,
+                        source if pieces else src,
                         rc,
                         rwords,
                         segments,
@@ -241,6 +262,7 @@ def process_vod(
     (out_dir / "captions.md").write_text("\n".join(notes), encoding="utf-8")
     em.stage("cleanup", "start")
     shutil.rmtree(d / "work", ignore_errors=True)
+    shutil.rmtree(d / "sections", ignore_errors=True)
     if not cfg.get("keep_vod", True):
         del samples  # close the memory map, otherwise Windows locks the WAV file
         freed = sum(f.stat().st_size for f in (video, wav) if f.exists())
@@ -252,6 +274,39 @@ def process_vod(
     log.info("Done: %d clips in %s", len(clips), out_dir)
     em.vod_done(clips=len(clips), out_dir=str(out_dir.resolve()))
     return len(clips)
+
+
+SECTION_MARGIN = 2  # seconds downloaded around a clip in section mode (#128)
+
+
+def shift(c: dict, words: list[dict], offset: int) -> tuple[dict, list[dict]]:
+    """Clip and words on the timeline of a section that starts ``offset`` seconds into the VOD."""
+    near = [w for w in words if w["end"] > c["start"] - 1 and w["start"] < c["end"] + 1]
+    moved = [{**w, "start": w["start"] - offset, "end": w["end"] - offset} for w in near]
+    return {**c, "start": c["start"] - offset, "end": c["end"] - offset}, moved
+
+
+def _section(vod_id: str, d: Path, i: int, c: dict, words: list[dict], msgs, cfg: dict):
+    """Source, loudness, peaks, clip and words of one clip from a section download (#128).
+
+    Loudness and peaks only see the section, so peak protection may differ slightly from a render
+    from the whole VOD.
+    """
+    offset = max(0, int(c["start"]) - SECTION_MARGIN)
+    end = math.ceil(c["end"]) + SECTION_MARGIN
+    sec_dir = d / "sections"
+    sec_dir.mkdir(exist_ok=True)
+    video = sec_dir / f"{i:02d}_{offset}_{end}.mp4"
+    twitch.download_section(vod_id, video, offset, end, cfg["quality"], cfg["download_threads"])
+    loud = peaks = None
+    if cuts.settings(cfg)["enabled"]:
+        wav = video.with_suffix(".wav")
+        analyze.extract_audio(video, wav)
+        loud = analyze.loudness_per_second(analyze.load_wav(wav))
+        chat = analyze.chat_per_second(msgs, offset + len(loud))[offset:]
+        peaks = analyze.peak_seconds(loud, chat, len(msgs))
+    rc, rwords = shift(c, words, offset)
+    return video, loud, peaks or set(), rc, rwords
 
 
 def _plan_cuts(c: dict, words: list[dict], loud, peaks: set[int], cfg: dict) -> list[tuple[float, float]]:

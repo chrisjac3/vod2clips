@@ -387,3 +387,49 @@ def test_second_pass_transcribes_the_chosen_clips_once(tmp_path, cfg, fake_pipel
     # The full render afterwards does not transcribe again
     assert cli(["run", "--config", str(f), "--vod", VOD, "--json"]) == 0
     assert loaded == [cfg["whisper_model"]]
+
+
+def test_a_deleted_vod_is_rendered_again_from_a_section(config, fake_pipeline, capsys, monkeypatch):
+    assert cli(["run", "--config", str(config), "--vod", VOD, "--json"]) == 0
+    capsys.readouterr()
+    data = config.parent / "data" / VOD
+    (data / "vod.mp4").unlink()  # as after a run with keep_vod = false
+    clips = json.loads((data / "selection.json").read_text(encoding="utf-8"))
+    clips[1]["start"], clips[1]["end"] = 30.0, 52.0  # extended in the app
+    (data / "selection.json").write_text(json.dumps(clips), encoding="utf-8")
+
+    def full_download(*a):
+        raise AssertionError("the whole VOD must not be downloaded")
+
+    sections = []
+
+    def download_section(vid, out, start, end, q, t):
+        sections.append((start, end))
+        out.write_bytes(b"section")
+
+    seen = []
+
+    def spy(video, clip, words, out, *a, **kw):
+        seen.append((video.parent.name, clip["start"], clip["end"], words[0]["start"]))
+        out.write_bytes(b"mp4")
+        return [{"start": 0.0, "end": clip["end"] - clip["start"], "layout": "blur", "params": {}}]
+
+    monkeypatch.setattr(twitch, "download_video", full_download)
+    monkeypatch.setattr(twitch, "download_section", download_section)
+    monkeypatch.setattr(render, "render_clip", spy)
+
+    assert cli(["run", "--config", str(config), "--vod", VOD, "--clips", "2", "--json"]) == 0
+    evs = parse(capsys.readouterr().out)
+    assert sections == [(28, 54)]
+    # Section timeline: the clip starts 2 s in, words move along
+    assert seen == [("sections", 2.0, 24.0, 1.0)]
+    done = next(e for e in evs if e["type"] == "clip_done")
+    assert (done["index"], done["start"], done["end"]) == (2, 30.0, 52.0)
+    assert not (data / "sections").exists()
+
+
+def test_shift_moves_clip_and_nearby_words():
+    words = [{"start": 1.0, "end": 1.4, "word": " a"}, {"start": 30.2, "end": 30.6, "word": " b"}]
+    clip, moved = main.shift({"start": 30.0, "end": 40.0, "title": "t"}, words, 28)
+    assert (clip["start"], clip["end"], clip["title"]) == (2.0, 12.0, "t")
+    assert [(w["start"], w["word"]) for w in moved] == [(pytest.approx(2.2), " b")]
