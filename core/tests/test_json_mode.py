@@ -456,3 +456,25 @@ def test_a_deleted_vod_is_reviewed_again_without_a_download(config, fake_pipelin
         "done",
     ]
     assert next(e for e in evs if e["type"] == "selection_ready")["clips"] == 2
+
+
+def test_a_deleted_vod_is_rendered_from_sections_in_full(config, fake_pipeline, capsys, monkeypatch):
+    assert cli(["run", "--config", str(config), "--vod", VOD, "--json"]) == 0
+    capsys.readouterr()
+    (config.parent / "data" / VOD / "vod.mp4").unlink()  # as after a run with keep_vod = false
+
+    def full_download(*a):
+        raise AssertionError("the whole VOD must not be downloaded")
+
+    sections = []
+
+    def download_section(vid, out, start, end, q, t):
+        sections.append((start, end))
+        out.write_bytes(b"section")
+
+    monkeypatch.setattr(twitch, "download_video", full_download)
+    monkeypatch.setattr(twitch, "download_section", download_section)
+    assert cli(["run", "--config", str(config), "--vod", VOD, "--json"]) == 0
+    evs = parse(capsys.readouterr().out)
+    assert len(sections) == 2
+    assert [e["index"] for e in evs if e["type"] == "clip_done"] == [1, 2]
