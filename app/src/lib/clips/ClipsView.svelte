@@ -148,7 +148,14 @@
             <div class="px-2.5 py-2">
               <p class="text-fg line-clamp-2 text-sm font-medium">{clip.title}</p>
               <p class="text-fg-muted mt-0.5 text-xs">
-                {dateFormat.format(clip.created_at)} · {t('clips.number', { n: clip.index })}
+                {dateFormat.format(clip.created_at)} ·
+                {#if clip.source === 'twitch_clip'}
+                  <span class="bg-surface text-accent-text rounded px-1 py-0.5 whitespace-nowrap">
+                    {t('clips.source.twitch_clip')}
+                  </span>
+                {:else}
+                  {t('clips.number', { n: clip.index })}
+                {/if}
               </p>
             </div>
           </button>
@@ -200,10 +207,15 @@
           <dd class="text-fg mb-2">{selected.hook || '—'}</dd>
           <dt class="text-fg-muted text-xs">{t('clips.caption')}</dt>
           <dd class="text-fg mb-2 whitespace-pre-wrap">{selected.caption || '—'}</dd>
-          <dt class="text-fg-muted text-xs">{t('clips.in_vod')}</dt>
-          <dd class="text-fg tabular-nums">
-            {clock(selected.start)} – {clock(selected.end)}
-          </dd>
+          {#if selected.source === 'twitch_clip'}
+            <dt class="text-fg-muted text-xs">{t('clips.length')}</dt>
+            <dd class="text-fg tabular-nums">{seconds(selected)} s</dd>
+          {:else}
+            <dt class="text-fg-muted text-xs">{t('clips.in_vod')}</dt>
+            <dd class="text-fg tabular-nums">
+              {clock(selected.start)} – {clock(selected.end)}
+            </dd>
+          {/if}
         </dl>
         <div class="flex flex-wrap gap-2">
           <button type="button" class="btn-secondary" onclick={() => copyCaption(clip)}>

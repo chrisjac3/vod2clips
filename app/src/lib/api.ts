@@ -171,8 +171,9 @@ export type StageName =
   | 'render'
   | 'resolve'
   | 'cleanup';
-/** A core event as forwarded by the queue (only the fields the UI reads). */
-export type CoreEvent = { vod?: string } & (
+/** A core event as forwarded by the queue (only the fields the UI reads). `clip` is the slug of
+ * a Twitch clip's job (#136), instead of `vod`. */
+export type CoreEvent = { vod?: string; clip?: string } & (
   | { type: 'stage'; name: StageName; state: 'start' | 'end' | 'skip' }
   | {
       type: 'progress';
@@ -198,6 +199,37 @@ export const vodsApi = {
     invoke<JobsSnapshot>('jobs_render_clips', { vodId, clips }),
   stop: () => invoke<JobsSnapshot>('jobs_stop'),
   resume: () => invoke<JobsSnapshot>('jobs_resume'),
+};
+
+/** Queue id of a Twitch clip's job (and `vod_id` of its clips in the gallery). */
+export const twitchClipId = (slug: string) => `clip:${slug}`;
+
+/** The queue id a core event belongs to: the VOD id or `clip:<slug>`. */
+export const eventJobId = (e: CoreEvent): string | null =>
+  e.vod ?? (e.clip ? twitchClipId(e.clip) : null);
+
+/** One of the channel's Twitch clips (#136) and the status of rendering it. */
+export type TwitchClip = {
+  slug: string;
+  channel: string;
+  title: string;
+  /** When the clip was made, UTC milliseconds. */
+  created_at: number | null;
+  duration_s: number | null;
+  views: number;
+  thumbnail: string | null;
+  status: Exclude<VodStatus, 'review'>;
+  error: string | null;
+  out_dir: string | null;
+  updated_at: number;
+};
+export type TwitchClipList = { channel: string; clips: TwitchClip[] };
+
+export const twitchClipsApi = {
+  /** Asks Twitch (through the core, takes a few seconds); most viewed first. */
+  list: (days: number) => invoke<TwitchClipList>('twitch_clips_list', { days }),
+  /** Render these Twitch clips after the jobs already waiting. */
+  enqueue: (slugs: string[]) => invoke<JobsSnapshot>('jobs_enqueue_twitch_clips', { slugs }),
 };
 
 export type TrayUpdate = {

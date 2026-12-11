@@ -186,7 +186,7 @@ describe('clips gallery', () => {
     await waitFor(() => expect(thumbs.count).toBe(1)); // the old thumbnail is not kept
   });
 
-  it('offers no shortening for a clip made from a Twitch clip', async () => {
+  it('marks a clip made from a Twitch clip and offers no shortening', async () => {
     const user = userEvent.setup();
     commands.set('settings_load', () => ({ config: { pipeline: {} } }));
     commands.set('clips_list', () => [
@@ -195,6 +195,9 @@ describe('clips gallery', () => {
     render(App);
     await user.click(await screen.findByRole('button', { name: /Clip title 1/ }));
     expect(screen.getByText('Hook 1')).toBeInTheDocument();
+    expect(screen.getByText('Twitch clip')).toBeInTheDocument();
+    expect(screen.getByText('31 s', { selector: 'dd' })).toBeInTheDocument();
+    expect(screen.queryByText('In the VOD')).toBeNull();
     expect(screen.queryByRole('region', { name: 'Shorten or extend' })).toBeNull();
   });
 
