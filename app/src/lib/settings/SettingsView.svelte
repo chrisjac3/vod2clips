@@ -2,9 +2,11 @@
   import { onDestroy, onMount } from 'svelte';
 
   import {
+    clipsApi,
     errorText,
     scheduleApi,
     setupApi,
+    type ClipItem,
     type Config,
     type FieldError,
     type SaveError,
@@ -27,6 +29,13 @@
   import { previewFonts } from '../fonts.svelte';
   import FontPicker from './FontPicker.svelte';
   import HookPreview from './HookPreview.svelte';
+  import {
+    FRAME_WIDTH,
+    frameClips,
+    framePath,
+    previewClip as pickPreviewClip,
+  } from './preview-clip';
+  import PreviewClipPicker from './PreviewClipPicker.svelte';
   import SubtitlePreview from './SubtitlePreview.svelte';
 
   /** Keys built from field paths; the test checks that every one exists. */
@@ -97,6 +106,31 @@
   $effect(() => {
     void previewFonts.use(subtitleFont);
     void previewFonts.use(hookFont);
+  });
+
+  /** Clips with a frame for the previews (#165), and the chosen clip's frame as a `data:` URL. */
+  let frameSources = $state<ClipItem[]>([]);
+  let frame = $state<string | null>(null);
+  const previewChoice = $derived(String(value('app.preview_clip') ?? ''));
+  const previewClip = $derived(pickPreviewClip(frameSources, previewChoice));
+  $effect(() => {
+    const path = previewClip ? framePath(previewClip) : null;
+    if (!path) {
+      frame = null;
+      return;
+    }
+    let stale = false;
+    clipsApi.thumbnail(path, FRAME_WIDTH).then(
+      (url) => {
+        if (!stale) frame = url;
+      },
+      () => {
+        if (!stale) frame = null; // no frame: the plain background
+      },
+    );
+    return () => {
+      stale = true;
+    };
   });
 
   async function load() {
@@ -242,6 +276,10 @@
   onMount(() => {
     void load();
     void previewFonts.refresh();
+    clipsApi.list().then(
+      (clips) => (frameSources = frameClips(clips)),
+      () => (frameSources = []),
+    );
   });
 </script>
 
@@ -458,9 +496,18 @@
                 sample={t('settings.preview.sample')}
                 label={t('settings.preview.label')}
                 offLabel={t('settings.preview.off')}
+                background={frame}
               />
               <div class="text-fg-muted flex max-w-xs flex-col gap-2 text-xs">
                 <p>{t('settings.preview.hint')}</p>
+                {#if frameSources.length > 0}
+                  <PreviewClipPicker
+                    clips={frameSources}
+                    value={previewChoice}
+                    onchange={(v) => set('app.preview_clip', v)}
+                  />
+                  <p>{t('settings.preview_clip.hint')}</p>
+                {/if}
                 {#if !subtitleFont}
                   <p class="text-danger">
                     {t('settings.preview.no_font', { font: String(subtitles['font'] ?? '') })}
@@ -478,9 +525,18 @@
                 text={t('settings.hook_preview.sample')}
                 label={t('settings.hook_preview.label')}
                 offLabel={t('settings.hook_preview.off')}
+                background={frame}
               />
               <div class="text-fg-muted flex max-w-xs flex-col gap-2 text-xs">
                 <p>{t('settings.hook_preview.hint')}</p>
+                {#if frameSources.length > 0}
+                  <PreviewClipPicker
+                    clips={frameSources}
+                    value={previewChoice}
+                    onchange={(v) => set('app.preview_clip', v)}
+                  />
+                  <p>{t('settings.preview_clip.hint')}</p>
+                {/if}
                 <p>
                   {hookFont
                     ? t(

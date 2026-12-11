@@ -84,8 +84,11 @@ pub async fn clips_list(
         .collect())
 }
 
-/// Cache file of a video's thumbnail: changes when the video does.
-fn thumb_path(cache: &Path, video: &Path) -> std::io::Result<PathBuf> {
+/// Width of a gallery thumbnail; larger ones are for the settings previews (#165).
+pub const THUMB_WIDTH: u32 = 270;
+
+/// Cache file of a video's thumbnail: changes when the video or the width does.
+fn thumb_path(cache: &Path, video: &Path, width: u32) -> std::io::Result<PathBuf> {
     let meta = std::fs::metadata(video)?;
     let modified = meta
         .modified()?
@@ -96,15 +99,18 @@ fn thumb_path(cache: &Path, video: &Path) -> std::io::Result<PathBuf> {
     hash.update(video.to_string_lossy().as_bytes());
     hash.update(modified.to_le_bytes());
     hash.update(meta.len().to_le_bytes());
+    if width != THUMB_WIDTH {
+        hash.update(width.to_le_bytes());
+    }
     Ok(cache.join(format!(
         "{}.jpg",
         &crate::runtime::hex(&hash.finalize())[..32]
     )))
 }
 
-/// A small JPEG of the frame one second in, made once and kept in `cache`.
-fn thumbnail(ffmpeg: &Path, video: &Path, cache: &Path) -> Result<PathBuf, String> {
-    let thumb = thumb_path(cache, video).map_err(|e| format!("{}: {e}", video.display()))?;
+/// A JPEG of the frame one second in, `width` pixels wide, made once and kept in `cache`.
+fn thumbnail(ffmpeg: &Path, video: &Path, cache: &Path, width: u32) -> Result<PathBuf, String> {
+    let thumb = thumb_path(cache, video, width).map_err(|e| format!("{}: {e}", video.display()))?;
     if thumb.is_file() {
         return Ok(thumb);
     }
@@ -113,7 +119,14 @@ fn thumbnail(ffmpeg: &Path, video: &Path, cache: &Path) -> Result<PathBuf, Strin
     let mut cmd = std::process::Command::new(ffmpeg);
     cmd.args(["-v", "error", "-y", "-ss", "1", "-i"])
         .arg(video)
-        .args(["-frames:v", "1", "-vf", "scale=270:-2", "-q:v", "4"])
+        .args([
+            "-frames:v",
+            "1",
+            "-vf",
+            &format!("scale={width}:-2"),
+            "-q:v",
+            "4",
+        ])
         .arg(&part);
     #[cfg(windows)]
     {
@@ -138,7 +151,8 @@ fn thumbnail(ffmpeg: &Path, video: &Path, cache: &Path) -> Result<PathBuf, Strin
 
 /// The thumbnail of a clip in the output folder, as a `data:` URL.
 #[tauri::command]
-pub async fn clip_thumbnail(path: PathBuf) -> Result<String, String> {
+pub async fn clip_thumbnail(path: PathBuf, width: Option<u32>) -> Result<String, String> {
+    let width = width.unwrap_or(THUMB_WIDTH).clamp(90, 1080);
     let platform = platform::current();
     if !inside(&output_dir(platform.as_ref())?, &path) {
         return Err("only clips in the output folder have thumbnails".into());
@@ -151,7 +165,7 @@ pub async fn clip_thumbnail(path: PathBuf) -> Result<String, String> {
         PathBuf::from("ffmpeg")
     };
     tokio::task::spawn_blocking(move || {
-        let thumb = thumbnail(&ffmpeg, &path, &data.join("thumbs"))?;
+        let thumb = thumbnail(&ffmpeg, &path, &data.join("thumbs"), width)?;
         let bytes = std::fs::read(&thumb).map_err(|e| e.to_string())?;
         Ok(format!(
             "data:image/jpeg;base64,{}",

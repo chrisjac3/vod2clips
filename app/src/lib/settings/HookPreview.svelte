@@ -20,6 +20,7 @@
     label,
     offLabel,
     measure = canvasWidth,
+    background = null,
   }: {
     title: Title;
     /** The seam between camera and game in the split layout; the hook sits on it. */
@@ -33,6 +34,8 @@
     offLabel: string;
     /** Width of a line in px at a font size; null where text cannot be measured. */
     measure?: (line: string, size: number, font: string) => number | null;
+    /** A frame of a clip (`data:` URL) to draw on instead of the plain background (#165). */
+    background?: string | null;
   } = $props();
 
   const W = 1080;
@@ -95,9 +98,9 @@
     role="img"
     aria-label={off ? `${label}: ${offLabel}` : label}
     class="relative overflow-hidden rounded-lg"
-    style="width: {WIDTH}px; height: {WIDTH *
-      (16 / 9)}px; background: linear-gradient(#2a2f3a 0 {splitHeight *
-      scale}px, #1b4b3a {splitHeight * scale}px 100%);"
+    style="width: {WIDTH}px; height: {WIDTH * (16 / 9)}px; background: {background
+      ? `center / cover no-repeat url('${background}')`
+      : `linear-gradient(#2a2f3a 0 ${splitHeight * scale}px, #1b4b3a ${splitHeight * scale}px 100%)`};"
   >
     {#if off}
       <span
