@@ -19,7 +19,7 @@ use windows::Win32::System::JobObjects::{
 use windows::Win32::System::Power::{ES_CONTINUOUS, ES_SYSTEM_REQUIRED, SetThreadExecutionState};
 use windows::Win32::System::Threading::{OpenThread, ResumeThread, THREAD_SUSPEND_RESUME};
 
-use super::{Guard, Launch, Platform, ProcessGroup, ensure_not_legacy};
+use super::{Editor, Guard, Launch, Platform, ProcessGroup, ensure_not_legacy, newest_premiere};
 
 const CREATE_SUSPENDED: u32 = 0x0000_0004;
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -59,6 +59,16 @@ fn reg_value(output: &str, name: &str) -> Option<String> {
         let rest = rest.trim_start().strip_prefix("REG_SZ")?;
         Some(rest.trim().to_owned())
     })
+}
+
+/// A program installed outside the usual folder, from its `App Paths` entry.
+fn app_path(exe: &str) -> Option<PathBuf> {
+    let key = format!(r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\{exe}");
+    let out = system_tool("reg.exe", &["query", &key, "/ve"]).ok()?;
+    // The name of the default value is translated, so only the type is looked for.
+    let (_, value) = out.split_once("REG_SZ")?;
+    let path = PathBuf::from(value.lines().next()?.trim().trim_matches('"'));
+    path.is_file().then_some(path)
 }
 
 /// Whether this executable runs from Cargo's `target\debug` or `target\release`.
@@ -176,6 +186,24 @@ impl Platform for Windows {
             dirs.push(PathBuf::from(local).join(r"Microsoft\Windows\Fonts"));
         }
         dirs
+    }
+
+    fn editor(&self, editor: Editor) -> Option<PathBuf> {
+        let programs = std::env::var_os("ProgramFiles")
+            .map_or_else(|| PathBuf::from(r"C:\Program Files"), PathBuf::from);
+        match editor {
+            Editor::Resolve => {
+                let exe = programs.join(r"Blackmagic Design\DaVinci Resolve\Resolve.exe");
+                exe.is_file()
+                    .then_some(exe)
+                    .or_else(|| app_path("Resolve.exe"))
+            }
+            Editor::Premiere => {
+                let names = ["Adobe Premiere Pro.exe", "Adobe Premiere.exe"];
+                newest_premiere(&programs.join("Adobe"), |_| names.map(str::to_owned).into())
+                    .or_else(|| names.iter().find_map(|n| app_path(n)))
+            }
+        }
     }
 
     fn local_data_dir(&self) -> Option<PathBuf> {
@@ -375,6 +403,11 @@ mod tests {
             Some(r#""C:\Apps\VOD2Clips.exe" --autostart"#)
         );
         assert_eq!(reg_value(out, "Other"), None);
+    }
+
+    #[test]
+    fn app_paths_are_read_from_the_registry() {
+        assert_eq!(app_path("no-such-program-vod2clips.exe"), None);
     }
 
     #[test]

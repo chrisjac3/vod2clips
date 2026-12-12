@@ -9,7 +9,7 @@ use sha2::{Digest, Sha256};
 
 use super::{DbState, setup};
 use crate::db::{Clip, ClipSource};
-use crate::platform::{self, Platform};
+use crate::platform::{self, Editor, Platform};
 use crate::tools;
 
 #[derive(Debug, Serialize)]
@@ -23,6 +23,8 @@ pub struct ClipView {
     music_exists: bool,
     /// The clip's Resolve package folder, if one was exported.
     resolve_dir: Option<PathBuf>,
+    /// The package has a timeline for Premiere; packages from before #194 have none.
+    premiere: bool,
 }
 
 fn exists(file: Option<&String>) -> bool {
@@ -39,6 +41,9 @@ fn resolve_dir(clip: &Clip) -> Option<PathBuf> {
         .join(file.file_stem()?);
     dir.is_dir().then_some(dir)
 }
+
+/// The timeline for Premiere in a package (`premiere_export.XML_NAME`).
+const PREMIERE_XML: &str = "clip.xml";
 
 fn output_dir(platform: &dyn Platform) -> Result<PathBuf, String> {
     setup::load(&setup::store(platform)?)?
@@ -74,12 +79,18 @@ pub async fn clips_list(
     let clips = state.with_app(|db| db.clips().map_err(|e| format!("database: {e}")))?;
     Ok(clips
         .into_iter()
-        .map(|clip| ClipView {
-            clean_exists: exists(clip.clean_file.as_ref()),
-            music_exists: exists(clip.music_file.as_ref()),
-            resolve_dir: resolve_dir(&clip),
-            source: clip.source(),
-            clip,
+        .map(|clip| {
+            let resolve_dir = resolve_dir(&clip);
+            ClipView {
+                clean_exists: exists(clip.clean_file.as_ref()),
+                music_exists: exists(clip.music_file.as_ref()),
+                premiere: resolve_dir
+                    .as_ref()
+                    .is_some_and(|d| d.join(PREMIERE_XML).is_file()),
+                resolve_dir,
+                source: clip.source(),
+                clip,
+            }
         })
         .collect())
 }
@@ -186,6 +197,75 @@ pub async fn clip_reveal(app: tauri::AppHandle, path: PathBuf) -> Result<(), Str
     app.opener()
         .reveal_item_in_dir(&path)
         .map_err(|e| format!("could not open the file manager: {e}"))
+}
+
+/// The installed video editors a clip can be opened in (#129).
+#[tauri::command]
+pub async fn clip_editors() -> Vec<Editor> {
+    let platform = platform::current();
+    [Editor::Resolve, Editor::Premiere]
+        .into_iter()
+        .filter(|e| platform.editor(*e).is_some())
+        .collect()
+}
+
+/// `text` as a Lua long string, which needs no escapes (like `resolve_export._lua_str`).
+fn lua_string(text: &str) -> String {
+    let mut level = "==".to_owned();
+    while text.contains(&format!("]{level}]")) {
+        level.push('=');
+    }
+    format!("[{level}[{text}]{level}]")
+}
+
+/// Make the import script in Resolve offer only this clip: an index with one package, which
+/// `resolve_latest.lua` in the output folder names (like `resolve_export.write_index`).
+fn offer_to_resolve(output: &Path, package: &Path, vod_id: &str) -> std::io::Result<()> {
+    let index = package.join("index.lua");
+    let vod = lua_string(&vod_id.replace(':', "_"));
+    let clip = lua_string(&package.to_string_lossy());
+    std::fs::write(
+        &index,
+        format!("return {{\n  [\"vod\"] = {vod},\n  [\"clips\"] = {{ {clip} }}\n}}\n"),
+    )?;
+    let index = lua_string(&index.to_string_lossy());
+    std::fs::write(
+        output.join("resolve_latest.lua"),
+        format!("return {index}\n"),
+    )
+}
+
+/// Open a clip's package (`resolve_dir`) in an editor. Premiere gets the timeline. Resolve allows
+/// no import from outside in its free version, so it is started with the clip ready for the
+/// import script, which the user starts there.
+#[tauri::command]
+pub async fn clip_open_in(
+    app: tauri::AppHandle,
+    package: PathBuf,
+    vod_id: String,
+    editor: Editor,
+) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    let platform = platform::current();
+    let output = output_dir(platform.as_ref())?;
+    if !inside(&output, &package) {
+        return Err("only clips in the output folder can be opened".into());
+    }
+    let program = platform
+        .editor(editor)
+        .ok_or("the program is not installed any more")?;
+    let program = program.to_string_lossy();
+    match editor {
+        Editor::Resolve => {
+            offer_to_resolve(&output, &package, &vod_id)
+                .map_err(|e| format!("could not prepare the import: {e}"))?;
+            app.opener().open_path(program, None::<&str>)
+        }
+        Editor::Premiere => app
+            .opener()
+            .open_path(package.join(PREMIERE_XML).to_string_lossy(), Some(program)),
+    }
+    .map_err(|e| format!("could not start the program: {e}"))
 }
 
 #[cfg(test)]

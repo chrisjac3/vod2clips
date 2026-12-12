@@ -56,6 +56,37 @@ pub fn ensure_not_legacy(name: &str) -> io::Result<()> {
     Ok(())
 }
 
+/// A video editor a clip can be opened in (#129).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Editor {
+    Resolve,
+    Premiere,
+}
+
+/// The newest Premiere in `apps` (`Program Files\Adobe`, `/Applications`): its folders are called
+/// `Adobe Premiere Pro 2026` or `Adobe Premiere 2026`, `programs` names the program inside one.
+/// Premiere Elements and Rush cannot import the timeline.
+#[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
+fn newest_premiere(apps: &Path, programs: impl Fn(&str) -> Vec<String>) -> Option<PathBuf> {
+    let mut names: Vec<String> = std::fs::read_dir(apps)
+        .ok()?
+        .filter_map(|e| e.ok()?.file_name().into_string().ok())
+        .filter(|n| {
+            n.starts_with("Adobe Premiere") && !n.contains("Elements") && !n.contains("Rush")
+        })
+        .collect();
+    // By year; a beta has none and comes last.
+    names.sort_by_key(|n| {
+        let year: String = n.chars().filter(char::is_ascii_digit).collect();
+        std::cmp::Reverse(year.parse::<u32>().unwrap_or(0))
+    });
+    names
+        .iter()
+        .flat_map(|n| programs(n).into_iter().map(move |p| apps.join(n).join(p)))
+        .find(|p| p.exists())
+}
+
 fn unsupported(what: &str) -> io::Error {
     io::Error::new(
         io::ErrorKind::Unsupported,
@@ -103,6 +134,11 @@ pub trait Platform: Send + Sync {
     /// Folders with the fonts installed on this computer (#162), for subtitles and the hook.
     fn font_dirs(&self) -> Vec<PathBuf> {
         Vec::new()
+    }
+
+    /// The program of a video editor, if it is installed.
+    fn editor(&self, _editor: Editor) -> Option<PathBuf> {
+        None
     }
 
     /// The user's videos folder (`Videos` in the home folder; `Movies` on macOS).
@@ -187,4 +223,33 @@ pub fn current() -> Arc<dyn Platform> {
     return Arc::new(macos::MacOs);
     #[cfg(not(any(windows, target_os = "macos")))]
     return Arc::new(other::Other);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_newest_premiere_with_a_program_is_found() {
+        let apps = tempfile::tempdir().unwrap();
+        let program = |_: &str| vec!["Premiere Pro.exe".to_owned(), "Premiere.exe".to_owned()];
+        let install = |name: &str, file: &str| {
+            let dir = apps.path().join(name);
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join(file), b"x").unwrap();
+            dir.join(file)
+        };
+        assert_eq!(newest_premiere(apps.path(), program), None);
+        install("Adobe Premiere Elements 2027", "Premiere.exe");
+        install("Adobe Premiere Rush 2.0", "Premiere.exe");
+        assert_eq!(newest_premiere(apps.path(), program), None);
+        let beta = install("Adobe Premiere Pro (Beta)", "Premiere Pro.exe");
+        assert_eq!(newest_premiere(apps.path(), program), Some(beta));
+        install("Adobe Premiere Pro CC 2019", "Premiere Pro.exe");
+        let new = install("Adobe Premiere 2026", "Premiere.exe");
+        // What is left of an uninstalled version does not count.
+        std::fs::create_dir_all(apps.path().join("Adobe Premiere Pro 2027")).unwrap();
+        assert_eq!(newest_premiere(apps.path(), program), Some(new));
+        assert_eq!(newest_premiere(&apps.path().join("missing"), program), None);
+    }
 }

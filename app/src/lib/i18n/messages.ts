@@ -338,6 +338,12 @@ export const en = {
     'Queued. Both versions are replaced; if the VOD was deleted, only this section is downloaded.',
   'clips.reveal': 'Show in Explorer',
   'clips.resolve': 'Open Resolve package',
+  'clips.open.resolve': 'Open in DaVinci Resolve',
+  'clips.open.premiere': 'Open in Premiere Pro',
+  'clips.opened.resolve':
+    'DaVinci Resolve is starting. Open a project there, choose Workspace > Scripts > VOD2Clips Import and confirm the suggested file.',
+  'clips.opened.premiere':
+    'Premiere Pro is opening the timeline. If it does not, import clip.xml from the package. The subtitles are in untertitel.srt next to it.',
   'assets.kinds': 'Asset types',
   'assets.kind.music': 'Music',
   'assets.kind.sfx': 'Sound effects',
@@ -1070,6 +1076,12 @@ export const de: Messages = {
     'In der Warteschlange. Beide Versionen werden ersetzt; ist das VOD gelöscht, wird nur dieser Ausschnitt geladen.',
   'clips.reveal': 'Im Explorer zeigen',
   'clips.resolve': 'Resolve-Paket öffnen',
+  'clips.open.resolve': 'In DaVinci Resolve öffnen',
+  'clips.open.premiere': 'In Premiere Pro öffnen',
+  'clips.opened.resolve':
+    'DaVinci Resolve startet. Öffne dort ein Projekt, wähle Workspace > Scripts > VOD2Clips Import und bestätige die vorgeschlagene Datei.',
+  'clips.opened.premiere':
+    'Premiere Pro öffnet die Timeline. Falls nicht, importiere clip.xml aus dem Paket. Die Untertitel liegen daneben in untertitel.srt.',
   'assets.kinds': 'Asset-Arten',
   'assets.kind.music': 'Musik',
   'assets.kind.sfx': 'Soundeffekte',
