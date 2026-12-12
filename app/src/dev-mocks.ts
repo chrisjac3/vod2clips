@@ -189,8 +189,12 @@ const assetFiles = [
   asset('sfx', 'whoosh.wav', 88_000),
   asset('sfx', 'vine-boom.mp3', 41_000),
   asset('overlay', 'Overlay.png', 412_000),
+  asset('overlay', 'Stream/Winter.png', 398_000),
   asset('font', 'Anton-Regular.ttf', 161_000),
 ];
+
+// Empty: the Assets tab asks to choose one (#220)
+let activeOverlay = '';
 
 const sentence = (start: number, text: string) =>
   text.split(' ').map((word, i) => ({
@@ -440,9 +444,12 @@ export function installDevMocks() {
       case 'assets_list':
         return {
           dir: 'D:/VOD2Clips/assets',
-          active_overlay: 'overlay/Overlay.png',
+          active_overlay: activeOverlay,
           files: assetFiles,
         };
+      case 'assets_use_overlay':
+        activeOverlay = `overlay/${(args as { name: string }).name}`;
+        return null;
       case 'assets_pick':
         return [];
       case 'references_list':

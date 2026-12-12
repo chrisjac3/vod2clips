@@ -92,6 +92,25 @@ fn a_run_gets_a_settings_snapshot_with_the_app_paths() {
 }
 
 #[test]
+fn a_run_gets_the_overlay_that_was_added_in_a_folder() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dirs = dirs(tmp.path());
+    let folder = dirs.local.join("assets/overlay/overlay");
+    std::fs::create_dir_all(&folder).unwrap();
+    // PNG signature and IHDR: 1080x1920, RGBA
+    let mut png = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
+    png.extend(1080u32.to_be_bytes());
+    png.extend(1920u32.to_be_bytes());
+    png.extend([8, 6, 0, 0, 0]);
+    std::fs::write(folder.join("Overlay.png"), png).unwrap();
+
+    prepare_run(&dirs, &settings(tmp.path(), "c"), &job(false), None).unwrap();
+    let file = dirs.local.join("run").join("config.json");
+    let snap: serde_json::Value = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
+    assert_eq!(snap["overlay"]["file"], "overlay/overlay/Overlay.png");
+}
+
+#[test]
 fn a_run_without_reselect_has_no_flag() {
     let tmp = tempfile::tempdir().unwrap();
     let cmd = prepare_run(

@@ -270,6 +270,29 @@ pub fn list(assets: &Path, kind: Kind) -> Vec<AssetFile> {
     files
 }
 
+/// The overlay the clips get, relative to the assets folder with `/`: the configured file, or the
+/// only usable overlay when that file does not exist (#220: e.g. it was added inside its folder).
+#[must_use]
+pub fn active_overlay(assets: &Path, configured: &str) -> Option<String> {
+    let configured = configured.trim();
+    if !configured.is_empty() && assets.join(configured).is_file() {
+        return Some(configured.replace('\\', "/"));
+    }
+    let mut usable = list(assets, Kind::Overlay)
+        .into_iter()
+        .filter(|f| f.problem.is_none());
+    match (usable.next(), usable.next()) {
+        (Some(only), None) => Some(overlay_setting(&only.name)),
+        _ => None,
+    }
+}
+
+/// `overlay.file` for an overlay named as in [`AssetFile::name`].
+#[must_use]
+pub fn overlay_setting(name: &str) -> String {
+    format!("{}/{name}", Kind::Overlay.dir())
+}
+
 fn slash(rel: &Path) -> String {
     rel.components()
         .map(|c| c.as_os_str().to_string_lossy())

@@ -36,6 +36,17 @@ def test_ass_without_title_when_png_is_used(cfg, tmp_paths):
     assert ",Title," not in ass.split("[Events]")[1]
 
 
+def test_missing_overlay_and_endcard_are_logged(cfg, tmp_paths, caplog):
+    cfg = {**cfg, "overlay": {"enabled": True, "file": "overlay/Overlay.png"}, "endcard": "end.mp4"}
+    render.warn_missing_files(cfg)
+    assert [r.getMessage().split(" not found")[0] for r in caplog.records] == ["Overlay", "Endcard"]
+
+    caplog.clear()
+    (tmp_paths.assets / "end.mp4").touch()
+    render.warn_missing_files({**cfg, "overlay": {**cfg["overlay"], "enabled": False}})
+    assert not caplog.records
+
+
 def test_brand_overlay_only_in_split_segments(cfg):
     vf = render.build_video_filter(SEGS, cfg, title_input=1, brand_input=2, brand_band_=(100, 80, 140))
     brand = [p for p in vf.split(";") if re.search(r"\[br\d+\]$", p)]

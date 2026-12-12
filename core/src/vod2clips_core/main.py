@@ -488,6 +488,7 @@ def _run(args: argparse.Namespace, cfg: dict) -> tuple[int, str]:
         resolve_export.install_script()
     except Exception as e:  # noqa: BLE001
         log.warning("Resolve script not installed: %s", e)
+    render.warn_missing_files(cfg)
     if getattr(args, "twitch_clip", None):
         return _run_clip(args.twitch_clip, args.title, cfg)
     state = read_json(state_file(), {"done": []})
