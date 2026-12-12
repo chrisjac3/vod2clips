@@ -37,11 +37,12 @@ const system = {
 };
 let settings: { channel: string; output_dir: string; data_dir: string; exists: boolean };
 let camera: unknown;
+let ai: unknown;
 const settingsResult = () => ({
   config: {
     schema_version: 1,
     app: { locale: '', output_dir: settings.output_dir, data_dir: settings.data_dir },
-    pipeline: { channel: settings.channel },
+    pipeline: { channel: settings.channel, ...(ai ? { ai } : {}) },
   },
   problems: [],
   exists: settings.exists,
@@ -71,10 +72,12 @@ beforeEach(() => {
   }));
   settings = { channel: '', output_dir: '', data_dir: '', exists: false };
   camera = undefined;
+  ai = undefined;
   commands.set('settings_load', () => settingsResult());
   commands.set('settings_save', (args) => {
     const config = (args as { config: ReturnType<typeof settingsResult>['config'] }).config;
     camera = (config.pipeline as Record<string, unknown>)['camera'] ?? camera;
+    ai = (config.pipeline as Record<string, unknown>)['ai'] ?? ai;
     settings = {
       channel: config.pipeline.channel,
       output_dir: config.app.output_dir,
@@ -134,7 +137,7 @@ describe('first-run wizard', () => {
     expect(screen.getByRole('button', { name: 'Skip for now' })).toHaveFocus();
     await user.keyboard('{Enter}');
 
-    for (const name of ['Tools and models', 'Twitch', 'Claude Code', 'Camera']) {
+    for (const name of ['Tools and models', 'Twitch', 'AI for the clips', 'Camera']) {
       expect(await screen.findByRole('heading', { level: 1, name })).toBeVisible();
       const next = screen.getByRole('button', { name: 'Next' });
       await waitFor(() => expect(next).toBeEnabled());
@@ -414,6 +417,43 @@ describe('first-run wizard', () => {
     render(App);
     expect(await screen.findByText('Claude Code is not installed')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Skip for now' })).toBeEnabled();
+  });
+
+  it('switches to Codex and says when it is too old', async () => {
+    const user = userEvent.setup();
+    wizard.go('claude');
+    commands.set('codex_status', () => ({ state: 'outdated', path: 'codex', version: '0.46.0' }));
+    render(App);
+    expect(await screen.findByText('Claude Code 2.1.0 found')).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Claude Code' })).toBeChecked();
+    await user.click(screen.getByRole('radio', { name: 'Codex (OpenAI)' }));
+    expect(await screen.findByText('Codex 0.46.0 is too old; please update it')).toBeVisible();
+    expect(ai).toEqual({ provider: 'codex' });
+    expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
+  });
+
+  it('stores a local model only once it is chosen', async () => {
+    const user = userEvent.setup();
+    wizard.go('claude');
+    const asked: unknown[] = [];
+    commands.set('local_models', (args) => {
+      asked.push(args);
+      return ['a:8b', 'b:14b'];
+    });
+    render(App);
+    expect(await screen.findByText('Claude Code 2.1.0 found')).toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: 'Local model (Ollama, LM Studio)' }));
+    const model = await screen.findByRole('combobox', { name: 'Local model' });
+    expect(asked).toEqual([{ url: 'http://localhost:11434/v1' }]);
+    expect(ai).toBeUndefined();
+    expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
+    await user.selectOptions(model, 'b:14b');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled());
+    expect(ai).toEqual({
+      provider: 'local',
+      local_url: 'http://localhost:11434/v1',
+      local_model: 'b:14b',
+    });
   });
 
   it('writes the settings at the output step and lets the folder be changed', async () => {

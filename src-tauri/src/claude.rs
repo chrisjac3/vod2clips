@@ -28,6 +28,11 @@ const NAMES: &[&str] = &["claude"];
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum ClaudeStatus {
     NotInstalled,
+    /// Lacks options the app needs (only reported for Codex, #130).
+    Outdated {
+        path: PathBuf,
+        version: Option<String>,
+    },
     Installed {
         path: PathBuf,
         /// e.g. `2.1.340`; `None` if `--version` gave nothing usable.
@@ -66,19 +71,28 @@ struct RawAuth {
 /// Where `claude` is: the first match in `path` (the `PATH` value), then `~/.local/bin`.
 #[must_use]
 pub fn find(path: Option<&OsString>, home: Option<&Path>) -> Option<PathBuf> {
+    find_named(NAMES, path, home)
+}
+
+fn find_named(names: &[&str], path: Option<&OsString>, home: Option<&Path>) -> Option<PathBuf> {
     let dirs = path.map(std::env::split_paths).into_iter().flatten();
     let fallback = home.map(|h| h.join(".local").join("bin"));
     dirs.chain(fallback)
-        .flat_map(|dir| NAMES.iter().map(move |name| dir.join(name)))
+        .flat_map(|dir| names.iter().map(move |name| dir.join(name)))
         .find(|candidate| candidate.is_file())
 }
 
 /// [`find`] with this process's `PATH` and home folder.
 #[must_use]
 pub fn find_installed() -> Option<PathBuf> {
+    find_on_system(NAMES)
+}
+
+/// The first of these programs in this process's `PATH` or `~/.local/bin`.
+pub(crate) fn find_on_system(names: &[&str]) -> Option<PathBuf> {
     let home =
         std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from);
-    find(std::env::var_os("PATH").as_ref(), home.as_deref())
+    find_named(names, std::env::var_os("PATH").as_ref(), home.as_deref())
 }
 
 /// Version, login state and location of the given `claude` (or [`ClaudeStatus::NotInstalled`]).
@@ -125,7 +139,7 @@ pub fn open_login(bin: &Path, platform: &dyn Platform) -> std::io::Result<tokio:
 }
 
 /// Run a short check. The error text is ours only: stdout/stderr never go into it.
-async fn run(
+pub(crate) async fn run(
     bin: &Path,
     args: &[&str],
     platform: &dyn Platform,
@@ -137,18 +151,19 @@ async fn run(
         .stderr(Stdio::null())
         .kill_on_drop(true);
     platform.hide_console(&mut cmd);
+    let name = bin.file_stem().unwrap_or_default().to_string_lossy();
     match tokio::time::timeout(CHECK_TIMEOUT, cmd.output()).await {
         Ok(Ok(out)) => Ok(out),
-        Ok(Err(e)) => Err(format!("could not run claude: {}", e.kind())),
+        Ok(Err(e)) => Err(format!("could not run {name}: {}", e.kind())),
         Err(_) => Err(format!(
-            "claude did not answer within {} s",
+            "{name} did not answer within {} s",
             CHECK_TIMEOUT.as_secs()
         )),
     }
 }
 
 /// `2.1.340 (Claude Code)` → `2.1.340`.
-fn parse_version(stdout: &str) -> Option<String> {
+pub(crate) fn parse_version(stdout: &str) -> Option<String> {
     stdout
         .split_whitespace()
         .find(|token| token.starts_with(|c: char| c.is_ascii_digit()) && token.contains('.'))

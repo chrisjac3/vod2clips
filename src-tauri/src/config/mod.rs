@@ -276,6 +276,8 @@ pub struct CorePaths {
     pub twitch_downloader: Option<PathBuf>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub claude: Option<PathBuf>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub codex: Option<PathBuf>,
 }
 
 /// Write the resolved settings snapshot for one core run: the pipeline keys plus `paths`
@@ -460,6 +462,17 @@ fn check_selection(p: &Pipeline, c: &mut Checker) {
         p.claude_timeout_seconds >= 30,
         "claude_timeout_seconds",
         "must be at least 30",
+    );
+    c.one_of(&p.ai.provider, &["claude", "codex", "local"], "ai.provider");
+    c.check(
+        crate::local_ai::is_local(&p.ai.local_url),
+        "ai.local_url",
+        "must be a server on this computer, like http://localhost:11434/v1",
+    );
+    c.check(
+        p.ai.provider != "local" || !p.ai.local_model.trim().is_empty(),
+        "ai.local_model",
+        "must not be empty for a local model",
     );
 }
 

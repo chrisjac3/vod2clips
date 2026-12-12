@@ -247,6 +247,12 @@ const pipelineDefaults = {
   whisper_model_cpu: 'small',
   whisper_device: 'auto',
   language: 'de',
+  ai: {
+    provider: 'claude',
+    codex_model: '',
+    local_url: 'http://localhost:11434/v1',
+    local_model: '',
+  },
   claude_model: 'sonnet',
   claude_timeout_seconds: 900,
   layout: 'auto',
@@ -392,6 +398,10 @@ export function installDevMocks() {
         return params.get('update');
       case 'twitch_login_wait':
         return new Promise(() => {});
+      case 'codex_status':
+        return { state: 'outdated', path: String.raw`C:\Users\Demo\codex.cmd`, version: '0.46.0' };
+      case 'local_models':
+        return ['example-model:8b', 'example-model:14b'];
       case 'claude_status':
         return {
           state: 'installed',

@@ -15,7 +15,7 @@ use crate::jobs::{BoxFuture, Jobs, Runner, Snapshot, Store};
 use crate::platform;
 use crate::queue::{self, Change, Job, Outcome, OutcomeTracker};
 use crate::sidecar::{self, CoreCommand};
-use crate::{claude, references, tools};
+use crate::{claude, codex, references, tools};
 
 /// Set up the queue at start: VODs left `queued`/`running` by a crash become `open` again.
 pub fn init_jobs(app: &tauri::AppHandle) {
@@ -276,6 +276,7 @@ fn core_paths(local: &Path, output: PathBuf, claude: Option<PathBuf>) -> CorePat
         ffprobe: existing(tools::binary(&tools, "ffprobe")),
         twitch_downloader: existing(tools::binary(&tools, "TwitchDownloaderCLI")),
         claude,
+        codex: codex::find_installed(),
     }
 }
 

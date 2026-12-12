@@ -38,7 +38,10 @@ pub struct Pipeline {
     pub whisper_device: String,
     /// Language of the stream (Whisper code, e.g. `de`).
     pub language: String,
+    /// Which AI selects the clips (#130).
+    pub ai: Ai,
     pub claude_model: String,
+    /// Time limit of the selection, for every provider.
     pub claude_timeout_seconds: u32,
     /// `auto`, `split`, `blur` or `crop`.
     pub layout: String,
@@ -92,6 +95,7 @@ impl Default for Pipeline {
             whisper_model_cpu: "small".into(),
             whisper_device: "auto".into(),
             language: "de".into(),
+            ai: Ai::default(),
             claude_model: "sonnet".into(),
             claude_timeout_seconds: 900,
             layout: "auto".into(),
@@ -362,6 +366,33 @@ impl Default for Cuts {
             enabled: false,
             min_pause_seconds: 0.8,
             padding_seconds: 0.15,
+            extra: Extra::new(),
+        }
+    }
+}
+
+/// The AI for the clip selection (#130, ADR 0010).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct Ai {
+    /// `claude`, `codex` or `local`.
+    pub provider: String,
+    /// Empty: Codex's default model.
+    pub codex_model: String,
+    /// OpenAI-compatible server on this computer.
+    pub local_url: String,
+    pub local_model: String,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+impl Default for Ai {
+    fn default() -> Self {
+        Self {
+            provider: "claude".into(),
+            codex_model: String::new(),
+            local_url: "http://localhost:11434/v1".into(),
+            local_model: String::new(),
             extra: Extra::new(),
         }
     }

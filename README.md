@@ -1,6 +1,6 @@
 # VOD2Clips
 
-VOD2Clips is a desktop app for Windows (macOS as a preview) that turns your Twitch past broadcasts into vertical clips you can post right away. It downloads the sound and chat of a VOD and transcribes the speech. Your local Claude Code then picks the highlights. Each clip is rendered at 9:16 with facecam-aware framing, word-by-word subtitles, a hook title, music and sound effects. You also get a DaVinci Resolve package per clip if you want to edit further; it also holds a timeline for Premiere Pro (`clip.xml`, with the subtitles as `untertitel.srt`).
+VOD2Clips is a desktop app for Windows (macOS as a preview) that turns your Twitch past broadcasts into vertical clips you can post right away. It downloads the sound and chat of a VOD and transcribes the speech. An AI you already use on your computer (Claude Code by default) then picks the highlights. Each clip is rendered at 9:16 with facecam-aware framing, word-by-word subtitles, a hook title, music and sound effects. You also get a DaVinci Resolve package per clip if you want to edit further; it also holds a timeline for Premiere Pro (`clip.xml`, with the subtitles as `untertitel.srt`).
 
 > **Status:** beta. The current pre-release, [v0.1.0-beta.2](https://github.com/chrisjac3/vod2clips/releases/tag/v0.1.0-beta.2), is out for Windows. Expect rough edges and please report what breaks.
 
@@ -12,7 +12,7 @@ VOD2Clips is a desktop app for Windows (macOS as a preview) that turns your Twit
 - **Review:** with the review on, the suggested clips of each VOD wait here, with a count in the sidebar. Watch a clip, change its times or hook, then render it or discard it.
 - **Clips:** a gallery with a player, both versions of each clip (with and without music), the caption ready to copy, and a button that opens the folder in Explorer.
 - **Assets:** your music, sound effects, overlay, endcard and subtitle fonts in one place.
-- **References:** up to 5 short videos whose style your clips should follow. They are analysed on your computer, and only the resulting profile (spoken text, length, pace and your note) goes to Claude with the selection.
+- **References:** up to 5 short videos whose style your clips should follow. They are analysed on your computer, and only the resulting profile (spoken text, length, pace and your note) goes to the AI with the selection.
 - **Settings:** every pipeline setting with an explanation, live checks, a subtitle preview and a reset per group.
 - **Logs:** search, a level filter, and an export with tokens removed, ready to attach to a bug report.
 - **Tray:** status and quick actions in the notification area, plus a notification when a VOD is done or failed.
@@ -30,7 +30,7 @@ VOD2Clips is a desktop app for Windows (macOS as a preview) that turns your Twit
 - Linux is experimental. See [Linux (experimental)](#linux-experimental).
 - About 3 GB of disk space after setup for the Python runtime, the tools and the speech models, or 5 to 6 GB with an NVIDIA graphics card. By default only the sound of a VOD (about 300 MB) is downloaded, plus the parts that become clips; the full video (around 10 GB for three hours) only if you turn off **Download audio only**. The VOD is deleted at the end.
 - An NVIDIA graphics card is optional. Without one, transcription runs on the CPU and covers only the highlight candidates.
-- [Claude Code](https://docs.claude.com/en/docs/claude-code) installed and signed in with your own account. VOD2Clips does not run without it (see the notice below).
+- [Claude Code](https://docs.claude.com/en/docs/claude-code) installed and signed in with your own account (see the notice below). Instead, you can choose the [Codex CLI](https://developers.openai.com/codex/cli) or a local model in [Ollama](https://ollama.com) or [LM Studio](https://lmstudio.ai); both are new and less tested. VOD2Clips makes no clips without one of them.
 - A Twitch channel. Signing in with Twitch is optional; the channel name is enough.
 
 ## Install
@@ -39,7 +39,7 @@ Download the installer (`VOD2Clips_<version>_x64-setup.exe`) from the [Releases]
 
 At start, the app asks GitHub whether there is a newer release and then shows an update button in the sidebar. It installs only after you click it, and only if the installer carries the maintainer's update signature. Version 0.1.0-beta.1 has no updater; to move on from it, install the current version by hand once.
 
-On first start, a setup wizard checks your system, installs the Python runtime and downloads the tools (FFmpeg, TwitchDownloaderCLI, face detection and noise models). It then connects Twitch, checks Claude Code and asks for the output folder. Clips go to `Videos\VOD2Clips` by default.
+On first start, a setup wizard checks your system, installs the Python runtime and downloads the tools (FFmpeg, TwitchDownloaderCLI, face detection and noise models). It then connects Twitch, checks the AI you choose and asks for the output folder. Clips go to `Videos\VOD2Clips` by default.
 
 ### macOS (preview)
 
@@ -64,9 +64,11 @@ The app builds and passes its tests on Ubuntu, but nobody has used it on a real 
 - The Twitch token is kept in the Windows Credential Manager, the macOS Keychain or the Linux keyring, never in a file.
 - Your settings, VOD data and logs stay on your computer. The data locations are listed in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#data-locations).
 
-## Claude Code notice
+## AI notice
 
 VOD2Clips selects highlights by running **your own local Claude Code installation** (`claude` CLI) on your computer. The app does not include, read, store or transmit any Claude credentials; you sign in to Claude Code yourself. Each processed VOD uses part of your own Claude usage. **You are responsible for making sure your use complies with Anthropic's terms of service and usage policies.** VOD2Clips is an independent project and is not affiliated with or endorsed by Anthropic.
+
+The same applies if you choose Codex: the app runs your own `codex` CLI with your own login, and OpenAI's terms apply to your use. With Claude Code or Codex, parts of the transcript and chat messages go to that provider. With a local model they stay on your computer: the app only accepts a server on `localhost`. VOD2Clips is not affiliated with OpenAI, Ollama or LM Studio either.
 
 VOD2Clips is likewise not affiliated with Twitch Interactive, Inc.
 

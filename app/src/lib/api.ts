@@ -95,12 +95,18 @@ export type SaveError =
 export type TwitchUser = { login: string; user_id: string };
 export type TwitchPrompt = { user_code: string; verification_uri: string; expires_in_s: number };
 
+/** Who picks the clips (`pipeline.ai.provider`, #130). */
+export const AI_PROVIDERS = ['claude', 'codex', 'local'] as const;
+export type AiProvider = (typeof AI_PROVIDERS)[number];
+
 export type ClaudeAuth =
   | { state: 'logged_in'; method: string; subscription: string | null }
   | { state: 'logged_out' }
   | { state: 'unknown'; reason: string };
 export type ClaudeStatus =
   | { state: 'not_installed' }
+  /** Lacks options the app needs (Codex only). */
+  | { state: 'outdated'; path: string; version: string | null }
   | { state: 'installed'; path: string; version: string | null; auth: ClaudeAuth };
 
 export const setupApi = {
@@ -117,6 +123,10 @@ export const setupApi = {
   twitchOpenActivation: (url: string) => invoke<null>('twitch_open_activation', { url }),
   claudeStatus: () => invoke<ClaudeStatus>('claude_status'),
   claudeLogin: () => invoke<ClaudeStatus>('claude_login'),
+  codexStatus: () => invoke<ClaudeStatus>('codex_status'),
+  codexLogin: () => invoke<ClaudeStatus>('codex_login'),
+  /** The models of the server at `url` on this computer. */
+  localModels: (url: string) => invoke<string[]>('local_models', { url }),
 };
 
 /** Text for a failed `settings_save`. */

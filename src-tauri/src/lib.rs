@@ -3,10 +3,12 @@
 pub mod assets;
 mod check;
 pub mod claude;
+pub mod codex;
 mod commands;
 pub mod config;
 pub mod db;
 pub mod jobs;
+pub mod local_ai;
 pub mod logs;
 mod notify;
 pub mod platform;
@@ -102,6 +104,9 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::claude_status,
             commands::claude_login,
+            commands::codex_status,
+            commands::codex_login,
+            commands::local_models,
             commands::twitch_login_start,
             commands::twitch_login_wait,
             commands::twitch_status,

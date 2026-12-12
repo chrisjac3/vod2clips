@@ -5,7 +5,7 @@ use std::sync::Arc;
 use serde::Serialize;
 use tokio::sync::Mutex;
 
-use crate::{claude, db, platform, runtime, twitch};
+use crate::{claude, codex, db, local_ai, platform, runtime, twitch};
 
 mod assets;
 mod clips;
@@ -58,6 +58,29 @@ pub async fn claude_login() -> Result<claude::ClaudeStatus, String> {
         .map_err(|e| format!("could not open a terminal: {e}"))?;
     let _ = terminal.wait().await;
     Ok(claude::status(Some(bin), platform.as_ref()).await)
+}
+
+/// Codex CLI location, version and login state (#130).
+#[tauri::command]
+pub async fn codex_status() -> claude::ClaudeStatus {
+    codex::status(codex::find_installed(), platform::current().as_ref()).await
+}
+
+/// Open a terminal with `codex login`; resolves with the new status once it is closed.
+#[tauri::command]
+pub async fn codex_login() -> Result<claude::ClaudeStatus, String> {
+    let platform = platform::current();
+    let bin = codex::find_installed().ok_or("Codex is not installed")?;
+    let mut terminal = codex::open_login(&bin, platform.as_ref())
+        .map_err(|e| format!("could not open a terminal: {e}"))?;
+    let _ = terminal.wait().await;
+    Ok(codex::status(Some(bin), platform.as_ref()).await)
+}
+
+/// The models of the server at `url` on this computer (#130).
+#[tauri::command]
+pub async fn local_models(url: String) -> Result<Vec<String>, String> {
+    local_ai::models(&url).await
 }
 
 /// Twitch login state shared by the commands.
