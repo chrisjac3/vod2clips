@@ -7,7 +7,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from . import assets, cuts, events, paths
+from . import assets, cuts, events, paths, references
 from .util import claude_cli, hms, log
 
 
@@ -119,6 +119,7 @@ def build_input(cfg: dict, segments: list[dict], heat: list[str], cands: list[di
     fx = list(assets.sfx()) if acfg.get("sfx", True) else []
     parts = [
         head,
+        *references.prompt_lines(cfg, lang),
         text["music"],
         "\n".join(mus) or text["no_music"],
         text["sfx"],

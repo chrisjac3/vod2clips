@@ -2,6 +2,7 @@
 
 import argparse
 import sys
+from pathlib import Path
 
 from . import __version__
 
@@ -18,6 +19,9 @@ def build_parser() -> argparse.ArgumentParser:
     clips.add_argument("--channel", required=True)
     clips.add_argument("--days", type=int, default=7, help="period: 1, 7, 30 or more (all time)")
     clips.add_argument("--limit", type=int, default=50)
+    ref = sub.add_parser("reference", help="style profile of a short video as JSON (#167)")
+    ref.add_argument("--config", required=True, type=Path)
+    ref.add_argument("--video", required=True, type=Path)
     return parser
 
 
@@ -52,6 +56,19 @@ def main(argv: list[str] | None = None) -> int:
             print(f"could not list the clips of '{args.channel}': {str(e)[-500:]}", file=sys.stderr)
             return 2
         print(json.dumps(clips))
+        return 0
+    if args.command == "reference":
+        import json
+
+        from .references import profile
+        from .util import load_config
+
+        try:
+            result = profile(args.video, load_config(args.config))
+        except Exception as e:  # noqa: BLE001
+            print(f"could not analyse the video: {str(e)[-500:]}", file=sys.stderr)
+            return 2
+        print(json.dumps(result))
         return 0
     build_parser().print_help()
     return 0
