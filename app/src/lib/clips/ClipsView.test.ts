@@ -245,6 +245,53 @@ describe('clips gallery', () => {
     expect((saved[0] as Record<string, unknown>[])[0]).toMatchObject({ hook: 'Hook 1' });
   });
 
+  it('moves the time of a single word and renders the clip again (#131)', async () => {
+    const user = userEvent.setup();
+    const word = (t: number, w: string) => ({ start: t, end: t + 0.4, word: ` ${w}` });
+    const words = [word(3726, 'hello'), word(3726.5, 'there'), word(3728, 'chat')];
+    const saved: unknown[] = [];
+    commands.set('settings_load', () => ({
+      config: { pipeline: { subtitles: { enabled: true, words_per_chunk: 2 } } },
+    }));
+    commands.set('review_load', () => [
+      { start: 3725, end: 3755, hook: 'Hook 1', words: structuredClone(words) },
+    ]);
+    commands.set('review_save', (args) => saved.push(args?.['clips']));
+    commands.set('jobs_render_clips', () => null);
+    render(App);
+    await user.click(await screen.findByRole('button', { name: /Clip title 1/ }));
+    const edit = screen.getByRole('region', { name: 'Edit and render again' });
+    const start = await within(edit).findByLabelText('Start of “there”');
+    expect(start).toHaveValue(1.5);
+    expect(within(edit).queryByLabelText('Start of “chat”')).toBeNull(); // the next part
+    const again = within(edit).getByRole('button', { name: 'Render again' });
+    expect(again).toBeDisabled();
+
+    await fireEvent.change(start, { target: { value: '1.2' } });
+    expect(within(edit).getByLabelText('End of “hello”')).toHaveValue(1.2);
+    // Not past the end of the word: the field shows the time the word got.
+    await fireEvent.change(start, { target: { value: '9' } });
+    expect(start).toHaveValue(1.85);
+    // The pause before it is now long enough for a part of its own, which is the one shown.
+    expect(within(edit).getByText('Part 2 of 3')).toBeVisible();
+    expect(start).toBeInTheDocument();
+    await fireEvent.change(start, { target: { value: '1.2' } });
+
+    // Editing the text afterwards keeps the new time.
+    const text = within(edit).getByLabelText('Subtitles');
+    await user.type(text, '!');
+    await user.click(again);
+    expect(await within(edit).findByRole('status')).toHaveTextContent('Queued.');
+    expect((saved[0] as Record<string, unknown>[])[0]).toMatchObject({
+      words_edited: true,
+      words: [
+        { start: 3726, end: 3726.2, word: ' hello' },
+        { start: 3726.2, end: 3726.9, word: ' there' },
+        { start: 3728, end: 3728.4, word: ' chat!' },
+      ],
+    });
+  });
+
   it('drags the start and end of a clip on the timeline and moves them with the keys (#172)', async () => {
     const user = userEvent.setup();
     commands.set('settings_load', () => ({

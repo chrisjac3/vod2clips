@@ -4,12 +4,27 @@
   // rendered; a deleted VOD is fetched as a section only.
   import { onMount } from 'svelte';
 
-  import { errorText, reviewApi, setupApi, vodsApi, type ClipItem, type ReviewClip } from '../api';
+  import {
+    errorText,
+    reviewApi,
+    setupApi,
+    vodsApi,
+    type ClipItem,
+    type ReviewClip,
+    type ReviewWord,
+  } from '../api';
   import { previewFonts } from '../fonts.svelte';
   import { t } from '../i18n/index.svelte';
   import HookPreview from '../settings/HookPreview.svelte';
   import SubtitlePreview from '../settings/SubtitlePreview.svelte';
-  import { formatTime, parseTime, retext, wordsText } from '../vods/review';
+  import {
+    formatTime,
+    moveWord,
+    parseTime,
+    retext,
+    subtitleChunks,
+    wordsText,
+  } from '../vods/review';
   import TrimTimeline from './TrimTimeline.svelte';
 
   let { clip }: { clip: ClipItem } = $props();
@@ -29,6 +44,8 @@
   // svelte-ignore state_referenced_locally
   let hook = $state(clip.hook);
   let text = $state('');
+  /** The subtitle words with their edited times; a change of the text comes on top. */
+  let timed = $state.raw<ReviewWord[]>([]);
   let pipeline = $state<Record<string, unknown>>({});
   /** Which chunk of the subtitles the preview shows. */
   let chunk = $state(0);
@@ -46,7 +63,7 @@
     }
     try {
       stored = (await reviewApi.load(clip.vod_id))[clip.index - 1] ?? null;
-      if (stored) text = wordsText(stored.words ?? []);
+      useWords(stored?.words ?? []);
     } catch {
       stored = null; // the text fields stay hidden; the times can still be changed
     }
@@ -61,20 +78,21 @@
     void previewFonts.use(subtitleFont);
     void previewFonts.use(hookFont);
   });
-  const chunks = $derived.by(() => {
-    const all = text.split(/\s+/).filter(Boolean);
-    const n = Math.max(1, Number(subtitles['words_per_chunk'] ?? 2));
-    const out: string[] = [];
-    for (let i = 0; i < all.length; i += n) out.push(all.slice(i, i + n).join(' '));
-    return out;
-  });
+  const words = $derived(text === wordsText(timed) ? timed : retext(timed, text, start, end));
+  const chunks = $derived(
+    subtitleChunks(words, Math.max(1, Number(subtitles['words_per_chunk'] ?? 2))),
+  );
   const shownChunk = $derived(Math.min(chunk, Math.max(0, chunks.length - 1)));
-  const textChanged = $derived(!!stored && text !== wordsText(stored.words ?? []));
+  /** Index of the first word of the shown chunk. */
+  const firstWord = $derived(chunks.slice(0, shownChunk).reduce((n, c) => n + c.length, 0));
+  const wordsChanged = $derived(
+    !!stored && JSON.stringify(words) !== JSON.stringify(stored.words ?? []),
+  );
 
   const round1 = (x: number) => Math.round(x * 10) / 10;
   const length = $derived(round1(end - start));
   const changed = $derived(
-    start !== clip.start || end !== clip.end || hook.trim() !== clip.hook.trim() || textChanged,
+    start !== clip.start || end !== clip.end || hook.trim() !== clip.hook.trim() || wordsChanged,
   );
   const problem = $derived.by(() => {
     if (start < 0 || end <= start) return t('clips.trim.order');
@@ -95,6 +113,26 @@
     else end = v;
   }
 
+  function useWords(next: ReviewWord[]) {
+    timed = next;
+    text = wordsText(next);
+  }
+
+  /** `input` holds seconds from the clip start; it shows the time the word really got. */
+  function moved(i: number, edge: 'start' | 'end', input: HTMLInputElement) {
+    useWords(moveWord(words, i, edge, start + input.valueAsNumber, { start, end }));
+    input.value = fromStart(words[i]?.[edge] ?? start);
+    // A new pause can put the word into another part: keep showing the word.
+    for (let c = 0, n = 0; c < chunks.length; c++) {
+      n += chunks[c]?.length ?? 0;
+      if (i < n) {
+        chunk = c;
+        break;
+      }
+    }
+  }
+  const fromStart = (seconds: number) => (seconds - start).toFixed(2);
+
   async function renderAgain() {
     busy = true;
     error = '';
@@ -104,8 +142,8 @@
       const c = clips[clip.index - 1];
       if (!c) throw new Error(t('clips.trim.gone'));
       if (start !== clip.start || end !== clip.end) c.cut_seconds = null;
-      if (textChanged) {
-        c.words = retext(c.words ?? [], text, start, end);
+      if (wordsChanged) {
+        c.words = words;
         c.words_edited = true;
       }
       c.start = start;
@@ -149,7 +187,7 @@
         </button>
         <input
           id="trim-{edge}"
-          class="input w-24 text-center font-mono text-sm"
+          class="input w-24 px-1 text-center font-mono text-sm"
           value={row.text}
           onchange={(e) => typed(edge, e.currentTarget.value)}
         />
@@ -202,7 +240,7 @@
           {subtitles}
           {splitHeight}
           family={previewFonts.css(subtitleFont)}
-          sample={chunks[shownChunk] ?? ''}
+          sample={wordsText(chunks[shownChunk] ?? [])}
           label={t('clips.edit.subtitle_preview')}
           offLabel={t('settings.preview.off')}
         />
@@ -232,6 +270,26 @@
       </div>
     {/if}
   </div>
+  {#if chunks[shownChunk]}
+    <fieldset class="flex flex-col gap-1 text-xs">
+      <legend class="text-fg-muted pb-1">{t('clips.edit.timing')}</legend>
+      {#each chunks[shownChunk] ?? [] as word, n (firstWord + n)}
+        <div class="flex items-center gap-2">
+          <span class="text-fg min-w-0 flex-1 truncate">{word.word.trim()}</span>
+          {#each ['start', 'end'] as const as edge (edge)}
+            <input
+              type="number"
+              step="0.05"
+              class="input w-20 text-center font-mono text-xs"
+              aria-label={t(`clips.edit.word_${edge}`, { word: word.word.trim() })}
+              value={fromStart(word[edge])}
+              onchange={(e) => moved(firstWord + n, edge, e.currentTarget)}
+            />
+          {/each}
+        </div>
+      {/each}
+    </fieldset>
+  {/if}
   <div class="flex gap-2">
     <button
       type="button"
@@ -249,7 +307,7 @@
           start = clip.start;
           end = clip.end;
           hook = clip.hook;
-          if (stored) text = wordsText(stored.words ?? []);
+          useWords(stored?.words ?? []);
         }}
       >
         {t('clips.trim.reset')}
