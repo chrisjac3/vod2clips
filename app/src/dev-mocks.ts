@@ -180,7 +180,7 @@ const reviewClips = [
     reason: 'Chat explodiert, lauteste Stelle des Streams',
     music: 'Hype/Endspurt.wav',
     sfx: [{ file: 'vine-boom.mp3', at: 31.2 }],
-    words: sentence(4022, 'okay okay ich hab noch drei HP und die sind zu viert'),
+    words: sentence(4021.8, 'okay okay ich hab noch drei HP und die sind zu viert'),
     words_edited: false,
     cut_seconds: 29.4,
   },
@@ -428,7 +428,11 @@ export function installDevMocks() {
           ),
         );
       case 'clips_list':
-        return clips;
+        // The first VOD clips lie where the selection has their words.
+        return clips.map((c) => {
+          const stored = c.source === 'vod' && c.vod_id === vods[3]?.id && reviewClips[c.index - 1];
+          return stored ? { ...c, start: stored.start, end: stored.end } : c;
+        });
       case 'twitch_clips_list':
         return new Promise((resolve) =>
           setTimeout(() => resolve({ channel: 'examplechannel', clips: twitchClips }), 600),

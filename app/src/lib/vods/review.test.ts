@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatTime, parseTime, retext, wordsText } from './review';
+import { formatTime, moveWord, parseTime, retext, subtitleChunks, wordsText } from './review';
 
 const words = [
   { start: 10, end: 10.4, word: ' hello' },
@@ -36,5 +36,54 @@ describe('review helpers', () => {
     ]);
     expect(retext([], 'new', 20, 30)).toEqual([{ start: 20, end: 30, word: ' new' }]);
     expect(retext(words, '  ', 0, 30)).toEqual([]);
+  });
+
+  it('changes only the timing around a split, joined, added or removed word (#131)', () => {
+    const w = (start: number, end: number, word: string) => ({ start, end, word: ` ${word}` });
+    const four = [w(1, 2, 'a'), w(2, 3, 'bc'), w(3, 4, 'd'), w(5, 6, 'e')];
+    expect(retext(four, 'a b c d e', 0, 9)).toEqual([
+      four[0],
+      w(2, 2.5, 'b'),
+      w(2.5, 3, 'c'),
+      four[2],
+      four[3],
+    ]);
+    expect(retext(four, 'a bcd e', 0, 9)).toEqual([four[0], w(2, 4, 'bcd'), four[3]]);
+    expect(retext(four, 'a bc d new e', 0, 9)).toEqual([
+      four[0],
+      four[1],
+      w(3, 3.5, 'd'),
+      w(3.5, 4, 'new'),
+      four[3],
+    ]);
+    expect(retext(four, 'new a bc d e', 0, 9).slice(0, 3)).toEqual([
+      w(1, 1.5, 'new'),
+      w(1.5, 2, 'a'),
+      four[1],
+    ]);
+    expect(retext(four, 'a d e', 0, 9)).toEqual([four[0], four[2], four[3]]);
+  });
+
+  it('groups the words like the render: by number and at pauses over 0.6 s', () => {
+    const at = (start: number) => ({ start, end: start + 0.4, word: ' x' });
+    const starts = (perChunk: number) =>
+      subtitleChunks([at(1), at(1.5), at(2), at(3.5)], perChunk).map((c) => c.map((x) => x.start));
+    expect(starts(2)).toEqual([[1, 1.5], [2], [3.5]]);
+    expect(starts(8)).toEqual([[1, 1.5, 2], [3.5]]);
+    expect(subtitleChunks([], 2)).toEqual([]);
+  });
+
+  it('moves the start or end of a word and keeps the order (#131)', () => {
+    const clip = { start: 9, end: 12 };
+    expect(moveWord(words, 1, 'start', 10.2, clip)).toEqual([
+      { start: 10, end: 10.2, word: ' hello' }, // makes room
+      { start: 10.2, end: 11.5, word: ' world' },
+    ]);
+    expect(moveWord(words, 0, 'end', 11.2, clip)[1]).toMatchObject({ start: 11.2, end: 11.5 });
+    expect(moveWord(words, 1, 'start', 3, clip)[1]).toMatchObject({ start: 10.05 });
+    expect(moveWord(words, 0, 'start', 3, clip)[0]).toMatchObject({ start: 9 });
+    expect(moveWord(words, 0, 'start', 11, clip)[0]).toMatchObject({ start: 10.35, end: 10.4 });
+    expect(moveWord(words, 1, 'end', 99, clip)[1]).toMatchObject({ end: 12 });
+    expect(moveWord(words, 1, 'end', NaN, clip)).toBe(words);
   });
 });

@@ -28,8 +28,9 @@ export function wordsText(words: ReviewWord[]): string {
 }
 
 /**
- * New subtitle words from edited text. With as many words as before each keeps its timing;
- * otherwise the words are spread evenly over the time the old ones covered (or the clip).
+ * New subtitle words from edited text. Words before and after the change keep their timing. In
+ * between, as many words as before keep theirs too; otherwise the new ones share the time of the
+ * words they replace (so a word can be split or joined), or of the clip if there were none.
  */
 export function retext(
   words: ReviewWord[],
@@ -38,15 +39,70 @@ export function retext(
   end: number,
 ): ReviewWord[] {
   const tokens = text.split(/\s+/).filter(Boolean);
-  if (tokens.length === words.length) {
-    return words.map((w, i) => ({ ...w, word: ` ${tokens[i]}` }));
+  const old = words.map((w) => w.word.trim());
+  const most = Math.min(old.length, tokens.length);
+  let head = 0;
+  while (head < most && old[head] === tokens[head]) head++;
+  let tail = 0;
+  while (tail < most - head && old.at(-1 - tail) === tokens.at(-1 - tail)) tail++;
+  // Only added words: they share the time of the word next to them.
+  if (tokens.length > old.length && head + tail === old.length) {
+    if (head) head--;
+    else if (tail) tail--;
   }
-  const from = words[0]?.start ?? start;
-  const to = words.at(-1)?.end ?? end;
-  const step = (to - from) / Math.max(tokens.length, 1);
-  return tokens.map((token, i) => ({
-    start: round2(from + i * step),
-    end: round2(from + (i + 1) * step),
-    word: ` ${token}`,
-  }));
+  const replaced = words.slice(head, words.length - tail);
+  const added = tokens.slice(head, tokens.length - tail);
+  const from = replaced[0]?.start ?? start;
+  const step = ((replaced.at(-1)?.end ?? end) - from) / Math.max(added.length, 1);
+  return [
+    ...words.slice(0, head),
+    ...added.map((token, i) => {
+      const same = added.length === replaced.length ? replaced[i] : undefined;
+      return {
+        start: same?.start ?? round2(from + i * step),
+        end: same?.end ?? round2(from + (i + 1) * step),
+        word: ` ${token}`,
+      };
+    }),
+    ...words.slice(words.length - tail),
+  ];
+}
+
+/** The words shown together, by the same rule as the render (`build_ass` in `render.py`). */
+export function subtitleChunks(words: ReviewWord[], perChunk: number): ReviewWord[][] {
+  const chunks: ReviewWord[][] = [];
+  for (const w of words) {
+    const cur = chunks.at(-1);
+    const last = cur?.at(-1);
+    if (cur && last && cur.length < perChunk && w.start - last.end <= 0.6) cur.push(w);
+    else chunks.push([w]);
+  }
+  return chunks;
+}
+
+/** Shortest time a subtitle word is shown, as in the render. */
+const MIN_WORD = 0.05;
+
+/**
+ * Word `i` with its start or end moved to `to` (seconds in the VOD), within the clip. A word in
+ * the way gets shorter, down to `MIN_WORD`; the order of the words never changes.
+ */
+export function moveWord(
+  words: ReviewWord[],
+  i: number,
+  edge: 'start' | 'end',
+  to: number,
+  clip: { start: number; end: number },
+): ReviewWord[] {
+  const out = words.map((w) => ({ ...w }));
+  const [word, before, after] = [out[i], out[i - 1], out[i + 1]];
+  if (!word || !Number.isFinite(to)) return words;
+  const low =
+    edge === 'start' ? (before ? before.start + MIN_WORD : clip.start) : word.start + MIN_WORD;
+  const high = edge === 'start' ? word.end - MIN_WORD : after ? after.end - MIN_WORD : clip.end;
+  if (low > high) return words;
+  word[edge] = round2(Math.min(high, Math.max(low, to)));
+  if (edge === 'start' && before) before.end = Math.min(before.end, word.start);
+  if (edge === 'end' && after) after.start = Math.max(after.start, word.end);
+  return out;
 }
