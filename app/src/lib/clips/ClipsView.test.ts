@@ -103,8 +103,8 @@ describe('clips gallery', () => {
     const writeText = vi.fn(() => Promise.resolve());
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     const { container } = render(App);
-    await user.click(await screen.findByRole('button', { name: /Clip title 1/ }));
-    const panel = screen.getByRole('region', { name: 'Clip title 1' });
+    await user.click(await screen.findByRole('button', { name: 'Edit “Clip title 1”' }));
+    const panel = screen.getByRole('dialog', { name: 'Clip title 1' });
     const src = () => container.querySelector('video')?.getAttribute('src');
     expect(src()).toContain(encodeURIComponent('mit_musik'));
     await user.click(within(panel).getByRole('button', { name: 'Without music' }));
@@ -116,12 +116,59 @@ describe('clips gallery', () => {
     expect(await within(panel).findByText('Caption copied')).toBeInTheDocument();
   });
 
+  it('opens the editor with a double click or Enter, a click only marks the clip (#226)', async () => {
+    const user = userEvent.setup();
+    render(App);
+    const card = await screen.findByRole('button', { name: /^Clip title 1|^30 s Clip title 1/ });
+    await user.click(card);
+    expect(card).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    await user.dblClick(card);
+    expect(screen.getByRole('dialog', { name: 'Clip title 1' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(card).toHaveFocus());
+
+    await user.keyboard('{Enter}');
+    expect(screen.getByRole('dialog', { name: 'Clip title 1' })).toBeInTheDocument();
+  });
+
+  it('asks before closing with edits that were not rendered (#226)', async () => {
+    const user = userEvent.setup();
+    commands.set('settings_load', () => ({ config: { pipeline: {} } }));
+    commands.set('review_load', () => [{ start: 3725, end: 3755, hook: 'Hook 1', words: [] }]);
+    commands.set('review_save', () => null);
+    commands.set('jobs_render_clips', () => null);
+    render(App);
+    const open = await screen.findByRole('button', { name: 'Edit “Clip title 1”' });
+    await user.click(open);
+    await user.type(screen.getByLabelText('Hook'), '!');
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('have not been rendered');
+    await user.click(screen.getByRole('button', { name: 'Keep editing' }));
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Hook')).toHaveValue('Hook 1!');
+
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    await user.click(screen.getByRole('button', { name: 'Discard changes' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    // Edits that are queued are not lost: no question.
+    await user.click(open);
+    await user.type(screen.getByLabelText('Hook'), '?');
+    await user.click(screen.getByRole('button', { name: 'Render again' }));
+    expect(await screen.findByText(/^Queued\./)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
   it('opens the file and the Resolve package in Explorer', async () => {
     const user = userEvent.setup();
     const revealed: unknown[] = [];
     commands.set('clip_reveal', (args) => revealed.push(args?.['path']));
     render(App);
-    await user.click(await screen.findByRole('button', { name: /Clip title 1/ }));
+    await user.click(await screen.findByRole('button', { name: 'Edit “Clip title 1”' }));
     await user.click(screen.getByRole('button', { name: 'Show in Explorer' }));
     await user.click(screen.getByRole('button', { name: 'Open Resolve package' }));
     expect(revealed).toEqual(['D:/out/7/mit_musik/01_a.mp4', 'D:/out/7/resolve/01_a']);
@@ -137,7 +184,7 @@ describe('clips gallery', () => {
       if (args?.['editor'] === 'premiere') throw 'could not start the program';
     });
     render(App);
-    await user.click(await screen.findByRole('button', { name: /Clip title 1/ }));
+    await user.click(await screen.findByRole('button', { name: 'Edit “Clip title 1”' }));
     await user.click(await screen.findByRole('button', { name: 'Open in DaVinci Resolve' }));
     expect(await screen.findByText(/Workspace > Scripts > VOD2Clips Import/)).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Open in Premiere Pro' }));
@@ -148,7 +195,8 @@ describe('clips gallery', () => {
       { editor: 'premiere', ...clipArgs },
     ]);
     // A package from before the Premiere export.
-    await user.click(screen.getByRole('button', { name: /Clip title 2/ }));
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    await user.click(screen.getByRole('button', { name: 'Edit “Clip title 2”' }));
     expect(screen.getByRole('button', { name: 'Open in DaVinci Resolve' })).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Open in Premiere Pro' })).toBeNull();
   });
@@ -156,7 +204,9 @@ describe('clips gallery', () => {
   it('offers no button for editors that are not installed (#129)', async () => {
     commands.set('clip_editors', () => []);
     render(App);
-    await userEvent.setup().click(await screen.findByRole('button', { name: /Clip title 1/ }));
+    await userEvent
+      .setup()
+      .click(await screen.findByRole('button', { name: 'Edit “Clip title 1”' }));
     expect(screen.getByRole('button', { name: 'Open Resolve package' })).toBeVisible();
     expect(screen.queryByRole('button', { name: /Open in/ })).toBeNull();
   });
@@ -164,7 +214,7 @@ describe('clips gallery', () => {
   it('offers no version switch or Resolve button when there is only one file', async () => {
     const user = userEvent.setup();
     render(App);
-    await user.click(await screen.findByRole('button', { name: /Clip title 2/ }));
+    await user.click(await screen.findByRole('button', { name: 'Edit “Clip title 2”' }));
     expect(screen.queryByRole('button', { name: 'With music' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Open Resolve package' })).not.toBeInTheDocument();
   });
@@ -172,7 +222,7 @@ describe('clips gallery', () => {
   it('explains a clip whose files are gone', async () => {
     const user = userEvent.setup();
     render(App);
-    await user.click(await screen.findByRole('button', { name: /Clip title 3/ }));
+    await user.click(await screen.findByRole('button', { name: 'Edit “Clip title 3”' }));
     expect(screen.getByText('The video file was moved or deleted.')).toBeInTheDocument();
   });
 
@@ -193,7 +243,7 @@ describe('clips gallery', () => {
     commands.set('review_save', (args) => saved.push(args?.['clips']));
     commands.set('jobs_render_clips', (args) => rendered.push([args?.['vodId'], args?.['clips']]));
     render(App);
-    await user.click(await screen.findByRole('button', { name: /Clip title 2/ }));
+    await user.click(await screen.findByRole('button', { name: 'Edit “Clip title 2”' }));
     const trim = screen.getByRole('region', { name: 'Edit and render again' });
     const again = within(trim).getByRole('button', { name: 'Render again' });
     expect(again).toBeDisabled(); // nothing changed yet
@@ -246,7 +296,7 @@ describe('clips gallery', () => {
     commands.set('review_save', (args) => saved.push(args?.['clips']));
     commands.set('jobs_render_clips', () => null);
     render(App);
-    await user.click(await screen.findByRole('button', { name: /Clip title 2/ }));
+    await user.click(await screen.findByRole('button', { name: 'Edit “Clip title 2”' }));
     const edit = screen.getByRole('region', { name: 'Edit and render again' });
     const subtitles = await within(edit).findByLabelText('Subtitles');
     expect(subtitles).toHaveValue('hello there chat friends');
@@ -294,7 +344,7 @@ describe('clips gallery', () => {
     commands.set('review_save', (args) => saved.push(args?.['clips']));
     commands.set('jobs_render_clips', () => null);
     render(App);
-    await user.click(await screen.findByRole('button', { name: /Clip title 1/ }));
+    await user.click(await screen.findByRole('button', { name: 'Edit “Clip title 1”' }));
     const edit = screen.getByRole('region', { name: 'Edit and render again' });
     const start = await within(edit).findByLabelText('Start of “there”');
     expect(start).toHaveValue(1.5);
@@ -333,7 +383,7 @@ describe('clips gallery', () => {
       config: { pipeline: { clip_min_seconds: 15, clip_max_seconds: 40 } },
     }));
     render(App);
-    await user.click(await screen.findByRole('button', { name: /Clip title 2/ }));
+    await user.click(await screen.findByRole('button', { name: 'Edit “Clip title 2”' }));
     const trim = screen.getByRole('region', { name: 'Edit and render again' });
     const start = within(trim).getByRole('slider', { name: 'Start in the VOD' });
     const end = within(trim).getByRole('slider', { name: 'End in the VOD' });
@@ -434,7 +484,7 @@ describe('clips gallery', () => {
     const user = userEvent.setup();
     commands.set('settings_load', () => ({ config: { pipeline: {} } }));
     render(App);
-    await user.click(await screen.findByRole('button', { name: /Clip title 1/ }));
+    await user.click(await screen.findByRole('button', { name: 'Edit “Clip title 1”' }));
     expect(screen.getByText('1:02:05 – 1:02:35')).toBeInTheDocument();
     const thumbs = { count: 0 };
     commands.set('clip_thumbnail', () => `data:image/jpeg;base64,${++thumbs.count}`);
@@ -458,7 +508,7 @@ describe('clips gallery', () => {
       clip(1, { vod_id: 'clip:Funny-Ab1', source: 'twitch_clip', start: 0, end: 31 }),
     ]);
     render(App);
-    await user.click(await screen.findByRole('button', { name: /Clip title 1/ }));
+    await user.click(await screen.findByRole('button', { name: 'Edit “Clip title 1”' }));
     expect(screen.getByText('Hook 1')).toBeInTheDocument();
     expect(screen.getByText('Twitch clip')).toBeInTheDocument();
     expect(screen.getByText('31 s', { selector: 'dd' })).toBeInTheDocument();
