@@ -107,7 +107,7 @@ describe('dashboard', () => {
     expect(await screen.findByText('Nothing is running')).toBeInTheDocument();
     emit('jobs://state', running);
     await new Promise((r) => setTimeout(r, 50));
-    expect(screen.queryByText('Claude Code usage')).not.toBeInTheDocument();
+    expect(screen.queryByText('AI usage')).not.toBeInTheDocument();
     expect(summary).not.toHaveBeenCalled();
   });
 

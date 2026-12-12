@@ -115,13 +115,19 @@ export const en = {
   'wizard.twitch.connected': 'Connected as {login}',
   'wizard.twitch.channel': 'Channel: {channel}',
   'wizard.twitch.manual': 'Or only the channel name',
-  'wizard.claude.title': 'Claude Code',
+  'wizard.claude.title': 'AI for the clips',
   'wizard.claude.intro':
-    'The highlights are chosen by the Claude Code command line tool with your own subscription. VOD2Clips only calls the tool; it never sees your login.',
-  'wizard.claude.missing': 'Claude Code is not installed',
+    'An AI picks the highlights from the transcript and the chat. VOD2Clips only calls a program you already use on this computer; it needs no API key and never sees your login.',
+  'wizard.claude.question': 'Which AI should pick the clips?',
+  'wizard.claude.outdated': '{name} {version} is too old; please update it',
+  'wizard.claude.local_hint':
+    'Start Ollama or the LM Studio server first (LM Studio: http://localhost:1234/v1). Set the context length there to 32k tokens or more, otherwise the model sees only a part of the VOD. Small models pick clips less reliably.',
+  'wizard.claude.choose_model': 'Choose a model…',
+  'wizard.claude.no_models': 'The server has no models yet',
+  'wizard.claude.missing': '{name} is not installed',
   'wizard.claude.install_hint':
-    'Install Claude Code, then check again. Without it, VODs are downloaded and transcribed, but no clips are cut until Claude Code is available.',
-  'wizard.claude.found': 'Claude Code {version} found',
+    'Install {name}, then check again. Without an AI, VODs are downloaded and transcribed, but no clips are cut until one is available.',
+  'wizard.claude.found': '{name} {version} found',
   'wizard.claude.logged_in': 'Logged in',
   'wizard.claude.logged_out': 'Not logged in',
   'wizard.claude.unknown': 'Login state unknown',
@@ -155,7 +161,7 @@ export const en = {
   'vods.process_open': 'Process all open',
   'vods.queued_n': 'Queued: {n}',
   'vods.paused':
-    'Paused: Claude Code is not reachable ({reason}). The VOD is kept; continue once Claude Code works again.',
+    'Paused: the AI for the clip selection is not reachable ({reason}). The VOD is kept; continue once it works again.',
   'vods.resume': 'Continue',
   'vods.processing': 'Processing: {title}',
   'vods.stopping': 'Stopping after the current step…',
@@ -286,7 +292,7 @@ export const en = {
   'dashboard.idle': 'Nothing is running',
   'dashboard.idle_body': 'Process all open VODs, or pick single VODs in the VODs view.',
   'dashboard.to_vods': 'Open VODs',
-  'dashboard.usage': 'Claude Code usage',
+  'dashboard.usage': 'AI usage',
   'dashboard.usage.run': 'Current run',
   'dashboard.usage.5h': 'Last 5 hours',
   'dashboard.usage.today': 'Today',
@@ -294,7 +300,7 @@ export const en = {
   'dashboard.tokens': 'tokens',
   'dashboard.calls': 'Calls: {n}',
   'dashboard.usage_hint':
-    'Tokens as reported by Claude Code, cache included. The amount is what the same usage would cost with the API; with a subscription you pay your plan, not this.',
+    'Tokens as reported by the AI, cache included. The amount is only known for Claude Code: what the same usage would cost with the API. With a subscription you pay your plan, not this.',
   'logs.search': 'Search the logs',
   'logs.level': 'Level',
   'logs.level.all': 'All levels',
@@ -395,7 +401,7 @@ export const en = {
   'assets.remove_label': 'Remove {name}',
   'assets.remove_confirm_label': 'Really remove {name}?',
   'references.hint':
-    'Add short videos, for example TikToks you saved, whose style your clips should follow. VOD2Clips analyses them on this computer and gives Claude the spoken text, the length and the pace for choosing clips, hooks and captions. Only this profile is kept, not the video.',
+    'Add short videos, for example TikToks you saved, whose style your clips should follow. VOD2Clips analyses them on this computer and gives the AI the spoken text, the length and the pace for choosing clips, hooks and captions. Only this profile is kept, not the video.',
   'references.add': 'Add video…',
   'references.analysing': 'Analysing {name}. This can take a few minutes.',
   'references.busy': 'Available once no job is running',
@@ -436,8 +442,9 @@ export const en = {
   'settings.group.clips.help': 'How many clips per VOD and how long they are.',
   'settings.group.transcription': 'Transcription',
   'settings.group.transcription.help': 'Speech recognition with Whisper.',
-  'settings.group.claude': 'Claude Code',
-  'settings.group.claude.help': 'The highlight selection through your local Claude Code.',
+  'settings.group.claude': 'AI for the clips',
+  'settings.group.claude.help':
+    'Which AI picks the highlights, through a program on this computer.',
   'settings.group.layout': 'Layout & facecam',
   'settings.group.layout.help':
     'How the 16:9 stream becomes a 9:16 video, and where the facecam is.',
@@ -462,7 +469,7 @@ export const en = {
     'Closing the window keeps VOD2Clips running in the notification area. Quit it from the tray menu.',
   'settings.app.show_usage': 'Show usage on the dashboard',
   'settings.app.show_usage.help':
-    'Tokens and API-equivalent cost of Claude Code on the dashboard. The usage log is written either way.',
+    'Tokens of the AI and the API-equivalent cost of Claude Code on the dashboard. The usage log is written either way.',
   'settings.app.review_before_render': 'Review clips before rendering',
   'settings.app.review_before_render.help':
     'After choosing the clips the VOD waits under VODs with “To review”. You check start, end, hook, subtitles, music and effects there, then render.',
@@ -483,7 +490,7 @@ export const en = {
     'Look for new VODs once a day and process them, without you starting it.',
   'settings.app.daily_check': 'How',
   'settings.app.daily_check.help':
-    'Scheduled task: the system starts VOD2Clips at the time below without a window, and it quits when done. Autostart: VOD2Clips starts when you log in, into the tray (the menu bar on a Mac), and checks once a day. Both run only while you are logged in, because that is where Claude Code is signed in.',
+    'Scheduled task: the system starts VOD2Clips at the time below without a window, and it quits when done. Autostart: VOD2Clips starts when you log in, into the tray (the menu bar on a Mac), and checks once a day. Both run only while you are logged in, because that is where your AI program is signed in.',
   'settings.app.daily_check.option.off': 'Off',
   'settings.app.daily_check.option.task': 'Scheduled task',
   'settings.app.daily_check.option.autostart': 'Start at login',
@@ -501,7 +508,7 @@ export const en = {
   'tray.idle': 'VOD2Clips: no job running',
   'tray.running': 'VOD2Clips: {title} ({pct} %)',
   'tray.stopping': 'VOD2Clips: stopping {title}',
-  'tray.paused': 'VOD2Clips: paused, Claude Code is unavailable',
+  'tray.paused': 'VOD2Clips: paused, the AI is unavailable',
   'settings.pipeline.channel': 'Twitch channel',
   'settings.pipeline.channel.help': "The login name from the channel's address (twitch.tv/name).",
   'settings.pipeline.prompt.channel_name': 'Name in the prompt',
@@ -587,7 +594,21 @@ export const en = {
   'settings.pipeline.transcribe.second_pass': 'Second pass for the clips',
   'settings.pipeline.transcribe.second_pass.help':
     'After the selection, the chosen clips are transcribed again with the GPU model, for better subtitles. Useful without a graphics card; on the CPU it makes the run take longer.',
-  'settings.pipeline.claude_model': 'Model',
+  'settings.pipeline.ai.provider': 'AI',
+  'settings.pipeline.ai.provider.help':
+    'Who picks the clips. Codex and local models are new and less tested than Claude Code.',
+  'settings.pipeline.ai.provider.option.claude': 'Claude Code',
+  'settings.pipeline.ai.provider.option.codex': 'Codex (OpenAI)',
+  'settings.pipeline.ai.provider.option.local': 'Local model (Ollama, LM Studio)',
+  'settings.pipeline.ai.codex_model': 'Codex model',
+  'settings.pipeline.ai.codex_model.help': 'Empty: the default model of Codex.',
+  'settings.pipeline.ai.local_url': 'Address of the local server',
+  'settings.pipeline.ai.local_url.help':
+    'Only a server on this computer. Ollama: http://localhost:11434/v1, LM Studio: http://localhost:1234/v1.',
+  'settings.pipeline.ai.local_model': 'Local model',
+  'settings.pipeline.ai.local_model.help':
+    'The name as the server lists it. It needs a context length of 32k tokens or more.',
+  'settings.pipeline.claude_model': 'Claude model',
   'settings.pipeline.claude_model.help': 'The model Claude Code uses to pick the clips.',
   'settings.pipeline.claude_timeout_seconds': 'Time limit',
   'settings.pipeline.claude_timeout_seconds.help':
@@ -883,13 +904,19 @@ export const de: Messages = {
   'wizard.twitch.connected': 'Verbunden als {login}',
   'wizard.twitch.channel': 'Kanal: {channel}',
   'wizard.twitch.manual': 'Oder nur der Kanalname',
-  'wizard.claude.title': 'Claude Code',
+  'wizard.claude.title': 'KI für die Clips',
   'wizard.claude.intro':
-    'Die Highlights wählt das Kommandozeilen-Tool Claude Code mit deinem eigenen Abo aus. VOD2Clips ruft das Tool nur auf und sieht deine Anmeldung nie.',
-  'wizard.claude.missing': 'Claude Code ist nicht installiert',
+    'Eine KI wählt die Highlights aus Transkript und Chat aus. VOD2Clips ruft dafür nur ein Programm auf, das du auf diesem Computer schon nutzt; es braucht keinen API-Schlüssel und sieht deine Anmeldung nie.',
+  'wizard.claude.question': 'Welche KI soll die Clips auswählen?',
+  'wizard.claude.outdated': '{name} {version} ist zu alt; bitte aktualisieren',
+  'wizard.claude.local_hint':
+    'Starte zuerst Ollama oder den Server von LM Studio (LM Studio: http://localhost:1234/v1). Stelle dort die Kontextlänge auf mindestens 32k Tokens, sonst sieht das Modell nur einen Teil des VODs. Kleine Modelle wählen unzuverlässiger aus.',
+  'wizard.claude.choose_model': 'Modell wählen …',
+  'wizard.claude.no_models': 'Der Server hat noch keine Modelle',
+  'wizard.claude.missing': '{name} ist nicht installiert',
   'wizard.claude.install_hint':
-    'Installiere Claude Code und prüfe dann erneut. Ohne Claude Code werden VODs geladen und transkribiert, aber erst geschnitten, sobald Claude Code verfügbar ist.',
-  'wizard.claude.found': 'Claude Code {version} gefunden',
+    'Installiere {name} und prüfe dann erneut. Ohne KI werden VODs geladen und transkribiert, aber erst geschnitten, sobald eine verfügbar ist.',
+  'wizard.claude.found': '{name} {version} gefunden',
   'wizard.claude.logged_in': 'Angemeldet',
   'wizard.claude.logged_out': 'Nicht angemeldet',
   'wizard.claude.unknown': 'Anmeldestatus unbekannt',
@@ -923,7 +950,7 @@ export const de: Messages = {
   'vods.process_open': 'Alle offenen verarbeiten',
   'vods.queued_n': 'In der Warteschlange: {n}',
   'vods.paused':
-    'Pausiert: Claude Code ist nicht erreichbar ({reason}). Das VOD bleibt erhalten; mach weiter, sobald Claude Code wieder funktioniert.',
+    'Pausiert: Die KI für die Clip-Auswahl ist nicht erreichbar ({reason}). Das VOD bleibt erhalten; mach weiter, sobald sie wieder funktioniert.',
   'vods.resume': 'Fortsetzen',
   'vods.processing': 'In Arbeit: {title}',
   'vods.stopping': 'Stoppt nach dem aktuellen Schritt …',
@@ -1054,7 +1081,7 @@ export const de: Messages = {
   'dashboard.idle': 'Gerade läuft nichts',
   'dashboard.idle_body': 'Verarbeite alle offenen VODs oder wähle einzelne in der VOD-Ansicht.',
   'dashboard.to_vods': 'VODs öffnen',
-  'dashboard.usage': 'Nutzung von Claude Code',
+  'dashboard.usage': 'KI-Nutzung',
   'dashboard.usage.run': 'Aktueller Lauf',
   'dashboard.usage.5h': 'Letzte 5 Stunden',
   'dashboard.usage.today': 'Heute',
@@ -1062,7 +1089,7 @@ export const de: Messages = {
   'dashboard.tokens': 'Tokens',
   'dashboard.calls': 'Aufrufe: {n}',
   'dashboard.usage_hint':
-    'Tokens laut Claude Code, inklusive Cache. Der Betrag entspricht den API-Kosten derselben Nutzung; mit einem Abo zahlst du deinen Tarif, nicht diesen Betrag.',
+    'Tokens laut der KI, inklusive Cache. Den Betrag gibt es nur für Claude Code: die API-Kosten derselben Nutzung. Mit einem Abo zahlst du deinen Tarif, nicht diesen Betrag.',
   'logs.search': 'Logs durchsuchen',
   'logs.level': 'Stufe',
   'logs.level.all': 'Alle Stufen',
@@ -1163,7 +1190,7 @@ export const de: Messages = {
   'assets.remove_label': '{name} entfernen',
   'assets.remove_confirm_label': '{name} wirklich entfernen?',
   'references.hint':
-    'Füge kurze Videos hinzu, zum Beispiel gespeicherte TikToks, an deren Stil sich deine Clips orientieren sollen. VOD2Clips analysiert sie auf diesem Computer und gibt Claude gesprochenen Text, Länge und Tempo für die Auswahl von Clips, Hooks und Captions mit. Gespeichert wird nur dieses Profil, nicht das Video.',
+    'Füge kurze Videos hinzu, zum Beispiel gespeicherte TikToks, an deren Stil sich deine Clips orientieren sollen. VOD2Clips analysiert sie auf diesem Computer und gibt der KI gesprochenen Text, Länge und Tempo für die Auswahl von Clips, Hooks und Captions mit. Gespeichert wird nur dieses Profil, nicht das Video.',
   'references.add': 'Video hinzufügen…',
   'references.analysing': '{name} wird analysiert. Das kann ein paar Minuten dauern.',
   'references.busy': 'Möglich, sobald kein Job mehr läuft',
@@ -1204,8 +1231,9 @@ export const de: Messages = {
   'settings.group.clips.help': 'Wie viele Clips pro VOD und wie lang sie sind.',
   'settings.group.transcription': 'Transkription',
   'settings.group.transcription.help': 'Spracherkennung mit Whisper.',
-  'settings.group.claude': 'Claude Code',
-  'settings.group.claude.help': 'Die Highlight-Auswahl über dein lokales Claude Code.',
+  'settings.group.claude': 'KI für die Clips',
+  'settings.group.claude.help':
+    'Welche KI die Highlights auswählt, über ein Programm auf diesem Computer.',
   'settings.group.layout': 'Layout & Facecam',
   'settings.group.layout.help':
     'Wie aus dem 16:9-Stream ein 9:16-Video wird und wo die Facecam ist.',
@@ -1230,7 +1258,7 @@ export const de: Messages = {
     'Beim Schließen des Fensters läuft VOD2Clips im Infobereich der Taskleiste weiter. Beenden über das Tray-Menü.',
   'settings.app.show_usage': 'Nutzung in der Übersicht anzeigen',
   'settings.app.show_usage.help':
-    'Tokens und API-Gegenwert von Claude Code in der Übersicht. Das Nutzungsprotokoll wird immer geschrieben.',
+    'Tokens der KI und API-Gegenwert von Claude Code in der Übersicht. Das Nutzungsprotokoll wird immer geschrieben.',
   'settings.app.review_before_render': 'Clips vor dem Rendern prüfen',
   'settings.app.review_before_render.help':
     'Nach der Clip-Auswahl wartet das VOD unter VODs mit „Zu prüfen“. Dort prüfst du Start, Ende, Hook, Untertitel, Musik und Effekte und renderst dann.',
@@ -1251,7 +1279,7 @@ export const de: Messages = {
     'Einmal am Tag nach neuen VODs sehen und sie verarbeiten, ohne dass du es startest.',
   'settings.app.daily_check': 'Wie',
   'settings.app.daily_check.help':
-    'Geplante Aufgabe: Das System startet VOD2Clips zur unten eingestellten Zeit ohne Fenster, danach beendet es sich. Autostart: VOD2Clips startet bei der Anmeldung im Infobereich (auf dem Mac in der Menüleiste) und prüft einmal am Tag. Beides läuft nur, solange du angemeldet bist, denn dort ist Claude Code angemeldet.',
+    'Geplante Aufgabe: Das System startet VOD2Clips zur unten eingestellten Zeit ohne Fenster, danach beendet es sich. Autostart: VOD2Clips startet bei der Anmeldung im Infobereich (auf dem Mac in der Menüleiste) und prüft einmal am Tag. Beides läuft nur, solange du angemeldet bist, denn dort ist dein KI-Programm angemeldet.',
   'settings.app.daily_check.option.off': 'Aus',
   'settings.app.daily_check.option.task': 'Geplante Aufgabe',
   'settings.app.daily_check.option.autostart': 'Bei der Anmeldung starten',
@@ -1270,7 +1298,7 @@ export const de: Messages = {
   'tray.idle': 'VOD2Clips: kein Job aktiv',
   'tray.running': 'VOD2Clips: {title} ({pct} %)',
   'tray.stopping': 'VOD2Clips: {title} wird gestoppt',
-  'tray.paused': 'VOD2Clips: pausiert, Claude Code ist nicht erreichbar',
+  'tray.paused': 'VOD2Clips: pausiert, die KI ist nicht erreichbar',
   'settings.pipeline.channel': 'Twitch-Kanal',
   'settings.pipeline.channel.help': 'Der Login-Name aus der Kanaladresse (twitch.tv/name).',
   'settings.pipeline.prompt.channel_name': 'Name im Prompt',
@@ -1359,7 +1387,21 @@ export const de: Messages = {
   'settings.pipeline.transcribe.second_pass': 'Zweiter Durchgang für die Clips',
   'settings.pipeline.transcribe.second_pass.help':
     'Nach der Auswahl werden die gewählten Clips noch einmal mit dem GPU-Modell transkribiert, für bessere Untertitel. Sinnvoll ohne Grafikkarte; auf dem Prozessor dauert der Lauf dadurch länger.',
-  'settings.pipeline.claude_model': 'Modell',
+  'settings.pipeline.ai.provider': 'KI',
+  'settings.pipeline.ai.provider.help':
+    'Wer die Clips auswählt. Codex und lokale Modelle sind neu und weniger erprobt als Claude Code.',
+  'settings.pipeline.ai.provider.option.claude': 'Claude Code',
+  'settings.pipeline.ai.provider.option.codex': 'Codex (OpenAI)',
+  'settings.pipeline.ai.provider.option.local': 'Lokales Modell (Ollama, LM Studio)',
+  'settings.pipeline.ai.codex_model': 'Codex-Modell',
+  'settings.pipeline.ai.codex_model.help': 'Leer: das Standardmodell von Codex.',
+  'settings.pipeline.ai.local_url': 'Adresse des lokalen Servers',
+  'settings.pipeline.ai.local_url.help':
+    'Nur ein Server auf diesem Computer. Ollama: http://localhost:11434/v1, LM Studio: http://localhost:1234/v1.',
+  'settings.pipeline.ai.local_model': 'Lokales Modell',
+  'settings.pipeline.ai.local_model.help':
+    'Der Name, wie ihn der Server nennt. Es braucht eine Kontextlänge von mindestens 32k Tokens.',
+  'settings.pipeline.claude_model': 'Claude-Modell',
   'settings.pipeline.claude_model.help': 'Das Modell, mit dem Claude Code die Clips auswählt.',
   'settings.pipeline.claude_timeout_seconds': 'Zeitlimit',
   'settings.pipeline.claude_timeout_seconds.help':

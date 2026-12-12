@@ -27,6 +27,7 @@ fn original_config_round_trips_without_losing_anything() {
     assert_eq!(
         added,
         [
+            "ai",
             "camera",
             "cuts",
             "download_audio_only",
@@ -299,6 +300,17 @@ fn the_settings_page_covers_every_key() {
         .collect();
     assert!(missing.is_empty(), "keys without a field: {missing:?}");
     assert!(unknown.is_empty(), "fields without a key: {unknown:?}");
+}
+
+#[test]
+fn the_ai_is_claude_unless_chosen_and_a_local_one_stays_on_this_computer() {
+    let ai = |value: Value| parse(json!({ "schema_version": 1, "pipeline": { "ai": value } }));
+    assert_eq!(ai(json!({})).unwrap().pipeline.ai.provider, "claude");
+    assert!(ai(json!({ "provider": "codex" })).is_ok());
+    assert!(ai(json!({ "provider": "other" })).is_err());
+    assert!(ai(json!({ "provider": "local" })).is_err(), "needs a model");
+    assert!(ai(json!({ "provider": "local", "local_model": "m" })).is_ok());
+    assert!(ai(json!({ "local_url": "http://example.com/v1" })).is_err());
 }
 
 #[test]

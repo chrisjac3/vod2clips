@@ -326,7 +326,7 @@
           {@const current = String(value(f.path) ?? '')}
           <select
             id={id(f.path)}
-            class="input {f.recommended ? 'w-64' : 'w-48'}"
+            class="input {f.recommended ? 'w-64' : 'w-auto max-w-full min-w-48'}"
             value={current}
             aria-invalid={problem ? true : undefined}
             aria-describedby={describedBy}

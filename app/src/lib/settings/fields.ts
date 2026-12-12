@@ -114,7 +114,11 @@ export const GROUPS: Group[] = [
   {
     id: 'claude',
     fields: [
+      p('ai.provider', select('claude', 'codex', 'local')),
       p('claude_model', select('sonnet', 'opus', 'haiku')),
+      p('ai.codex_model', text),
+      p('ai.local_url', text),
+      p('ai.local_model', text),
       p('claude_timeout_seconds', int(30, undefined, 's')),
       { path: 'app.show_usage', type: 'bool' },
     ],
