@@ -292,7 +292,8 @@ fn installed_fonts_are_listed_once_per_family_from_their_name_table() {
         &font_with_names(&[(3, 1, utf16("anton"))]),
     );
 
-    let fonts = installed_fonts(&[system.clone(), user.clone(), tmp.path().join("missing")]);
+    let dirs = [system.clone(), user.clone(), tmp.path().join("missing")];
+    let fonts = installed_fonts(&dirs, 1);
     let listed: Vec<_> = fonts
         .iter()
         .map(|f| {
@@ -311,6 +312,10 @@ fn installed_fonts_are_listed_once_per_family_from_their_name_table() {
         ],
         "one level of subfolders, sorted by family, the shortest file per family"
     );
+    assert!(
+        installed_fonts(&dirs, 2).iter().any(|f| f.family == "Deep"),
+        "two levels on Linux"
+    );
     assert_eq!(
         font_family_of_file(&system.join("arial.ttf")).as_deref(),
         Some("Arial")
@@ -320,9 +325,10 @@ fn installed_fonts_are_listed_once_per_family_from_their_name_table() {
 #[test]
 #[ignore = "reads the fonts installed on this computer"]
 fn lists_the_fonts_installed_here() {
-    let dirs = crate::platform::current().font_dirs();
+    let platform = crate::platform::current();
+    let dirs = platform.font_dirs();
     let started = std::time::Instant::now();
-    let fonts = installed_fonts(&dirs);
+    let fonts = installed_fonts(&dirs, platform.font_depth());
     println!(
         "{} families from {dirs:?} in {:?}; e.g. {:?}",
         fonts.len(),
