@@ -11,6 +11,8 @@ jobs:
   windows:
     name: NSIS installer (draft release)
     runs-on: windows-latest
+    # Holds the update signing key; the maintainer approves each run.
+    environment: release
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -27,15 +29,16 @@ jobs:
         uses: tauri-apps/tauri-action@v1.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tagName: ${{ github.ref_name }}
           releaseName: VOD2Clips ${{ github.ref_name }}
           releaseBody: Draft created by the release workflow. Write the release notes before publishing.
           releaseDraft: true
           prerelease: ${{ contains(github.ref_name, '-') }}
-          args: --bundles nsis
-          # Updater signing and latest.json come later (v0.3).
-          uploadUpdaterJson: false
+          # The release config signs the installer; latest.json tells installed apps about it.
+          args: --bundles nsis --config src-tauri/tauri.release.conf.json
       - name: Report installer size
         shell: pwsh
         run: |

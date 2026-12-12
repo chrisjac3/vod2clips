@@ -38,6 +38,7 @@ zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 tauri-plugin-dialog = "2.9.0"
 tauri-plugin-opener = "2.7.3"
 tauri-plugin-single-instance = "2.5.5"
+tauri-plugin-updater = { version = "2", default-features = false, features = ["native-tls"] }
 
 [profile.release]
 codegen-units = 1

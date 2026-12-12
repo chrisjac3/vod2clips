@@ -73,5 +73,11 @@
       "../core/src/vod2clips_core/prompts/*": "core/src/vod2clips_core/prompts/",
       "../core/src/vod2clips_core/resolve/*": "core/src/vod2clips_core/resolve/"
     }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "PUBLIC_KEY_GOES_HERE",
+      "requireSignedVersion": true
+    }
   }
 }
