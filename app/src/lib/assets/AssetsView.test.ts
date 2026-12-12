@@ -120,6 +120,34 @@ describe('assets view', () => {
     expect(screen.getByText('Used for the hook')).toBeInTheDocument();
   });
 
+  it('says when no overlay is in use and lets the user choose one (#220)', async () => {
+    const user = userEvent.setup();
+    let active = '';
+    files = [
+      file('overlay', 'A.png'),
+      file('overlay', 'Stream/B.png'),
+      file('overlay', 'small.png', 'too small'),
+    ];
+    track('assets_list', () => ({ dir: 'D:/data/assets', active_overlay: active, files }));
+    track('assets_use_overlay', (args) => {
+      active = `overlay/${args?.['name'] as string}`;
+      return null;
+    });
+    render(App);
+    await user.click(await screen.findByRole('tab', { name: /Overlay/ }));
+    expect(screen.getByText(/No overlay is in use/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Use small.png' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Use Stream/B.png' }));
+    expect(await screen.findByText('In use')).toBeInTheDocument();
+    expect(calls.find((c) => c.cmd === 'assets_use_overlay')?.args).toEqual({
+      name: 'Stream/B.png',
+    });
+    expect(screen.queryByText(/No overlay is in use/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Use Stream/B.png' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Use A.png' })).toBeInTheDocument();
+  });
+
   it('moves between the tabs with the arrow keys', async () => {
     const user = userEvent.setup();
     render(App);

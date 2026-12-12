@@ -52,6 +52,30 @@ fn overlays_must_be_full_frame_pngs_with_alpha() {
 }
 
 #[test]
+fn the_only_overlay_is_used_when_the_configured_file_is_missing() {
+    let tmp = tempfile::tempdir().unwrap();
+    let assets = tmp.path();
+    let good = png(1080, 1920, 6, &[]);
+    let active = |configured: &str| active_overlay(assets, configured);
+    assert_eq!(active("overlay/Overlay.png"), None);
+
+    // Added with "Add folder": one level deeper than the setting says (#220)
+    write(&assets.join("overlay/overlay/Overlay.png"), &good);
+    write(&assets.join("overlay/small.png"), &png(540, 960, 6, &[]));
+    let nested = Some("overlay/overlay/Overlay.png".to_owned());
+    assert_eq!(active("overlay/Overlay.png"), nested);
+    assert_eq!(active(""), nested);
+
+    // Two usable ones: no guessing, but the configured one still counts
+    write(&assets.join("overlay/Other.png"), &good);
+    assert_eq!(active("overlay/Overlay.png"), None);
+    assert_eq!(
+        active("overlay/Other.png"),
+        Some("overlay/Other.png".into())
+    );
+}
+
+#[test]
 fn audio_and_fonts_are_checked_by_type() {
     let tmp = tempfile::tempdir().unwrap();
     let mp3 = write(&tmp.path().join("a.MP3"), b"id3");

@@ -386,6 +386,7 @@ export type AssetFile = {
   /** A font's family name, as `subtitles.font` names it. */
   family: string | null;
 };
+/** `active_overlay`: the overlay the clips get (`overlay/<name>`); empty when they get none. */
 export type AssetsView = { dir: string; active_overlay: string; files: AssetFile[] };
 export type AddReport = {
   added: string[];
@@ -466,6 +467,8 @@ export const assetsApi = {
   add: (kind: AssetKind, paths: string[]) => invoke<AddReport>('assets_add', { kind, paths }),
   /** File picker for a kind; empty when cancelled. */
   pick: (kind: AssetKind) => invoke<string[]>('assets_pick', { kind }),
+  /** Use this overlay in the clips and turn the overlay on (#220). */
+  useOverlay: (name: string) => invoke('assets_use_overlay', { name }),
   remove: (kind: AssetKind, name: string) => invoke('assets_remove', { kind, name }),
   /** Delete a folder inside the kind's folder with its files (#161). */
   removeFolder: (kind: AssetKind, folder: string) =>

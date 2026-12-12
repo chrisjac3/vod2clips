@@ -12,7 +12,7 @@ use crate::platform;
 #[derive(Debug, Serialize)]
 pub struct AssetsView {
     dir: PathBuf,
-    /// The overlay the pipeline uses (`overlay.file`), relative to the assets folder with `/`.
+    /// The overlay the clips get, relative to the assets folder with `/`; empty when they get none.
     active_overlay: String,
     files: Vec<AssetFile>,
 }
@@ -32,7 +32,10 @@ pub async fn assets_list(app: tauri::AppHandle) -> Result<AssetsView, String> {
     }
     let platform = platform::current();
     let active_overlay = setup::load(&setup::store(platform.as_ref())?)
-        .map(|s| s.config.pipeline.overlay.file.replace('\\', "/"))
+        .ok()
+        .map(|s| s.config.pipeline.overlay)
+        .filter(|o| o.enabled)
+        .and_then(|o| assets::active_overlay(&dir, &o.file))
         .unwrap_or_default();
     let files = tokio::task::spawn_blocking({
         let dir = dir.clone();
@@ -79,6 +82,22 @@ pub async fn assets_pick(app: tauri::AppHandle, kind: Kind) -> Vec<PathBuf> {
             let _ = tx.send(paths);
         });
     rx.await.unwrap_or_default()
+}
+
+/// Use this overlay (a name from the list) in the clips, and turn the overlay on.
+#[tauri::command]
+pub async fn assets_use_overlay(name: String) -> Result<(), String> {
+    let usable = assets::list(&assets_dir()?, Kind::Overlay)
+        .iter()
+        .any(|f| f.name == name && f.problem.is_none());
+    if !usable {
+        return Err(format!("{name} cannot be used as the overlay"));
+    }
+    let store = setup::store(platform::current().as_ref())?;
+    let mut config = store.load().map_err(|e| e.to_string())?;
+    config.pipeline.overlay.enabled = true;
+    config.pipeline.overlay.file = assets::overlay_setting(&name);
+    store.save(&config).map_err(|e| e.to_string())
 }
 
 /// Delete an asset from the app's assets folder (the copy; the original is not touched).

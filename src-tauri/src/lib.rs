@@ -132,6 +132,7 @@ pub fn run() {
             commands::assets_list,
             commands::assets_add,
             commands::assets_pick,
+            commands::assets_use_overlay,
             commands::assets_remove,
             commands::assets_remove_folder,
             commands::fonts_installed,

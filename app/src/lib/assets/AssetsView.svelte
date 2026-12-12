@@ -108,6 +108,15 @@
     }
   }
 
+  async function useOverlay(file: AssetFile) {
+    try {
+      await assetsApi.useOverlay(file.name);
+      await load();
+    } catch (e) {
+      error = errorText(e);
+    }
+  }
+
   async function removeFolder(folder: string) {
     const key = `folder:${folder}`;
     if (confirming !== key) {
@@ -259,6 +268,9 @@
     {:else if files.length === 0}
       <p class="text-fg-muted py-8 text-center text-sm">{t(`assets.empty.${kind}`)}</p>
     {:else}
+      {#if kind === 'overlay' && !view.active_overlay}
+        <p role="status" class="text-warning text-sm">{t('assets.overlay_none')}</p>
+      {/if}
       <ul class="divide-line divide-y">
         {#each groups.loose as file (file.path)}
           {@render fileRow(file)}
@@ -343,6 +355,16 @@
         class="h-8 w-64 shrink-0"
         aria-label={t('assets.play', { name: file.name })}
       ></audio>
+    {/if}
+    {#if kind === 'overlay' && !file.problem && !isActive(file)}
+      <button
+        type="button"
+        class="btn-secondary"
+        aria-label={t('assets.use_overlay_label', { name: file.name })}
+        onclick={() => useOverlay(file)}
+      >
+        {t('assets.use_overlay')}
+      </button>
     {/if}
     <button
       type="button"

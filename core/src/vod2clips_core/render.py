@@ -249,6 +249,18 @@ def _brand(cfg: dict) -> tuple[Path, tuple[int, int, int]] | None:
     return (path, band) if band else None
 
 
+def warn_missing_files(cfg: dict) -> None:
+    """Say once per run which configured images or videos the clips will go without (#220)."""
+    ocfg = cfg.get("overlay", {})
+    wanted = {
+        "Overlay": ocfg.get("file") if ocfg.get("enabled", True) else None,
+        "Endcard": cfg.get("endcard"),
+    }
+    for what, file in wanted.items():
+        if file and not (path := paths.current().asset(file)).exists():
+            log.warning("%s not found, clips are rendered without it: %s", what, path)
+
+
 def _title_y(layout: str, cfg: dict) -> int:
     """Centre for the ASS fallback title."""
     return seam_y(layout, cfg)

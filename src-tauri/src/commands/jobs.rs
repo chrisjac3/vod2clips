@@ -15,7 +15,7 @@ use crate::jobs::{BoxFuture, Jobs, Runner, Snapshot, Store};
 use crate::platform;
 use crate::queue::{self, Change, Job, Outcome, OutcomeTracker};
 use crate::sidecar::{self, CoreCommand};
-use crate::{claude, codex, references, tools};
+use crate::{assets, claude, codex, references, tools};
 
 /// Set up the queue at start: VODs left `queued`/`running` by a crash become `open` again.
 pub fn init_jobs(app: &tauri::AppHandle) {
@@ -318,7 +318,11 @@ fn prepare_run(
     });
     let paths = core_paths(&dirs.local, output, claude);
     let config_file = dirs.local.join("run").join("config.json");
-    config::write_core_config(&settings.config.pipeline, &paths, &references, &config_file)
+    let mut pipeline = settings.config.pipeline.clone();
+    if let Some(file) = assets::active_overlay(&paths.assets, &pipeline.overlay.file) {
+        pipeline.overlay.file = file;
+    }
+    config::write_core_config(&pipeline, &paths, &references, &config_file)
         .map_err(|e| e.to_string())?;
 
     let mut args: Vec<OsString> = ["run", "--json", "--config"].map(OsString::from).to_vec();
