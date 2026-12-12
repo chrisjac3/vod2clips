@@ -4,6 +4,7 @@ export const VIEWS = [
   'review',
   'clips',
   'assets',
+  'references',
   'settings',
   'logs',
 ] as const;

@@ -7,6 +7,7 @@
     ListVideo,
     ScrollText,
     Settings,
+    Sparkles,
   } from '@lucide/svelte';
 
   import AssetsView from './lib/assets/AssetsView.svelte';
@@ -19,6 +20,7 @@
   import { t } from './lib/i18n/index.svelte';
   import type { MessageKey } from './lib/i18n/messages';
   import LogsView from './lib/logs/LogsView.svelte';
+  import ReferencesView from './lib/references/ReferencesView.svelte';
   import ReviewTab from './lib/review/ReviewTab.svelte';
   import { waiting } from './lib/review/waiting.svelte';
   import { nav, type View } from './lib/nav.svelte';
@@ -36,6 +38,7 @@
     review: { icon: ClipboardCheck },
     clips: { icon: Clapperboard, next: 'vods' },
     assets: { icon: FolderOpen },
+    references: { icon: Sparkles },
     settings: { icon: Settings },
     logs: { icon: ScrollText, next: 'dashboard' },
   };
@@ -92,6 +95,8 @@
           <LogsView />
         {:else if nav.view === 'assets'}
           <AssetsView />
+        {:else if nav.view === 'references'}
+          <ReferencesView />
         {:else if nav.view === 'settings'}
           <SettingsView />
         {:else if nav.view === 'clips'}

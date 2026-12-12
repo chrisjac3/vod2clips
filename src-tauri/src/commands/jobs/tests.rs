@@ -35,6 +35,14 @@ fn a_run_gets_a_settings_snapshot_with_the_app_paths() {
     let tools = dirs.local.join("tools");
     std::fs::create_dir_all(&tools).unwrap();
     std::fs::write(tools::binary(&tools, "TwitchDownloaderCLI"), b"").unwrap();
+    let profile = references::Profile {
+        duration_s: 24.0,
+        cuts_per_minute: 10.0,
+        words_per_minute: 150,
+        hook: "Warte mal".into(),
+        text: "Warte mal".into(),
+    };
+    references::add(&dirs.local, "a.mp4".into(), profile).unwrap();
 
     let cmd = prepare_run(
         &dirs,
@@ -68,6 +76,7 @@ fn a_run_gets_a_settings_snapshot_with_the_app_paths() {
     let snap: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&config_file).unwrap()).unwrap();
     assert_eq!(snap["channel"], "examplechannel");
+    assert_eq!(snap["references"][0]["profile"]["hook"], "Warte mal");
     let path = |key: &str| snap["paths"][key].as_str().map(PathBuf::from);
     assert_eq!(path("output"), Some(tmp.path().join("clips")));
     assert_eq!(path("data"), Some(dirs.local.join("data")));

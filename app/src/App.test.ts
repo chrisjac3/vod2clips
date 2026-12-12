@@ -24,7 +24,7 @@ afterEach(() => {
 });
 
 describe('app shell', () => {
-  it('shows the sidebar with all seven views and marks the current one', () => {
+  it('shows the sidebar with all eight views and marks the current one', () => {
     render(App);
     const nav = screen.getByRole('navigation', { name: 'Main navigation' });
     const items = nav.querySelectorAll('button');
@@ -34,6 +34,7 @@ describe('app shell', () => {
       'Review',
       'Clips',
       'Assets',
+      'References',
       'Settings',
       'Logs',
     ]);

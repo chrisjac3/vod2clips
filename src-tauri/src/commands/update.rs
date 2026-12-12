@@ -41,7 +41,7 @@ pub async fn update_install(
     app.restart()
 }
 
-fn ensure_no_job(state: &QueueState) -> Result<(), String> {
+pub(super) fn ensure_no_job(state: &QueueState) -> Result<(), String> {
     match state {
         QueueState::Idle | QueueState::Paused { .. } => Ok(()),
         QueueState::Running { .. } | QueueState::Stopping { .. } => {
