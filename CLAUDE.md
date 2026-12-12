@@ -15,6 +15,7 @@ Windows desktop app (Tauri 2 + Rust + Svelte 5) around a Python pipeline (`core/
 ## Conventions
 - Code, comments, docs, issues, PRs, commits: English. UI: German and English via i18n.
 - Branches `feat/<issue>-short-name`, `fix/<issue>-…`, `chore/<issue>-…`. Conventional Commits. Squash merge. PRs < ~400 changed lines when possible, with What/Why, test steps, `Closes #<n>`, screenshot for UI.
+- Keep chat answers short to save tokens: result first, no recaps of known facts, no long lists unless asked. Failures, risks and open decisions are still always named.
 - Platform-specific code only behind the `Platform` trait (Rust) or `vod2clips_core.platform` (Python).
 - Sidecar protocol changes: update `protocol/v1/events.schema.json` and examples first; Python and Rust tests both validate against them.
 - Tests never call `claude -p`, never download VODs. Use fixtures from `.local-fixtures/` (copied from `I:\T\TT\TikTok\data\<id>\`) and short ffmpeg `lavfi` test videos.
