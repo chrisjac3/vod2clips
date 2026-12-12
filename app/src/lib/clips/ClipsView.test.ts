@@ -51,6 +51,7 @@ const clip = (index: number, over: Record<string, unknown> = {}) => ({
   clean_exists: true,
   music_exists: true,
   resolve_dir: `D:/out/7/resolve/0${index}_a`,
+  premiere: true,
   ...over,
 });
 
@@ -124,6 +125,40 @@ describe('clips gallery', () => {
     await user.click(screen.getByRole('button', { name: 'Show in Explorer' }));
     await user.click(screen.getByRole('button', { name: 'Open Resolve package' }));
     expect(revealed).toEqual(['D:/out/7/mit_musik/01_a.mp4', 'D:/out/7/resolve/01_a']);
+  });
+
+  it('opens a clip in the installed editors (#129)', async () => {
+    const user = userEvent.setup();
+    const opened: unknown[] = [];
+    commands.set('clip_editors', () => ['resolve', 'premiere']);
+    commands.set('clips_list', () => [clip(1), clip(2, { premiere: false })]);
+    commands.set('clip_open_in', (args) => {
+      opened.push(args);
+      if (args?.['editor'] === 'premiere') throw 'could not start the program';
+    });
+    render(App);
+    await user.click(await screen.findByRole('button', { name: /Clip title 1/ }));
+    await user.click(await screen.findByRole('button', { name: 'Open in DaVinci Resolve' }));
+    expect(await screen.findByText(/Workspace > Scripts > VOD2Clips Import/)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Open in Premiere Pro' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('could not start the program');
+    const clipArgs = { package: 'D:/out/7/resolve/01_a', vodId: '7' };
+    expect(opened).toEqual([
+      { editor: 'resolve', ...clipArgs },
+      { editor: 'premiere', ...clipArgs },
+    ]);
+    // A package from before the Premiere export.
+    await user.click(screen.getByRole('button', { name: /Clip title 2/ }));
+    expect(screen.getByRole('button', { name: 'Open in DaVinci Resolve' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Open in Premiere Pro' })).toBeNull();
+  });
+
+  it('offers no button for editors that are not installed (#129)', async () => {
+    commands.set('clip_editors', () => []);
+    render(App);
+    await userEvent.setup().click(await screen.findByRole('button', { name: /Clip title 1/ }));
+    expect(screen.getByRole('button', { name: 'Open Resolve package' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: /Open in/ })).toBeNull();
   });
 
   it('offers no version switch or Resolve button when there is only one file', async () => {

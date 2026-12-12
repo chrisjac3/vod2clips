@@ -130,6 +130,8 @@ pub fn run() {
             commands::clips_list,
             commands::clip_thumbnail,
             commands::clip_reveal,
+            commands::clip_editors,
+            commands::clip_open_in,
             commands::jobs_state,
             commands::jobs_enqueue,
             commands::jobs_render_clips,

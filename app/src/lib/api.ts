@@ -336,7 +336,12 @@ export type ClipItem = {
   clean_exists: boolean;
   music_exists: boolean;
   resolve_dir: string | null;
+  /** The Resolve package also holds a timeline for Premiere. */
+  premiere: boolean;
 };
+
+/** A video editor a clip can be opened in (#129). */
+export type Editor = 'resolve' | 'premiere';
 
 /** Finished clips. Video files are played through the asset protocol (output folder only). */
 export const clipsApi = {
@@ -346,6 +351,11 @@ export const clipsApi = {
   thumbnail: (path: string, width?: number) =>
     invoke<string>('clip_thumbnail', { path, width: width ?? null }),
   reveal: (path: string) => invoke('clip_reveal', { path }),
+  /** The editors installed on this computer. */
+  editors: () => invoke<Editor[]>('clip_editors'),
+  /** `dir` is the clip's `resolve_dir`. */
+  openIn: (editor: Editor, dir: string, vodId: string) =>
+    invoke('clip_open_in', { editor, package: dir, vodId }),
 };
 
 export type AssetKind = 'music' | 'sfx' | 'overlay' | 'font';

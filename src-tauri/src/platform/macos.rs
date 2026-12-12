@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
 use super::launchd::{self, When};
-use super::{Guard, Launch, Platform, ProcessGroup, ensure_not_legacy};
+use super::{Editor, Guard, Launch, Platform, ProcessGroup, ensure_not_legacy, newest_premiere};
 
 pub struct MacOs;
 
@@ -176,6 +176,18 @@ impl Platform for MacOs {
             dirs.push(home.join("Library/Fonts"));
         }
         dirs
+    }
+
+    fn editor(&self, editor: Editor) -> Option<PathBuf> {
+        let apps = Path::new("/Applications");
+        match editor {
+            // Blackmagic's installer makes a folder, the App Store does not.
+            Editor::Resolve => ["DaVinci Resolve/DaVinci Resolve.app", "DaVinci Resolve.app"]
+                .iter()
+                .map(|p| apps.join(p))
+                .find(|p| p.is_dir()),
+            Editor::Premiere => newest_premiere(apps, |name| vec![format!("{name}.app")]),
+        }
     }
 
     fn videos_dir(&self) -> Option<PathBuf> {

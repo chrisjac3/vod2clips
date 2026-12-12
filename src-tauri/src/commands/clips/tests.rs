@@ -114,3 +114,23 @@ fn jpeg_width(bytes: &[u8]) -> Option<u16> {
         *bytes.get(at + 8)?,
     ]))
 }
+
+#[test]
+fn resolve_is_offered_only_the_chosen_clip() {
+    let tmp = tempfile::tempdir().unwrap();
+    let package = tmp.path().join("vod/resolve/01_a ]==] b");
+    std::fs::create_dir_all(&package).unwrap();
+    offer_to_resolve(tmp.path(), &package, "clip:Funny-Ab1").unwrap();
+    let path = |p: &Path| p.to_string_lossy().into_owned();
+    assert_eq!(
+        std::fs::read_to_string(package.join("index.lua")).unwrap(),
+        format!(
+            "return {{\n  [\"vod\"] = [==[clip_Funny-Ab1]==],\n  [\"clips\"] = {{ [===[{}]===] }}\n}}\n",
+            path(&package)
+        )
+    );
+    assert_eq!(
+        std::fs::read_to_string(tmp.path().join("resolve_latest.lua")).unwrap(),
+        format!("return [===[{}]===]\n", path(&package.join("index.lua")))
+    );
+}

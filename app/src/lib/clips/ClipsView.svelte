@@ -3,7 +3,15 @@
   import { Clapperboard, ListChecks } from '@lucide/svelte';
   import { onMount } from 'svelte';
 
-  import { clipsApi, errorText, onCoreEvents, vodsApi, type ClipItem, type Vod } from '../api';
+  import {
+    clipsApi,
+    errorText,
+    onCoreEvents,
+    vodsApi,
+    type ClipItem,
+    type Editor,
+    type Vod,
+  } from '../api';
   import EmptyState from '../components/EmptyState.svelte';
   import { i18n, t } from '../i18n/index.svelte';
   import { nav } from '../nav.svelte';
@@ -20,6 +28,8 @@
   let notice = $state('');
   /** VODs whose selection waits for the review: their clips are rendered only after it (#168). */
   let waiting = $state<Vod[]>([]);
+  /** Installed video editors (#129); the others get no button. */
+  let editors = $state<Editor[]>([]);
 
   async function loadWaiting() {
     try {
@@ -113,6 +123,18 @@
     }
   }
 
+  async function openIn(editor: Editor, clip: ClipItem) {
+    if (!clip.resolve_dir) return;
+    error = '';
+    notice = '';
+    try {
+      await clipsApi.openIn(editor, clip.resolve_dir, clip.vod_id);
+      notice = t(`clips.opened.${editor}`);
+    } catch (e) {
+      error = errorText(e);
+    }
+  }
+
   const seconds = (c: ClipItem) => Math.round(c.end - c.start);
   const clock = (s: number) =>
     `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -121,6 +143,10 @@
   onMount(() => {
     void load();
     void loadWaiting();
+    clipsApi.editors().then(
+      (found) => (editors = found),
+      () => {}, // no buttons then
+    );
     // A VOD reaches or leaves the review: show or hide the hint.
     const offChanges = queue.onChanges((changes) => {
       if (changes.some((c) => c.status === 'review' || waiting.some((v) => v.id === c.vod_id)))
@@ -284,6 +310,13 @@
             <button type="button" class="btn-secondary" onclick={() => reveal(clip.resolve_dir)}>
               {t('clips.resolve')}
             </button>
+            {#each editors as editor (editor)}
+              {#if editor !== 'premiere' || clip.premiere}
+                <button type="button" class="btn-secondary" onclick={() => openIn(editor, clip)}>
+                  {t(`clips.open.${editor}`)}
+                </button>
+              {/if}
+            {/each}
           {/if}
         </div>
         {#if notice}

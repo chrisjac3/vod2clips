@@ -115,6 +115,7 @@ const clips: ClipItem[] = clipTitles.map((title, i) => {
     clean_exists: true,
     music_exists: i !== 5,
     resolve_dir: `${dir}/resolve/${file}`,
+    premiere: true,
   };
 });
 // One clip made from a Twitch clip (#136), shown first like the newest source.
@@ -135,6 +136,7 @@ if (fromTwitch) {
     clean_exists: true,
     music_exists: true,
     resolve_dir: `${dir}/resolve/01_clip`,
+    premiere: true,
   });
 }
 /** A coloured 9:16 placeholder instead of a video frame. */
@@ -442,7 +444,10 @@ export function installDevMocks() {
       case 'clip_thumbnail':
         return thumb(String((args as { path: string }).path));
       case 'clip_reveal':
+      case 'clip_open_in':
         return null;
+      case 'clip_editors':
+        return ['resolve', 'premiere'];
       case 'logs_search': {
         const order = ['trace', 'debug', 'info', 'warn', 'error'];
         const { query, level } = args as { query: string; level: string | null };

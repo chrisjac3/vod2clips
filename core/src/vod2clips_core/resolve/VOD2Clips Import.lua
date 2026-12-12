@@ -59,7 +59,7 @@ local function findTemplate(folder, name)
 end
 
 -- VOD auswaehlen: Dateidialog fuer index.lua, sonst das zuletzt erzeugte VOD
-local latest = OUTPUT_ROOT .. "\\resolve_latest.lua"
+local latest = OUTPUT_ROOT .. "/resolve_latest.lua"  -- "/" works on Windows and macOS
 local indexPath = exists(latest) and dofile(latest) or nil
 if fu and fu.RequestFile then
   local ok, chosen = pcall(function()
@@ -101,7 +101,7 @@ local function setText(item, text, y)
 end
 
 local function importClip(pkgPath)
-  local C = dofile(pkgPath .. "\\clip.lua")
+  local C = dofile(pkgPath .. "/clip.lua")
   mp:SetCurrentFolder(bin)
   local files = { C.video }
   if C.music then files[#files + 1] = C.music.file end
