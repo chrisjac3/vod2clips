@@ -30,7 +30,7 @@ impl UvAsset {
     /// The pinned release for the running OS, or `None` where there is no build yet.
     #[must_use]
     pub fn pinned() -> Option<Self> {
-        // Release digests from GitHub; the archive is a zip on Windows, a tar.gz on macOS.
+        // Release digests from GitHub; the archive is a zip on Windows, else a tar.gz.
         let (target, sha256) = if cfg!(all(windows, target_arch = "x86_64")) {
             (
                 "x86_64-pc-windows-msvc.zip",
@@ -45,6 +45,16 @@ impl UvAsset {
             (
                 "x86_64-apple-darwin.tar.gz",
                 "3d03adbdd9f943190a6cc21042396d084f5389a2f2fdeea947616ed8f39d90f5",
+            )
+        } else if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+            (
+                "x86_64-unknown-linux-gnu.tar.gz",
+                "f5721ccf97321af0b405ca7d615a830a332848e3dfb293bcd93e95c829ab37a9",
+            )
+        } else if cfg!(all(target_os = "linux", target_arch = "aarch64")) {
+            (
+                "aarch64-unknown-linux-gnu.tar.gz",
+                "0fde2c32458c8679c6abfd391a99a3c313527d777859ac2331aa9882bff0aa9e",
             )
         } else {
             return None;
@@ -457,15 +467,15 @@ impl<'a> Installer<'a> {
 
 /// Write the archive's executables into `dir`, flat. Entries with `..` or absolute paths are skipped.
 fn extract_binaries(bytes: &[u8], dir: &Path) -> Result<(), RuntimeError> {
-    #[cfg(target_os = "macos")]
+    #[cfg(unix)]
     if bytes.starts_with(&[0x1f, 0x8b]) {
         return extract_tar_gz(bytes, dir);
     }
     extract_zip(bytes, dir)
 }
 
-/// The uv release for macOS: `uv-<target>/uv` and `uvx` in a tar.gz, written flat and executable.
-#[cfg(target_os = "macos")]
+/// The uv release for macOS and Linux: `uv-<target>/uv` and `uvx` in a tar.gz, written flat and executable.
+#[cfg(unix)]
 fn extract_tar_gz(bytes: &[u8], dir: &Path) -> Result<(), RuntimeError> {
     let bad = |e: std::io::Error| RuntimeError::Download(format!("unreadable archive: {e}"));
     let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(bytes));

@@ -19,6 +19,8 @@
   let { ready = $bindable(false), busy = $bindable(false) }: { ready?: boolean; busy?: boolean } =
     $props();
 
+  const linux = navigator.userAgent.includes('Linux');
+
   let status = $state<ToolsStatus | null>(null);
   let useSystem = $state(true);
   let progress = $state<ToolProgress | null>(null);
@@ -116,8 +118,13 @@
     <div role="alert" class="text-danger mb-4 text-sm">
       <p>{problemText(ffmpegProblem)}</p>
       <p class="text-fg-muted mt-1">
-        {t('wizard.tools.ffmpeg.install')}
-        <code class="whitespace-nowrap">brew install ffmpeg-full</code>
+        {#if linux}
+          {t('wizard.tools.ffmpeg.install_linux')}
+          <code class="whitespace-nowrap">sudo apt install ffmpeg</code>
+        {:else}
+          {t('wizard.tools.ffmpeg.install')}
+          <code class="whitespace-nowrap">brew install ffmpeg-full</code>
+        {/if}
       </p>
     </div>
   {/if}

@@ -256,6 +256,20 @@ describe('first-run wizard', () => {
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
   });
 
+  it('names the package manager for ffmpeg on Linux (#37)', async () => {
+    const agent = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('X11; Linux x86_64');
+    wizard.go('tools');
+    commands.set('tools_status', () => ({
+      dir: 't',
+      tools: [tool('twitch-downloader', true)],
+      system_ffmpeg: { Err: { reason: 'not_found' } },
+    }));
+    render(App);
+    expect(await screen.findByText('sudo apt install ffmpeg')).toBeInTheDocument();
+    expect(screen.queryByText('brew install ffmpeg-full')).not.toBeInTheDocument();
+    agent.mockRestore();
+  });
+
   it('resumes at the saved step and can be left for later', async () => {
     const user = userEvent.setup();
     wizard.go('tools');
