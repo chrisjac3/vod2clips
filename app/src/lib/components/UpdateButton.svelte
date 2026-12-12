@@ -1,6 +1,7 @@
 <script lang="ts">
-  // Offers a newer version of the app (#34). Nothing is installed without a click.
-  import { Download } from '@lucide/svelte';
+  // Checks for a newer version of the app, at start and on request, and offers it (#34). Nothing is
+  // installed without a click.
+  import { Download, RefreshCw } from '@lucide/svelte';
   import { onMount } from 'svelte';
 
   import { errorText, updateApi } from '../api';
@@ -8,6 +9,9 @@
   import { queue } from '../vods/queue.svelte';
 
   let version = $state<string | null>(null);
+  let checking = $state(false);
+  let upToDate = $state(false);
+  let checkError = $state<string | null>(null);
   let installing = $state(false);
   let error = $state<string | null>(null);
 
@@ -18,6 +22,20 @@
       () => {},
     );
   });
+
+  async function check() {
+    checking = true;
+    upToDate = false;
+    checkError = null;
+    try {
+      version = await updateApi.check();
+      upToDate = version === null;
+    } catch (e) {
+      checkError = errorText(e);
+    } finally {
+      checking = false;
+    }
+  }
 
   async function install() {
     installing = true;
@@ -44,5 +62,22 @@
   </button>
   {#if error}
     <p role="alert" class="text-fg-muted text-xs break-words">{t('update.failed', { error })}</p>
+  {/if}
+{:else}
+  <button
+    type="button"
+    disabled={checking}
+    onclick={check}
+    class="text-fg-muted hover:bg-surface-2 hover:text-fg flex w-full items-center justify-center gap-2 rounded-lg px-2 py-2 text-xs transition-colors disabled:opacity-50"
+  >
+    <RefreshCw aria-hidden="true" size={14} class={['shrink-0', checking && 'animate-spin']} />
+    {checking ? t('update.checking') : t('update.check')}
+  </button>
+  {#if checkError}
+    <p role="alert" class="text-fg-muted text-xs break-words">
+      {t('update.check_failed', { error: checkError })}
+    </p>
+  {:else if upToDate}
+    <p role="status" class="text-fg-muted text-center text-xs">{t('update.none')}</p>
   {/if}
 {/if}
