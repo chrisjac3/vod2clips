@@ -71,7 +71,7 @@ pub fn pinned() -> Vec<Asset> {
             unpack: Unpack::Zip(if cfg!(windows) {
                 &["TwitchDownloaderCLI.exe", "COPYRIGHT.txt", "THIRD-PARTY-LICENSES.txt"]
             } else {
-                // The macOS builds hold only the binary.
+                // The macOS and Linux builds hold only the binary.
                 &["TwitchDownloaderCLI"]
             }),
             repo: Some("lay295/TwitchDownloader"),
@@ -118,6 +118,18 @@ fn twitch_downloader_build() -> Option<(&'static str, &'static str, u64)> {
             "MacOS-x64",
             "48e0b3a8d9c6321d46c85b045ec4b6c58b9f344a6955ed18b87d38ac699e1d83",
             37_602_263,
+        ))
+    } else if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+        Some((
+            "Linux-x64",
+            "14f1e0ae471262da855ca89485100ad7d23a7bf2801c4ed7db4cb35a1921e7d7",
+            34_390_095,
+        ))
+    } else if cfg!(all(target_os = "linux", target_arch = "aarch64")) {
+        Some((
+            "LinuxArm64",
+            "b14ced2f89c37ad05b6a30b678075068f7b04177b8a80f2307105803583f42b5",
+            33_763_028,
         ))
     } else {
         None

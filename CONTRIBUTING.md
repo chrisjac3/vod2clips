@@ -10,7 +10,7 @@ Thanks for helping. This file covers how to build the app, how the code is organ
 
 ## Toolchain
 
-The app targets Windows, with macOS as a preview (#37). The frontend, Rust and Python tests run on Windows and macOS (both in CI) and on Linux; the installer needs Windows.
+The app targets Windows, with macOS as a preview (#37). The frontend, Rust and Python tests run on Windows, macOS and Linux; CI runs the Rust and Python tests on all three. The installer needs Windows.
 
 - Node.js LTS and pnpm (the version is pinned in `package.json`)
 - Rust stable (MSVC on Windows) and the Visual Studio Build Tools with the C++ workload; on macOS the Xcode command line tools
@@ -34,6 +34,7 @@ The app:
 pnpm tauri dev
 pnpm tauri build                  # Windows: NSIS installer
 pnpm tauri build --bundles app    # macOS: unsigned VOD2Clips.app
+pnpm tauri build --bundles deb    # Linux: .deb package
 ```
 
 Rust (in `src-tauri/`):

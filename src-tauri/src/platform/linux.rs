@@ -1,11 +1,13 @@
 //! Linux (#37): process groups with `killpg`, keep-awake with `systemd-inhibit`, data in the XDG
-//! folders, the Claude login in the desktop's terminal.
+//! folders, the Claude login in the desktop's terminal, the daily check as a systemd user timer.
+
+mod schedule;
 
 use std::ffi::OsString;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use super::{Guard, Platform, ProcessGroup, unix, unsupported};
+use super::{Guard, Launch, Platform, ProcessGroup, ensure_not_legacy, unix, unsupported};
 
 pub struct Linux;
 
@@ -29,6 +31,15 @@ fn xdg(value: Option<OsString>, fallback: &str) -> Option<PathBuf> {
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
         .or_else(|| Some(std::env::home_dir()?.join(fallback)))
+}
+
+/// `~/.config`.
+fn config() -> Option<PathBuf> {
+    xdg(std::env::var_os("XDG_CONFIG_HOME"), ".config")
+}
+
+fn config_or_error() -> io::Result<PathBuf> {
+    config().ok_or_else(|| io::Error::other("HOME is not set"))
 }
 
 /// The shell line that opens a terminal with `script`, for the first terminal that is `installed`.
@@ -87,7 +98,7 @@ impl Platform for Linux {
     }
 
     fn config_dir(&self) -> Option<PathBuf> {
-        Some(xdg(std::env::var_os("XDG_CONFIG_HOME"), ".config")?.join(crate::APP_NAME))
+        Some(config()?.join(crate::APP_NAME))
     }
 
     fn free_space(&self, path: &Path) -> Option<u64> {
@@ -110,6 +121,34 @@ impl Platform for Linux {
 
     fn font_depth(&self) -> u8 {
         2 // by type and family: `truetype/dejavu`
+    }
+
+    fn scheduled_task_exists(&self, name: &str) -> bool {
+        config().is_some_and(|dir| schedule::exists(&dir, name))
+    }
+
+    fn create_daily_task(
+        &self,
+        name: &str,
+        launch: &Launch,
+        hour: u8,
+        minute: u8,
+    ) -> io::Result<()> {
+        ensure_not_legacy(name)?;
+        schedule::install(&config_or_error()?, name, launch, hour, minute)
+    }
+
+    fn delete_task(&self, name: &str) -> io::Result<()> {
+        ensure_not_legacy(name)?;
+        schedule::remove(&config_or_error()?, name)
+    }
+
+    fn autostart(&self, name: &str) -> Option<String> {
+        schedule::autostart(&config()?, name)
+    }
+
+    fn set_autostart(&self, name: &str, launch: Option<&Launch>) -> io::Result<()> {
+        schedule::set_autostart(&config_or_error()?, name, launch)
     }
 }
 

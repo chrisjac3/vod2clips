@@ -72,7 +72,17 @@ fn open_entry(account: &str) -> Result<keyring_core::Entry, String> {
         .map_err(|_| "could not open the Twitch credential".to_owned())
 }
 
-#[cfg(not(any(windows, target_os = "macos")))]
+/// GNOME Keyring, `KWallet` or `KeePassXC` through the Secret Service.
+#[cfg(target_os = "linux")]
+fn open_entry(account: &str) -> Result<keyring_core::Entry, String> {
+    let store: std::sync::Arc<keyring_core::CredentialStore> =
+        dbus_secret_service_keyring_store::Store::new()
+            .map_err(|_| "no keyring is running (Secret Service)".to_owned())?;
+    keyring_core::Entry::new_in_store(&store, SERVICE, account)
+        .map_err(|_| "could not open the Twitch credential".to_owned())
+}
+
+#[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
 fn open_entry(account: &str) -> Result<keyring_core::Entry, String> {
     let _ = (SERVICE, account);
     Err("a credential store is not implemented on this OS yet".to_owned())

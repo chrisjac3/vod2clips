@@ -26,6 +26,7 @@ VOD2Clips is a desktop app for Windows (macOS as a preview) that turns your Twit
 
 - Windows 10 or 11, 64-bit. The installer adds WebView2 if it is missing.
 - Or macOS as a preview, tested on Apple Silicon. See [macOS (preview)](#macos-preview).
+- Linux is experimental. See [Linux (experimental)](#linux-experimental).
 - About 3 GB of disk space after setup for the Python runtime, the tools and the speech models, or 5 to 6 GB with an NVIDIA graphics card. By default only the sound of a VOD (about 300 MB) is downloaded, plus the parts that become clips; the full video (around 10 GB for three hours) only if you turn off **Download audio only**. The VOD is deleted at the end.
 - An NVIDIA graphics card is optional. Without one, transcription runs on the CPU and covers only the highlight candidates.
 - [Claude Code](https://docs.claude.com/en/docs/claude-code) installed and signed in with your own account. VOD2Clips does not run without it (see the notice below).
@@ -46,10 +47,18 @@ There is no signed macOS release yet; signing and notarisation need an Apple Dev
 - Install ffmpeg yourself with `brew install ffmpeg-full`. The app does not download ffmpeg on macOS, and Homebrew's plain `ffmpeg` lacks the subtitle filter (libass).
 - Transcription runs on the CPU. Clips go to `Movies/VOD2Clips` by default, and the daily check runs as a launchd agent.
 
+### Linux (experimental)
+
+The app builds and passes its tests on Ubuntu, but nobody has used it on a real Linux desktop yet. Reports are welcome in [issue 37](https://github.com/chrisjac3/vod2clips/issues/37).
+
+- Take the `.deb` package (x64) that CI attaches to each run, or build it with `pnpm tauri build --bundles deb`. It installs ffmpeg as a dependency.
+- The Twitch login needs a running keyring (Secret Service), such as GNOME Keyring or KWallet.
+- Clips go to `~/Videos/VOD2Clips` by default. The daily check runs as a systemd user timer.
+
 ## Privacy
 
 - No telemetry. The app only connects to Twitch, GitHub Releases and the download sources of its tools and models.
-- The Twitch token is kept in the Windows Credential Manager or the macOS Keychain, never in a file.
+- The Twitch token is kept in the Windows Credential Manager, the macOS Keychain or the Linux keyring, never in a file.
 - Your settings, VOD data and logs stay on your computer. The data locations are listed in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#data-locations).
 
 ## Claude Code notice

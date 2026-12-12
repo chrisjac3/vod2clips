@@ -397,9 +397,9 @@ fn system_python_traces() -> (Vec<String>, String) {
     (bin, registry)
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 #[test]
-fn the_macos_uv_tar_gz_is_extracted_flat_and_executable() {
+fn the_uv_tar_gz_is_extracted_flat_and_executable() {
     use std::os::unix::fs::PermissionsExt as _;
     let mut tar = tar::Builder::new(Vec::new());
     for (name, data) in [
@@ -434,7 +434,7 @@ fn uv_is_pinned_where_there_is_a_build() {
     if cfg!(any(
         all(windows, target_arch = "x86_64"),
         all(
-            target_os = "macos",
+            any(target_os = "macos", target_os = "linux"),
             any(target_arch = "aarch64", target_arch = "x86_64")
         )
     )) {

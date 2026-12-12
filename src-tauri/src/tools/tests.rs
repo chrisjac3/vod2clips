@@ -216,8 +216,8 @@ fn pinned_assets_are_complete() {
     let ids: Vec<_> = assets.iter().map(|a| a.id).collect();
     if cfg!(windows) {
         assert_eq!(ids, ["ffmpeg", "twitch-downloader", "yunet", "rnnoise"]);
-    } else if cfg!(target_os = "macos") {
-        // ffmpeg comes from PATH on macOS.
+    } else if cfg!(any(target_os = "macos", target_os = "linux")) {
+        // ffmpeg comes from PATH there.
         assert_eq!(ids, ["twitch-downloader", "yunet", "rnnoise"]);
     }
     for a in &assets {

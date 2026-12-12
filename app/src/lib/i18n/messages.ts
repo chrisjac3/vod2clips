@@ -90,6 +90,8 @@ export const en = {
   'wizard.tools.ffmpeg.missing_filters':
     'The installed ffmpeg lacks filters the clips need: {filters}.',
   'wizard.tools.ffmpeg.install': 'Install the full ffmpeg build with Homebrew, then try again:',
+  'wizard.tools.ffmpeg.install_linux':
+    'Install ffmpeg with your package manager, then try again. On Ubuntu and Debian:',
   'wizard.tools.name.twitch-downloader': 'TwitchDownloaderCLI',
   'wizard.tools.name.yunet': 'Face detection model',
   'wizard.tools.name.rnnoise': 'Noise reduction model',
@@ -831,6 +833,8 @@ export const de: Messages = {
     'Dem installierten ffmpeg fehlen Filter, die die Clips brauchen: {filters}.',
   'wizard.tools.ffmpeg.install':
     'Installiere das vollständige ffmpeg mit Homebrew und versuche es dann erneut:',
+  'wizard.tools.ffmpeg.install_linux':
+    'Installiere ffmpeg mit deiner Paketverwaltung und versuche es dann erneut. Unter Ubuntu und Debian:',
   'wizard.tools.name.twitch-downloader': 'TwitchDownloaderCLI',
   'wizard.tools.name.yunet': 'Gesichtserkennungsmodell',
   'wizard.tools.name.rnnoise': 'Modell zur Rauschunterdrückung',
