@@ -1,4 +1,5 @@
-"""Clip selection through Claude Code in headless mode (uses the Claude subscription)."""
+"""Clip selection through Claude Code in headless mode (uses the Claude subscription), or through
+the provider chosen in ``ai.provider`` (#130)."""
 
 import csv
 import json
@@ -7,7 +8,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from . import assets, cuts, events, paths, references
+from . import assets, cuts, events, paths, providers, references
 from .util import claude_cli, hms, log
 
 
@@ -172,7 +173,7 @@ def record_usage(envelope: dict, vod_id: str, model: str) -> None:
     RUN_USAGE["cost"] += row["kosten_usd"]
     total_in = row["input"] + row["cache_write"] + row["cache_read"]
     log.info(
-        "Claude usage: %s input tokens, %s output, %.0f s (API equivalent approx. %.2f USD)",
+        "Token usage: %s input tokens, %s output, %.0f s (API equivalent approx. %.2f USD)",
         _fmt(total_in),
         _fmt(row["output"]),
         row["dauer_s"],
@@ -194,9 +195,25 @@ def run_usage_summary() -> str | None:
         return None
     total_in = r["input"] + r["cache_write"] + r["cache_read"]
     return (
-        f"Claude in diesem Lauf: {r['calls']} Aufruf(e), {_fmt(total_in)} Tokens Eingabe, "
+        f"KI in diesem Lauf: {r['calls']} Aufruf(e), {_fmt(total_in)} Tokens Eingabe, "
         f"{_fmt(r['output'])} Ausgabe (API-Gegenwert ca. {r['cost']:.2f} USD)"
     )
+
+
+def ask(cfg: dict, prompt_input: str, vod_id: str = "") -> list[dict]:
+    """The clips chosen by the configured AI."""
+    if providers.name(cfg) == "claude":
+        return ask_claude(cfg, prompt_input, vod_id)
+    log.info(
+        "Asking %s for highlights (%d characters of context) ...", providers.name(cfg), len(prompt_input)
+    )
+    instruction = INPUT_TEXT[template_language(cfg)]["instruction"]
+    text, envelope, model = providers.ask(cfg, instruction, prompt_input)
+    try:
+        record_usage(envelope, vod_id, model)
+    except Exception as e:  # noqa: BLE001  (statistics must never stop the pipeline)
+        log.warning("Token usage not readable: %s", e)
+    return providers.parse_list(text)
 
 
 def ask_claude(cfg: dict, prompt_input: str, vod_id: str = "") -> list[dict]:
@@ -234,11 +251,7 @@ def ask_claude(cfg: dict, prompt_input: str, vod_id: str = "") -> list[dict]:
         log.warning("Token usage not readable: %s", e)
     if envelope.get("is_error"):
         raise RuntimeError(f"Claude reported an error: {str(envelope.get('result'))[:500]}")
-    text = envelope.get("result", "")
-    a, b = text.find("["), text.rfind("]")
-    if a < 0 or b < a:
-        raise ValueError(f"No JSON list in the answer: {text[:300]}")
-    return json.loads(text[a : b + 1])
+    return providers.parse_list(envelope.get("result", ""))
 
 
 def _snap(t: float, words: list[dict], key: str, maxdist: float = 2.0) -> float:

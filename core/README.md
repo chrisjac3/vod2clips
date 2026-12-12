@@ -53,6 +53,18 @@ Binaries left at `null` are searched on `PATH` (`claude` also in `~/.local/bin`)
 defaults to the folder of a configured `ffmpeg`. `overlay.file` and `endcard` are resolved
 against `assets`. `resolve_scripts: null` means Resolve's default utility-script folder.
 
+## AI for the selection
+
+| Key | Default | Effect |
+| --- | --- | --- |
+| `ai.provider` | `claude` | `claude` (Claude Code), `codex` (OpenAI Codex CLI) or `local` (a server on this computer) |
+| `ai.codex_model` | empty | Model for Codex; empty uses Codex's default |
+| `ai.local_url` | `http://localhost:11434/v1` | OpenAI-compatible server; only `localhost` is allowed. LM Studio uses port 1234 |
+| `ai.local_model` | empty | Name of the local model; it needs a context of 32k tokens or more |
+
+`claude_timeout_seconds` is the time limit for all of them, and `paths.codex` points to the Codex CLI
+(`null`: search `PATH`). How they are called and why: `docs/adr/0010-other-ai-providers.md`.
+
 ## Highlight prompt
 
 `paths.prompt: null` uses the packaged, channel-neutral template for the configured `language`

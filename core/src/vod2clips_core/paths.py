@@ -26,6 +26,7 @@ class Paths:
     ffprobe: str | None = None
     twitch_downloader: str | None = None
     claude: str | None = None
+    codex: str | None = None
     resolve_scripts: Path | None = None  # Resolve "Scripts/Utility" folder; None = default location
     prompt: Path | None = None  # own highlight prompt template; None = packaged default for the language
 
@@ -45,7 +46,7 @@ class Paths:
         assets = p("assets")
         binaries = {
             k: (str(raw[k]) if raw.get(k) else None)
-            for k in ("ffmpeg", "ffprobe", "twitch_downloader", "claude")
+            for k in ("ffmpeg", "ffprobe", "twitch_downloader", "claude", "codex")
         }
         if binaries["ffmpeg"] and not binaries["ffprobe"]:
             # A downloaded ffmpeg build ships ffprobe next to it.
