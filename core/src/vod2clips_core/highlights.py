@@ -357,13 +357,15 @@ def resolve_assets(clip: dict) -> None:
     if name and name not in mus:
         log.warning("Music '%s' not found, ignored", name)
         name = ""
+    if name and not assets.playable(mus[name]):
+        name = ""
     clip["music"], clip["music_path"] = name, str(mus[name]) if name else ""
     sfx = []
     for item in clip.get("sfx_paths") or []:
-        if item.get("file") in fx:
-            sfx.append(dict(item, path=str(fx[item["file"]])))
-        else:
+        if item.get("file") not in fx:
             log.warning("Sound effect '%s' not found, ignored", item.get("file"))
+        elif assets.playable(fx[item["file"]]):
+            sfx.append(dict(item, path=str(fx[item["file"]])))
     clip["sfx_paths"] = sfx
 
 
@@ -375,5 +377,9 @@ def ensure_music(clip: dict, cfg: dict) -> None:
     tracks = sorted(n for n, p in assets.music().items() if p.stat().st_size > 1_000_000)
     if not tracks:
         return
-    name = tracks[int(clip["start"] * 100) % len(tracks)]  # stable per clip, but spread
-    clip["music"], clip["music_path"] = name, str(assets.music()[name])
+    first = int(clip["start"] * 100) % len(tracks)  # stable per clip, but spread
+    for name in tracks[first:] + tracks[:first]:
+        path = assets.music()[name]
+        if assets.playable(path):
+            clip["music"], clip["music_path"] = name, str(path)
+            return
