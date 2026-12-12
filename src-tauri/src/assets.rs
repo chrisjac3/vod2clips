@@ -458,14 +458,14 @@ pub struct InstalledFont {
     pub path: PathBuf,
 }
 
-/// The fonts in `dirs` (and one level of subfolders), one per family, sorted by family. Of
+/// The fonts in `dirs` (and `depth` levels of subfolders), one per family, sorted by family. Of
 /// several files of a family, the one with the shortest file name is kept: usually the regular
 /// style (`arial.ttf` before `arialbd.ttf`).
 #[must_use]
-pub fn installed_fonts(dirs: &[PathBuf]) -> Vec<InstalledFont> {
+pub fn installed_fonts(dirs: &[PathBuf], depth: u8) -> Vec<InstalledFont> {
     let mut files = Vec::new();
     for dir in dirs {
-        collect_fonts(dir, 1, &mut files);
+        collect_fonts(dir, depth, &mut files);
     }
     let mut by_family: std::collections::BTreeMap<String, PathBuf> =
         std::collections::BTreeMap::new();

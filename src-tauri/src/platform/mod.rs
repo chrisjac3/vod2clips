@@ -1,17 +1,20 @@
-//! Everything OS-specific lives behind [`Platform`] (ADR 0007). Windows is implemented first,
-//! macOS follows (#37); other targets compile with minimal fallbacks.
+//! Everything OS-specific lives behind [`Platform`] (ADR 0007). macOS and Linux (#37) share
+//! their Unix parts; every other Unix is treated like Linux.
 
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-// Built on every target so that Windows CI type-checks the fallback too.
 #[cfg(target_os = "macos")]
 mod launchd;
+// Built for the tests on macOS too, so that they run there.
+#[cfg(all(unix, any(test, not(target_os = "macos"))))]
+#[cfg_attr(target_os = "macos", allow(dead_code))]
+mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
-#[cfg_attr(any(windows, target_os = "macos"), allow(dead_code))]
-mod other;
+#[cfg(unix)]
+mod unix;
 #[cfg(windows)]
 mod windows;
 
@@ -141,6 +144,11 @@ pub trait Platform: Send + Sync {
         None
     }
 
+    /// How many levels of subfolders in [`Platform::font_dirs`] hold fonts.
+    fn font_depth(&self) -> u8 {
+        1
+    }
+
     /// The user's videos folder (`Videos` in the home folder; `Movies` on macOS).
     fn videos_dir(&self) -> Option<PathBuf> {
         std::env::home_dir().map(|h| h.join("Videos"))
@@ -222,7 +230,7 @@ pub fn current() -> Arc<dyn Platform> {
     #[cfg(target_os = "macos")]
     return Arc::new(macos::MacOs);
     #[cfg(not(any(windows, target_os = "macos")))]
-    return Arc::new(other::Other);
+    return Arc::new(linux::Linux);
 }
 
 #[cfg(test)]

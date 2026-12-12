@@ -98,13 +98,14 @@ pub async fn assets_remove_folder(kind: Kind, folder: String) -> Result<(), Stri
 #[tauri::command]
 pub async fn fonts_installed(app: tauri::AppHandle) -> Result<Vec<assets::InstalledFont>, String> {
     use tauri::Manager;
-    let dirs = platform::current().font_dirs();
+    let platform = platform::current();
+    let (dirs, depth) = (platform.font_dirs(), platform.font_depth());
     for dir in dirs.iter().filter(|d| d.is_dir()) {
         if let Err(e) = app.asset_protocol_scope().allow_directory(dir, true) {
             tracing::warn!("could not allow {} for font previews: {e}", dir.display());
         }
     }
-    tokio::task::spawn_blocking(move || assets::installed_fonts(&dirs))
+    tokio::task::spawn_blocking(move || assets::installed_fonts(&dirs, depth))
         .await
         .map_err(|e| e.to_string())
 }
