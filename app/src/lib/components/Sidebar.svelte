@@ -14,6 +14,7 @@
   import { APP_NAME } from '../app-info';
   import { waiting } from '../review/waiting.svelte';
   import CoffeeButton from './CoffeeButton.svelte';
+  import UpdateButton from './UpdateButton.svelte';
 
   const items: { view: View; icon: typeof Settings }[] = [
     { view: 'dashboard', icon: LayoutDashboard },
@@ -66,7 +67,8 @@
       {/each}
     </ul>
   </nav>
-  <div class="px-4 pt-4">
+  <div class="flex flex-col gap-2 px-4 pt-4">
+    <UpdateButton />
     <CoffeeButton />
   </div>
   <label class="text-fg-muted flex flex-col gap-1 px-4 py-4 text-xs">

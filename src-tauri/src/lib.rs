@@ -83,6 +83,7 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(commands::TwitchState::new())
         .manage(commands::RuntimeLock::default())
         .manage(commands::ToolsLock::default())
@@ -120,6 +121,8 @@ pub fn run() {
             commands::pick_folder,
             commands::twitch_open_activation,
             commands::open_support_page,
+            commands::update_check,
+            commands::update_install,
             commands::assets_list,
             commands::assets_add,
             commands::assets_pick,

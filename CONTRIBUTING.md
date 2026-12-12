@@ -74,6 +74,10 @@ Code that depends on the operating system goes behind the `Platform` trait (Rust
 - No telemetry. Network access only to Twitch, GitHub Releases and the download sources of dependencies.
 - Never commit music, sound effects, overlays, VOD data, transcripts, a settings file with a channel name, tokens or secrets.
 
+## Releases
+
+Only the maintainer can release. Pushing a `v*` tag starts the release workflow. It waits for approval in the `release` environment, which holds the update signing key, then builds and signs the installer and creates a draft release with `latest.json`. Installed apps see the update once the draft is published. The private key is never in the repository; a build without it (`pnpm tauri build`) works but can't be offered as an update.
+
 ## Pull requests
 
 - Branch names: `feat/<issue>-short-name`, `fix/<issue>-…`, `chore/<issue>-…`, `docs/<issue>-…`.

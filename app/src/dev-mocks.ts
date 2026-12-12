@@ -3,6 +3,7 @@
 // `?step=<wizard step>` opens the wizard at that step; `?state=busy` shows an install running.
 // `?view=<view>` opens a view with the wizard closed; `?group=<id>` scrolls the settings there.
 // `?review=<vod id>` opens the clip review of a VOD (one in status `review`: 2599999997).
+// `?update=<version>` offers an app update (#34).
 // `?slow=1` answers every command after 3 s, to see the loading states (#146).
 import { emit } from '@tauri-apps/api/event';
 import { mockConvertFileSrc, mockIPC } from '@tauri-apps/api/mocks';
@@ -362,6 +363,8 @@ export function installDevMocks() {
       case 'twitch_open_activation':
       case 'open_support_page':
         return null;
+      case 'update_check':
+        return params.get('update');
       case 'twitch_login_wait':
         return new Promise(() => {});
       case 'claude_status':

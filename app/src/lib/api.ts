@@ -43,6 +43,12 @@ export const api = {
 /** Opens the maintainer's Buy Me a Coffee page in the browser (the URL is fixed in Rust). */
 export const openSupportPage = () => invoke<null>('open_support_page');
 
+/** App updates (#34): the newer version, or `null`; installing restarts the app. */
+export const updateApi = {
+  check: () => invoke<string | null>('update_check'),
+  install: () => invoke<null>('update_install'),
+};
+
 export function onRuntimeProgress(cb: (p: RuntimeProgress) => void): Promise<UnlistenFn> {
   return listen<RuntimeProgress>('runtime://progress', (e) => cb(e.payload));
 }
