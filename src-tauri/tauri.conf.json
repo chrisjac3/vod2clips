@@ -76,7 +76,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "PUBLIC_KEY_GOES_HERE",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDc1QUM1REY4MzE3NUU2QTYKUldTbTVuVXgrRjJzZFROeWI4V04rcXF6Z1F4SlVhZTRLUTcxNU01c0JYZFBlMllSTnBCd2NodDMK",
       "requireSignedVersion": true
     }
   }
