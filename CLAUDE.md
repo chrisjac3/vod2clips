@@ -8,7 +8,7 @@ Windows desktop app (Tauri 2 + Rust + Svelte 5) around a Python pipeline (`core/
 3. Never commit or push to `main`. No force-push to `main`, no `--no-verify`. Every change: branch → PR.
 4. Claude merges its own PRs (squash, delete branch) once CI is green and it has reviewed its own diff; the maintainer may still review or comment, and open comments are addressed before merging. Do not stack PRs unless asked. (Maintainer decision 2026-12-09; replaces "the maintainer merges PRs".)
 5. Ask first before: downloading a full VOD, calling `claude -p` for real, installing software system-wide or with admin rights, changing repo settings.
-6. Claude only via the user's local `claude` CLI. The app never reads, stores or sends Claude credentials. Login status: `claude auth status --json` (read only `loggedIn`, `authMethod`, `subscriptionType`). No Anthropic/Claude logos or naming.
+6. AI only via the user's own local programs: the `claude` CLI (default), the `codex` CLI, or a model server on localhost (ADR 0010). No API keys, no tools for the AI. The app never reads, stores or sends credentials of any of them. Login status: `claude auth status --json` (read only `loggedIn`, `authMethod`, `subscriptionType`). No logos or naming of Anthropic/Claude or the other providers.
 7. No telemetry. Network only to Twitch, GitHub Releases and dependency download sources.
 8. Pipeline behaviour stays the same during the port (facecam + inset fix, overlay only in split layout, rounded hook, music −30 LUFS with ducking, both versions per clip, Resolve export, per-VOD lock, deleting the VOD at the end). Behaviour changes need their own issue.
 
@@ -18,7 +18,7 @@ Windows desktop app (Tauri 2 + Rust + Svelte 5) around a Python pipeline (`core/
 - Keep chat answers short to save tokens: result first, no recaps of known facts, no long lists unless asked. Failures, risks and open decisions are still always named.
 - Platform-specific code only behind the `Platform` trait (Rust) or `vod2clips_core.platform` (Python).
 - Sidecar protocol changes: update `protocol/v1/events.schema.json` and examples first; Python and Rust tests both validate against them.
-- Tests never call `claude -p`, never download VODs. Use fixtures from `.local-fixtures/` (copied from `I:\T\TT\TikTok\data\<id>\`) and short ffmpeg `lavfi` test videos.
+- Tests never call `claude -p`, `codex exec` or a real model, never download VODs. Use fixtures from `.local-fixtures/` (copied from `I:\T\TT\TikTok\data\<id>\`) and short ffmpeg `lavfi` test videos.
 
 ## Commands
 Toolchain: Node LTS + pnpm, Rust stable (MSVC) + VS Build Tools C++, uv.

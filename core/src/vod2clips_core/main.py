@@ -16,7 +16,19 @@ import sys
 import time
 from pathlib import Path
 
-from . import analyze, cuts, events, highlights, paths, platform, render, resolve_export, transcribe, twitch
+from . import (
+    analyze,
+    cuts,
+    events,
+    highlights,
+    paths,
+    platform,
+    providers,
+    render,
+    resolve_export,
+    transcribe,
+    twitch,
+)
 from .util import hms, load_config, log, read_json, setup_logging, write_json
 
 
@@ -25,7 +37,7 @@ def state_file() -> Path:
 
 
 class ClaudeUnavailable(RuntimeError):
-    """Claude returned no selection (e.g. usage limit or logged out)."""
+    """The AI returned no selection (e.g. usage limit, logged out, local server not running)."""
 
 
 def slug(text: str) -> str:
@@ -174,18 +186,20 @@ def process_vod(
         em.stage("select", "skip")
     else:
         em.stage("select", "start")
-        prompt_input = highlights.build_input(cfg, segments, heat, cands, full)
-        if full and len(prompt_input) > 450_000:
+        # A local model has a small context: it gets the candidates only
+        whole = full and providers.name(cfg) != "local"
+        prompt_input = highlights.build_input(cfg, segments, heat, cands, whole)
+        if whole and len(prompt_input) > 450_000:
             prompt_input = highlights.build_input(cfg, segments, heat, cands, False)
         try:
-            raw = highlights.ask_claude(cfg, prompt_input, vod_id)
+            raw = highlights.ask(cfg, prompt_input, vod_id)
             clips = highlights.normalize(raw, cfg, words, duration, spans)
         except Exception as e:  # noqa: BLE001
             # Better later with Claude than now with signal peaks only: VOD and transcript are kept
             raise ClaudeUnavailable(str(e)[:500]) from e
         missing = cfg["clips_per_vod"] - len(clips)
         if missing > 0:
-            log.warning("Only %d clips from Claude, filling %d from signal peaks", len(clips), missing)
+            log.warning("Only %d clips from the AI, filling %d from signal peaks", len(clips), missing)
             clips += highlights.fallback(cands, cfg, duration, taken=clips, count=missing)
         write_json(sel_file, clips)
         em.stage("select", "end")
@@ -543,7 +557,7 @@ def _run(args: argparse.Namespace, cfg: dict) -> tuple[int, str]:
             break
         except ClaudeUnavailable as e:
             log.error(
-                "Claude not reachable (%s). VOD %s is kept, no further VODs are "
+                "The AI for the selection is not reachable (%s). VOD %s is kept, no further VODs are "
                 "started. Just run again later.",
                 e,
                 vid,
