@@ -124,7 +124,7 @@ impl TokenStore for MemoryStore {
     }
 }
 
-#[cfg(all(test, any(windows, target_os = "macos")))]
+#[cfg(test)]
 mod tests {
     use super::*;
 
