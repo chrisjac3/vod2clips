@@ -20,6 +20,14 @@ Windows desktop app (Tauri 2 + Rust + Svelte 5) around a Python pipeline (`core/
 - Sidecar protocol changes: update `protocol/v1/events.schema.json` and examples first; Python and Rust tests both validate against them.
 - Tests never call `claude -p`, `codex exec` or a real model, never download VODs. Use fixtures from `.local-fixtures/` (copied from `I:\T\TT\TikTok\data\<id>\`) and short ffmpeg `lavfi` test videos.
 
+## Delegation
+Standing maintainer request, to save tokens: hand routine work to a subagent on a smaller model (`Agent` tool with `model`) without asking each time.
+- `haiku`: mechanical work, e.g. i18n strings, doc updates, renames, summarising long logs.
+- `sonnet`: well-specified code, e.g. tests for existing behaviour, small fixes with a known cause, refactors inside one module.
+- Main model: planning, unclear bugs, pipeline behaviour, sidecar protocol, `Platform` code, security, release, and every review.
+- Work of only a few tool calls stays inline: the brief and the review would cost more than they save.
+- The brief names the files, what done looks like, and the checks to run. The subagent edits and runs the checks; the main model reads the full diff, then commits and opens the PR. If the result is still wrong after one correction, the main model finishes it.
+
 ## Commands
 Toolchain: Node LTS + pnpm, Rust stable (MSVC) + VS Build Tools C++, uv.
 - Frontend (repo root; sources in `app/`): `pnpm install`, `pnpm dev`, `pnpm lint` (eslint + prettier), `pnpm format`, `pnpm check` (svelte-check, fails on warnings), `pnpm test` (vitest, jsdom)
