@@ -2,7 +2,7 @@ import csv
 
 import pytest
 
-from vod2clips_core import highlights
+from vod2clips_core import assets, highlights
 
 
 def words(*items):
@@ -53,7 +53,8 @@ def test_normalize_snaps_to_word_bounds_and_validates_assets(cfg, tmp_paths):
     assert c["sfx_paths"][0]["at"] == pytest.approx(110.0 - c["start"])
 
 
-def test_resolve_assets_follows_the_names_from_the_review(tmp_paths):
+def test_resolve_assets_follows_the_names_from_the_review(tmp_paths, monkeypatch):
+    monkeypatch.setattr(assets, "playable", lambda file: True)
     (tmp_paths.music / "chill.mp3").write_bytes(b"x")
     (tmp_paths.sfx / "boom.wav").write_bytes(b"x")
     clip = {
@@ -67,6 +68,24 @@ def test_resolve_assets_follows_the_names_from_the_review(tmp_paths):
     clip["music"] = "removed.mp3"
     highlights.resolve_assets(clip)
     assert clip["music"] == "" and clip["music_path"] == ""
+
+
+def test_unreadable_audio_is_replaced_or_dropped(cfg, tmp_paths, monkeypatch):
+    """One damaged MP3 aborted the whole VOD."""
+    monkeypatch.setattr(assets, "playable", lambda file: "bad" not in file.name)
+    for name in ("a_bad.mp3", "b_bad.mp3", "c_good.mp3"):
+        (tmp_paths.music / name).write_bytes(b"x" * 1_000_001)
+    (tmp_paths.sfx / "bad.wav").write_bytes(b"x")
+    for start in (0, 0.01, 0.02):  # whichever track is first in line
+        clip = {"start": start, "music": "a_bad.mp3", "sfx_paths": [{"file": "bad.wav", "at": 1}]}
+        highlights.resolve_assets(clip)
+        assert clip["music"] == "" and clip["music_path"] == "" and clip["sfx_paths"] == []
+        highlights.ensure_music(clip, cfg)
+        assert clip["music"] == "c_good.mp3"
+    (tmp_paths.music / "c_good.mp3").unlink()
+    clip = {"start": 0, "music": "", "music_path": ""}
+    highlights.ensure_music(clip, cfg)
+    assert clip["music_path"] == ""
 
 
 def test_normalize_enforces_min_and_max_length(cfg, tmp_paths):
