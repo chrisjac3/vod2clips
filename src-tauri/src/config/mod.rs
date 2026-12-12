@@ -13,6 +13,8 @@ use serde_json::{Map, Value, json};
 
 pub use pipeline::*;
 
+use crate::references::Reference;
+
 /// Current version of the settings file.
 pub const SCHEMA_VERSION: u32 = 1;
 
@@ -243,7 +245,7 @@ impl ConfigStore {
     }
 }
 
-fn write_json_atomic(path: &Path, value: &Value) -> Result<(), ConfigError> {
+pub(crate) fn write_json_atomic(path: &Path, value: &Value) -> Result<(), ConfigError> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
@@ -276,7 +278,8 @@ pub struct CorePaths {
     pub claude: Option<PathBuf>,
 }
 
-/// Write the resolved settings snapshot for one core run: the pipeline keys plus `paths`.
+/// Write the resolved settings snapshot for one core run: the pipeline keys plus `paths`
+/// and the style references (#167).
 ///
 /// # Errors
 /// If the file cannot be written.
@@ -286,10 +289,12 @@ pub struct CorePaths {
 pub fn write_core_config(
     pipeline: &Pipeline,
     paths: &CorePaths,
+    references: &[Reference],
     file: &Path,
 ) -> Result<(), ConfigError> {
     let mut value = serde_json::to_value(pipeline).expect("settings serialize");
     value["paths"] = serde_json::to_value(paths).expect("paths serialize");
+    value["references"] = json!(references);
     write_json_atomic(file, &value)
 }
 

@@ -12,6 +12,7 @@ mod notify;
 pub mod platform;
 pub mod protocol;
 pub mod queue;
+pub mod references;
 pub mod review;
 pub mod runtime;
 pub mod schedule;
@@ -129,6 +130,11 @@ pub fn run() {
             commands::assets_remove,
             commands::assets_remove_folder,
             commands::fonts_installed,
+            commands::references_list,
+            commands::references_pick,
+            commands::references_add,
+            commands::references_note,
+            commands::references_remove,
             commands::assets_open_folder,
             commands::clips_list,
             commands::clip_thumbnail,

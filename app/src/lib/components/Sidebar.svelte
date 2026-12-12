@@ -7,6 +7,7 @@
     ListVideo,
     ScrollText,
     Settings,
+    Sparkles,
   } from '@lucide/svelte';
 
   import { i18n, LOCALES, t, type Locale } from '../i18n/index.svelte';
@@ -22,6 +23,7 @@
     { view: 'review', icon: ClipboardCheck },
     { view: 'clips', icon: Clapperboard },
     { view: 'assets', icon: FolderOpen },
+    { view: 'references', icon: Sparkles },
     { view: 'settings', icon: Settings },
     { view: 'logs', icon: ScrollText },
   ];

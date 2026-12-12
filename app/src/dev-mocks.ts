@@ -155,6 +155,31 @@ const asset = (kind: string, name: string, size: number, problem: string | null 
   problem,
   family: kind === 'font' ? 'Anton' : null,
 });
+const references = [
+  {
+    name: 'boss-fail.mp4',
+    note: 'Trockener Hook, die Pointe kommt sofort.',
+    profile: {
+      duration_s: 23.8,
+      cuts_per_minute: 15.1,
+      words_per_minute: 172,
+      hook: 'Ich habe genau einen Job in diesem Team',
+      text: 'Ich habe genau einen Job in diesem Team und den habe ich gerade verloren.',
+    },
+  },
+  {
+    name: 'clutch-reaktion.mp4',
+    note: '',
+    profile: {
+      duration_s: 31.2,
+      cuts_per_minute: 5.8,
+      words_per_minute: 96,
+      hook: '',
+      text: 'Nein. Nein. Das ist nicht passiert.',
+    },
+  },
+];
+
 const assetFiles = [
   asset('music', 'Chill/Abendlicht.mp3', 4_812_000),
   asset('music', 'Chill/Nachtfahrt.mp3', 5_230_000),
@@ -410,6 +435,19 @@ export function installDevMocks() {
         };
       case 'assets_pick':
         return [];
+      case 'references_list':
+        return references;
+      case 'references_pick':
+        return 'C:/Users/Demo/Videos/example-style.mp4';
+      case 'references_add':
+        return new Promise((resolve) =>
+          setTimeout(() => {
+            references.push(
+              ...references.slice(0, 1).map((r) => ({ ...r, name: 'example-style.mp4' })),
+            );
+            resolve([...references]);
+          }, 2000),
+        );
       case 'fonts_installed':
         return [
           'Arial',

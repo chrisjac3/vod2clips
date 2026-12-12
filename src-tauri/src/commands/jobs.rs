@@ -1,7 +1,7 @@
 //! Commands for the job queue (#23), and the runner that processes one VOD with the core.
 
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use tauri::{Emitter, Manager};
@@ -15,7 +15,7 @@ use crate::jobs::{BoxFuture, Jobs, Runner, Snapshot, Store};
 use crate::platform;
 use crate::queue::{self, Change, Job, Outcome, OutcomeTracker};
 use crate::sidecar::{self, CoreCommand};
-use crate::{claude, tools};
+use crate::{claude, references, tools};
 
 /// Set up the queue at start: VODs left `queued`/`running` by a crash become `open` again.
 pub fn init_jobs(app: &tauri::AppHandle) {
@@ -261,6 +261,35 @@ struct RunDirs {
     env: Vec<(OsString, OsString)>,
 }
 
+fn core_paths(local: &Path, output: PathBuf, claude: Option<PathBuf>) -> CorePaths {
+    let tools = local.join("tools");
+    // A tool that was not downloaded is looked up on PATH by the core (system ffmpeg).
+    let existing = |p: PathBuf| p.is_file().then_some(p);
+    CorePaths {
+        data: local.join("data"),
+        output,
+        logs: local.join("logs"),
+        assets: local.join("assets"),
+        models: tools.clone(),
+        prompt: existing(local.join("prompts").join("highlights.md")),
+        ffmpeg: existing(tools::binary(&tools, "ffmpeg")),
+        ffprobe: existing(tools::binary(&tools, "ffprobe")),
+        twitch_downloader: existing(tools::binary(&tools, "TwitchDownloaderCLI")),
+        claude,
+    }
+}
+
+/// The settings snapshot for analysing a style reference (#167), next to the one of the runs.
+pub(super) fn reference_config(platform: &dyn platform::Platform) -> Result<PathBuf, String> {
+    let local = setup::data_dir(platform)?;
+    let settings = setup::load(&setup::store(platform)?)?;
+    let paths = core_paths(&local, local.join("data"), None);
+    let file = local.join("run").join("reference.json");
+    config::write_core_config(&settings.config.pipeline, &paths, &[], &file)
+        .map_err(|e| e.to_string())?;
+    Ok(file)
+}
+
 /// Check that a run can start, write its settings snapshot and build the core command.
 fn prepare_run(
     dirs: &RunDirs,
@@ -281,23 +310,14 @@ fn prepare_run(
         .output_dir
         .clone()
         .ok_or("no output folder is set")?;
-    let tools = dirs.local.join("tools");
-    // A tool that was not downloaded is looked up on PATH by the core (system ffmpeg).
-    let existing = |p: PathBuf| p.is_file().then_some(p);
-    let paths = CorePaths {
-        data: dirs.local.join("data"),
-        output,
-        logs: dirs.local.join("logs"),
-        assets: dirs.local.join("assets"),
-        models: tools.clone(),
-        prompt: existing(dirs.local.join("prompts").join("highlights.md")),
-        ffmpeg: existing(tools::binary(&tools, "ffmpeg")),
-        ffprobe: existing(tools::binary(&tools, "ffprobe")),
-        twitch_downloader: existing(tools::binary(&tools, "TwitchDownloaderCLI")),
-        claude,
-    };
+    // References only shape the style: a damaged list must not stop the run.
+    let references = references::load(&dirs.local).unwrap_or_else(|e| {
+        tracing::warn!("running without style references: {e}");
+        Vec::new()
+    });
+    let paths = core_paths(&dirs.local, output, claude);
     let config_file = dirs.local.join("run").join("config.json");
-    config::write_core_config(&settings.config.pipeline, &paths, &config_file)
+    config::write_core_config(&settings.config.pipeline, &paths, &references, &config_file)
         .map_err(|e| e.to_string())?;
 
     let mut args: Vec<OsString> = ["run", "--json", "--config"].map(OsString::from).to_vec();

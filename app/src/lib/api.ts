@@ -421,6 +421,32 @@ export const fontsApi = {
   installed: () => invoke<InstalledFont[]>('fonts_installed'),
 };
 
+/** A short video whose style the clips should follow (#167); only its profile is stored. */
+export type Reference = {
+  /** The video's file name. */
+  name: string;
+  note: string;
+  profile: {
+    duration_s: number;
+    cuts_per_minute: number;
+    words_per_minute: number;
+    /** The words of the first seconds; empty without speech. */
+    hook: string;
+    text: string;
+  };
+};
+
+/** Style references; every change returns the new list. */
+export const referencesApi = {
+  list: () => invoke<Reference[]>('references_list'),
+  /** Video picker; null when cancelled. */
+  pick: () => invoke<string | null>('references_pick'),
+  /** Analyse a video on this computer; takes a while. */
+  add: (path: string) => invoke<Reference[]>('references_add', { path }),
+  note: (name: string, note: string) => invoke<Reference[]>('references_note', { name, note }),
+  remove: (name: string) => invoke<Reference[]>('references_remove', { name }),
+};
+
 /** A file to play and the clip's seconds in it. */
 export type ClipPreview = { file: string; start: number; end: number };
 
