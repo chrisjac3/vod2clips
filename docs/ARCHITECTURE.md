@@ -70,7 +70,7 @@ their own issue and are called out in the PR.
 | VOD status, token usage | `%LOCALAPPDATA%\VOD2Clips\state.db` (SQLite) |
 | Logs | `%LOCALAPPDATA%\VOD2Clips\logs` |
 | Clips | `%USERPROFILE%\Videos\VOD2Clips` (configurable) |
-| Twitch token | Windows Credential Manager, never a file |
+| Twitch token | Windows Credential Manager (macOS: Keychain, Linux: Secret Service), never a file |
 
 ## Cross-cutting rules
 

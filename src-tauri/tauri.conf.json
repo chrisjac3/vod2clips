@@ -62,6 +62,9 @@
         "installMode": "currentUser"
       }
     },
+    "linux": {
+      "deb": { "depends": ["ffmpeg"] }
+    },
     "resources": {
       "../core/pyproject.toml": "core/pyproject.toml",
       "../core/uv.lock": "core/uv.lock",

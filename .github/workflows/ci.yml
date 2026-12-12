@@ -192,7 +192,7 @@ jobs:
           retention-days: 14
 
   linux:
-    name: Linux (clippy, test)
+    name: Linux (clippy, test, deb package)
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -216,6 +216,13 @@ jobs:
         working-directory: src-tauri
       - run: cargo test --locked
         working-directory: src-tauri
+      - run: pnpm tauri build --ci --bundles deb
+      - uses: actions/upload-artifact@v7
+        with:
+          name: vod2clips-linux-${{ github.sha }}
+          path: src-tauri/target/release/bundle/deb/*.deb
+          if-no-files-found: error
+          retention-days: 14
 
   secrets:
     name: Secret scan (gitleaks)
