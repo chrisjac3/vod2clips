@@ -86,7 +86,7 @@ def _by_family(files: list[Path]) -> dict[str, Path]:
 @lru_cache(maxsize=1)
 def installed() -> dict[str, Path]:
     """The fonts installed on this computer by family; read once per process."""
-    return _by_family([f for d in platform.font_dirs() for f in _files(d, 1)])
+    return _by_family([f for d in platform.font_dirs() for f in _files(d, platform.font_depth())])
 
 
 def asset_fonts() -> list[Path]:

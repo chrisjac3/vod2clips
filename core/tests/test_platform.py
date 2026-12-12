@@ -22,6 +22,7 @@ def test_lock_is_exclusive_until_released(tmp_path):
     [
         ("win32", ("Blackmagic Design", "DaVinci Resolve", "Support", "Fusion", "Scripts", "Utility")),
         ("darwin", ("Blackmagic Design", "DaVinci Resolve", "Fusion", "Scripts", "Utility")),
+        ("linux", ("DaVinciResolve", "Fusion", "Scripts", "Utility")),
     ],
 )
 def test_resolve_scripts_folder_only_when_resolve_is_installed(tmp_path, monkeypatch, system, parts):
@@ -29,23 +30,37 @@ def test_resolve_scripts_folder_only_when_resolve_is_installed(tmp_path, monkeyp
     monkeypatch.setenv("APPDATA", str(tmp_path / "Roaming"))
     monkeypatch.setattr(platform.Path, "home", lambda: tmp_path / "home")
     assert platform.resolve_scripts_dir() is None
-    base = tmp_path / "Roaming" if system == "win32" else tmp_path / "home/Library/Application Support"
-    (base / parts[0] / parts[1]).mkdir(parents=True)
+    base = {
+        "win32": tmp_path / "Roaming",
+        "darwin": tmp_path / "home/Library/Application Support",
+        "linux": tmp_path / "home/.local/share",
+    }[system]
+    installed = parts[: parts.index("Fusion")]
+    base.joinpath(*installed).mkdir(parents=True)
     assert platform.resolve_scripts_dir() == base.joinpath(*parts)
 
 
-def test_no_resolve_scripts_folder_on_linux(monkeypatch):
+def test_keep_awake_on_linux_needs_systemd(monkeypatch):
+    started = []
     monkeypatch.setattr(sys, "platform", "linux")
-    assert platform.resolve_scripts_dir() is None
+    monkeypatch.setattr(platform, "_awake", None)
+    monkeypatch.setattr(platform.subprocess, "Popen", lambda cmd, **_: started.append(cmd))
+    monkeypatch.setattr(platform.shutil, "which", lambda _: None)
+    platform.keep_awake()
+    assert started == []
+    monkeypatch.setattr(platform.shutil, "which", lambda name: f"/usr/bin/{name}")
+    platform.keep_awake()
+    assert started[0][0] == "/usr/bin/systemd-inhibit"
+    assert f"--pid={platform.os.getpid()}" in started[0]
 
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="caffeinate is macOS only")
 def test_keep_awake_starts_caffeinate_once_on_macos():
     platform.keep_awake()
-    first = platform._caffeinate
+    first = platform._awake
     assert first is not None and first.poll() is None
     platform.keep_awake()
-    assert platform._caffeinate is first
+    assert platform._awake is first
     out = subprocess.run(
         ["/usr/bin/pgrep", "-f", f"caffeinate -i -w {platform.os.getpid()}"], capture_output=True
     )

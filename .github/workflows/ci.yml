@@ -75,6 +75,22 @@ jobs:
       - run: uv run ruff format --check
       - run: uv run pytest
 
+  core-linux:
+    name: Core on Linux (pytest)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: core
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: core/uv.lock
+      - run: sudo apt-get update && sudo apt-get install --yes ffmpeg
+      - run: uv sync --frozen
+      - run: uv run pytest
+
   licenses:
     name: Dependency licenses
     runs-on: windows-latest

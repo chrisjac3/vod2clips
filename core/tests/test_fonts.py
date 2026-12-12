@@ -50,6 +50,7 @@ def system(tmp_path, tmp_paths, monkeypatch):
     write(sys_dir / "Supplemental" / "Comic.ttf", font_with_names([(3, 1, utf16("Comic Sans MS"))]))
     write(sys_dir / "a" / "b" / "Deep.ttf", font_with_names([(3, 1, utf16("Deep"))]))
     monkeypatch.setattr(platform, "font_dirs", lambda: [sys_dir, tmp_path / "missing"])
+    monkeypatch.setattr(platform, "font_depth", lambda: 1)
     fonts.installed.cache_clear()
     return sys_dir
 
@@ -64,6 +65,11 @@ def test_installed_fonts_are_found_by_family(system, tmp_paths):
     assert fonts.find("Arial") == own
     anton = write(tmp_paths.fonts / "x1.otf", font_with_names([(3, 1, utf16("Anton"))]))
     assert fonts.find("Anton") == anton
+
+
+def test_fonts_two_folders_deep_are_found_on_linux(system, tmp_paths, monkeypatch):
+    monkeypatch.setattr(platform, "font_depth", lambda: 2)
+    assert fonts.find("Deep") == system / "a" / "b" / "Deep.ttf"
 
 
 def test_an_installed_subtitle_font_is_used_and_copied_for_libass(system, tmp_path, cfg):
