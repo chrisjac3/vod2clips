@@ -69,6 +69,14 @@ Templates are Python format strings: `{channel_name}`, `{title_examples}`, `{cha
 `{channel}`, `{clips}`, `{clips_max}`, `{min}`, `{max}` and `{max_sfx}` are filled in, literal
 braces are written as `{{` and `}}`. These keys become part of the app's settings schema (ADR 0004).
 
+## Style references
+
+`vod2clips-core reference --config path\to\config.json --video path\to\video.mp4` analyses a short
+video (up to 10 minutes) on this computer and prints its style profile as JSON: `duration_s`,
+`cuts_per_minute`, `words_per_minute`, `hook` (the words of the first 3 seconds) and `text`. The app
+stores the profiles and passes them as `references` (`[{"note": "...", "profile": {...}}]`); the
+first 5 get their own section in the selection prompt. Without references the prompt stays the same.
+
 ## Transcript corrections
 
 All are optional; with the defaults the transcription stays as it was.
