@@ -9,6 +9,7 @@ describe('run steps (#171)', () => {
     expect(planFor('123', false)).toHaveLength(7);
     expect(planFor('123', true).at(-1)).toBe('select');
     expect(planFor('clip:Slug', false)).not.toContain('select');
+    expect(planFor('file:abc', false)).toEqual(['audio', 'transcribe', 'render']);
   });
 
   it('keeps finished steps as done and counts the current one', () => {

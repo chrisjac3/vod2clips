@@ -20,9 +20,13 @@ const SELECT_ONLY: StageName[] = ['download', 'audio', 'transcribe', 'select'];
 /** A Twitch clip (#136) is the selection itself and keeps nothing to clean up. */
 const TWITCH_CLIP: StageName[] = ['download', 'audio', 'transcribe', 'render', 'resolve'];
 
+/** An own video (#230) only gets subtitles. */
+const OWN_VIDEO: StageName[] = ['audio', 'transcribe', 'render'];
+
 /** The steps a job will go through. */
 export function planFor(jobId: string, selectOnly: boolean): StageName[] {
   if (jobId.startsWith('clip:')) return TWITCH_CLIP;
+  if (jobId.startsWith('file:')) return OWN_VIDEO;
   return selectOnly ? SELECT_ONLY : VOD;
 }
 

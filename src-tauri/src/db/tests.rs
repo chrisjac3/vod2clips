@@ -647,3 +647,19 @@ fn a_twitch_clip_event_becomes_a_clip_of_that_twitch_clip() {
     assert_eq!(clip.source(), ClipSource::TwitchClip);
     assert!(clip.clean_file.is_some());
 }
+
+#[test]
+fn an_own_video_is_sorted_in_by_when_it_got_its_subtitles() {
+    let db = Db::open_in_memory().unwrap();
+    db.upsert_vod("1", "c", "old stream", Some(1_000), Some(60), 1)
+        .unwrap();
+    db.upsert_vod("2", "c", "new stream", Some(3_000), Some(60), 1)
+        .unwrap();
+    for (vod, at) in [("1", 10), ("2", 10), ("file:0123456789abcdef", 2_000)] {
+        db.upsert_clip(&clip(vod, 1, at)).unwrap();
+    }
+    let clips = db.clips().unwrap();
+    let order: Vec<_> = clips.iter().map(|c| c.vod_id.as_str()).collect();
+    assert_eq!(order, ["2", "file:0123456789abcdef", "1"]);
+    assert_eq!(clips[1].source(), ClipSource::OwnVideo);
+}

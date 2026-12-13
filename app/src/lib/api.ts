@@ -165,13 +165,15 @@ export type QueueState =
   | { state: 'stopping'; vod_id: string; select_only?: boolean }
   | { state: 'paused'; reason: string };
 export type Job = {
-  /** The VOD id, or `clip:<slug>` for a Twitch clip. */
+  /** The VOD id, `clip:<slug>` for a Twitch clip or `file:<id>` for an own video (#230). */
   vod_id: string;
   reselect: boolean;
   select_only: boolean;
   clips: number[];
   /** A Twitch clip's title (hook and caption). */
   title: string | null;
+  /** The finished video that only gets subtitles (#230). */
+  source_file: string | null;
 };
 export type JobsSnapshot = { state: QueueState; pending: Job[] };
 export type VodChange = {
@@ -331,7 +333,8 @@ export const logsApi = {
 };
 
 /** What a clip was made from: a VOD highlight or one of the channel's Twitch clips (#136). */
-export type ClipSource = 'vod' | 'twitch_clip';
+/** `own_video`: a finished video that only got subtitles (#230). */
+export type ClipSource = 'vod' | 'twitch_clip' | 'own_video';
 
 export type ClipItem = {
   /** The VOD id, or `clip:<slug>` for a Twitch clip. */
@@ -372,6 +375,8 @@ export const clipsApi = {
   /** `dir` is the clip's `resolve_dir`. */
   openIn: (editor: Editor, dir: string, vodId: string) =>
     invoke('clip_open_in', { editor, package: dir, vodId }),
+  /** Ask for finished videos and queue them for subtitles only (#230); none added when cancelled. */
+  pickOwnVideos: () => invoke<{ snapshot: JobsSnapshot; added: Job[] }>('jobs_pick_own_videos'),
 };
 
 export type AssetKind = 'music' | 'sfx' | 'overlay' | 'font';

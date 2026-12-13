@@ -140,6 +140,24 @@ if (fromTwitch) {
     premiere: true,
   });
 }
+// One finished video that only got subtitles (#230).
+clips.unshift({
+  vod_id: 'file:0123456789abcdef',
+  source: 'own_video',
+  index: 1,
+  title: 'My edit',
+  hook: '',
+  caption: '',
+  start: 0,
+  end: 52,
+  clean_file: 'D:/Clips/2026-12-12_file_My_edit/ohne_musik/My_edit.mp4',
+  music_file: null,
+  created_at: Date.UTC(2026, 11, 12),
+  clean_exists: true,
+  music_exists: false,
+  resolve_dir: null,
+  premiere: false,
+});
 /** A coloured 9:16 placeholder instead of a video frame. */
 const thumb = (path: string) => {
   const hue = [...path].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
@@ -499,6 +517,20 @@ export function installDevMocks() {
         );
       case 'jobs_enqueue_twitch_clips':
         return running;
+      case 'jobs_pick_own_videos':
+        return {
+          snapshot: running,
+          added: [
+            {
+              vod_id: 'file:0123456789abcdef',
+              reselect: false,
+              select_only: false,
+              clips: [],
+              title: null,
+              source_file: 'D:/Videos/My edit.mp4',
+            },
+          ],
+        };
       case 'clip_thumbnail':
         return thumb(String((args as { path: string }).path));
       case 'clip_reveal':

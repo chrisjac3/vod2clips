@@ -272,6 +272,9 @@ export const en = {
   'tclips.keyboard_hint':
     'Arrow keys move between clips, Space selects, Shift+Space selects a range, Ctrl+A selects all.',
   'clips.source.twitch_clip': 'Twitch clip',
+  'clips.source.own_video': 'Own video',
+  'clips.own_video.add': 'Add subtitles to a video',
+  'clips.own_video.queued': 'Queued for subtitles: {n}. The videos appear here when they are done.',
   'clips.length': 'Length',
   'steps.label': 'Steps of this run',
   'steps.count': 'Step {n} of {total}',
@@ -1075,6 +1078,10 @@ export const de: Messages = {
   'tclips.keyboard_hint':
     'Pfeiltasten wechseln zwischen Clips, Leertaste wählt aus, Umschalt+Leertaste wählt einen Bereich, Strg+A wählt alle.',
   'clips.source.twitch_clip': 'Twitch-Clip',
+  'clips.source.own_video': 'Eigenes Video',
+  'clips.own_video.add': 'Untertitel für eigenes Video',
+  'clips.own_video.queued':
+    'Für Untertitel eingereiht: {n}. Die Videos erscheinen hier, sobald sie fertig sind.',
   'clips.length': 'Länge',
   'steps.label': 'Schritte dieses Durchlaufs',
   'steps.count': 'Schritt {n} von {total}',

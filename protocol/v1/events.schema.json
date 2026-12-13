@@ -25,7 +25,7 @@
     "vod": {
       "type": "string",
       "minLength": 1,
-      "description": "Twitch VOD id the event belongs to"
+      "description": "Twitch VOD id the event belongs to, or `file:<id>` for a finished video that only gets subtitles (#230)"
     },
     "clip": {
       "type": "string",

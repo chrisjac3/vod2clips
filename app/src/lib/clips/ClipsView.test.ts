@@ -516,6 +516,65 @@ describe('clips gallery', () => {
     expect(screen.queryByRole('region', { name: 'Shorten or extend' })).toBeNull();
   });
 
+  it('queues own videos for subtitles and marks their clips (#230)', async () => {
+    const user = userEvent.setup();
+    commands.set('settings_load', () => ({ config: { pipeline: {} } }));
+    const job = (id: string, file: string) => ({
+      vod_id: id,
+      reselect: false,
+      select_only: false,
+      clips: [],
+      title: null,
+      source_file: file,
+    });
+    const picked = [job('file:aaaa', 'D:\\Videos\\My edit.mp4'), job('file:bbbb', '/home/x/b.mov')];
+    commands.set('jobs_pick_own_videos', () => ({
+      snapshot: {
+        state: { state: 'running', vod_id: 'file:aaaa', select_only: false },
+        pending: [picked[1]],
+      },
+      added: picked,
+    }));
+    commands.set('clips_list', () => [
+      clip(1, {
+        vod_id: 'file:cccc',
+        source: 'own_video',
+        hook: '',
+        caption: '',
+        start: 0,
+        end: 52,
+      }),
+    ]);
+    render(App);
+    await user.click(await screen.findByRole('button', { name: 'Add subtitles to a video' }));
+    expect(
+      await screen.findByText(
+        'Queued for subtitles: 2. The videos appear here when they are done.',
+      ),
+    ).toBeInTheDocument();
+    expect(queue.titles['file:aaaa']).toBe('My edit.mp4');
+    expect(queue.titles['file:bbbb']).toBe('b.mov');
+    expect(queue.jobs.pending).toHaveLength(1);
+
+    expect(screen.getByText('Own video')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Edit “Clip title 1”' }));
+    expect(screen.getByText('52 s', { selector: 'dd' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Shorten or extend' })).toBeNull();
+  });
+
+  it('offers subtitles for an own video without any clips (#230)', async () => {
+    commands.set('clips_list', () => []);
+    commands.set('jobs_pick_own_videos', () => ({
+      snapshot: { state: { state: 'idle' }, pending: [] },
+      added: [],
+    }));
+    const user = userEvent.setup();
+    render(App);
+    expect(await screen.findByText('No clips yet')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Add subtitles to a video' }));
+    expect(screen.queryByText(/Queued for subtitles/)).toBeNull();
+  });
+
   it('shows an empty state without clips', async () => {
     commands.set('clips_list', () => []);
     render(App);

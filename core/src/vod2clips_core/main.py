@@ -334,6 +334,40 @@ def _run_clip(slug: str, title: str, cfg: dict) -> tuple[int, str]:
         lock.close()
 
 
+def _run_file(path: Path, file_id: str, cfg: dict) -> tuple[int, str]:
+    """Subtitle one finished video (#230); exit code and summary like :func:`_run`."""
+    from . import own_video
+
+    em = events.current()
+    em.vod = own_video.PREFIX + file_id
+    lock = own_video.acquire_lock(file_id)
+    if lock is None:
+        log.warning("%s is being processed by another run", path.name)
+        em.vod = None
+        return 0, "video already running"
+    try:
+        own_video.process_file(path, file_id, cfg)
+        return 0, "1 video subtitled"
+    except events.Cancelled:
+        log.info("Cancelled. %s keeps its transcript if it was finished.", path.name)
+        return EXIT_CANCELLED, "cancelled"
+    except Exception as e:  # noqa: BLE001
+        log.exception("Subtitles for %s failed", path.name)
+        em.error("clip_failed", str(e)[:500], retryable=True)
+        return 1, "subtitles failed"
+    finally:
+        em.vod = None
+        lock.close()
+
+
+def _file_id(text: str) -> str:
+    from .own_video import ID
+
+    if not ID.match(text):
+        raise argparse.ArgumentTypeError(f"not a file id: {text}")
+    return text
+
+
 SECTION_MARGIN = 2  # seconds downloaded around a clip in section mode (#128)
 
 
@@ -442,6 +476,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     ap.add_argument("--twitch-clip", metavar="SLUG", help="render this Twitch clip instead of VODs (#136)")
     ap.add_argument("--title", default="", help="the Twitch clip's title, used as hook and caption")
+    ap.add_argument(
+        "--subtitle-file", type=Path, metavar="PATH", help="only add subtitles to this finished video (#230)"
+    )
+    ap.add_argument(
+        "--file-id", type=_file_id, help="the app's id for --subtitle-file (letters, digits, _ and -)"
+    )
     ap.add_argument("--dry-run", action="store_true", help="only show which VODs would be processed")
     ap.add_argument(
         "--all",
@@ -457,6 +497,11 @@ def main(argv: list[str] | None = None) -> int:
         ap.error("--select-only and --clips exclude each other")
     if args.twitch_clip and (args.vod or args.all or args.reselect or args.dry_run):
         ap.error("--twitch-clip excludes --vod, --all, --reselect and --dry-run")
+
+    if args.subtitle_file and (args.vod or args.all or args.reselect or args.dry_run or args.twitch_clip):
+        ap.error("--subtitle-file excludes --vod, --all, --reselect, --dry-run and --twitch-clip")
+    if bool(args.subtitle_file) != bool(args.file_id):
+        ap.error("--subtitle-file and --file-id go together")
 
     cfg = load_config(args.config)
     if not args.json:
@@ -488,6 +533,8 @@ def _run(args: argparse.Namespace, cfg: dict) -> tuple[int, str]:
         resolve_export.install_script()
     except Exception as e:  # noqa: BLE001
         log.warning("Resolve script not installed: %s", e)
+    if getattr(args, "subtitle_file", None):
+        return _run_file(args.subtitle_file, args.file_id, cfg)  # no overlay or endcard involved
     render.warn_missing_files(cfg)
     if getattr(args, "twitch_clip", None):
         return _run_clip(args.twitch_clip, args.title, cfg)

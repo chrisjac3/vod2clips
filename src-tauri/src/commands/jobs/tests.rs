@@ -236,3 +236,22 @@ fn a_twitch_clip_job_takes_its_title_from_the_list() {
     assert!(!job.select_only && !job.reselect);
     assert_eq!(twitch_clip_job(&clip("")).title, None);
 }
+
+#[test]
+fn an_own_video_run_passes_its_file_and_needs_no_channel() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dirs = dirs(tmp.path());
+    let job = Job::own_video(PathBuf::from("D:/Videos/my clip.mp4"));
+    let cmd = prepare_run(&dirs, &settings(tmp.path(), ""), &job, None).unwrap();
+    let args: Vec<String> = cmd
+        .args
+        .iter()
+        .skip(4)
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect();
+    let id = job.own_video_id().unwrap();
+    assert_eq!(
+        args,
+        ["--subtitle-file", "D:/Videos/my clip.mp4", "--file-id", id]
+    );
+}
