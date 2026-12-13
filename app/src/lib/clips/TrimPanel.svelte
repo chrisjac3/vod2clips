@@ -27,7 +27,14 @@
   } from '../vods/review';
   import TrimTimeline from './TrimTimeline.svelte';
 
-  let { clip }: { clip: ClipItem } = $props();
+  let {
+    clip,
+    dirty = $bindable(false),
+  }: {
+    clip: ClipItem;
+    /** There are edits that were not sent to the renderer yet. */
+    dirty?: boolean;
+  } = $props();
 
   // svelte-ignore state_referenced_locally (the parent keys this panel by clip)
   let start = $state(clip.start);
@@ -94,6 +101,12 @@
   const changed = $derived(
     start !== clip.start || end !== clip.end || hook.trim() !== clip.hook.trim() || wordsChanged,
   );
+  /** The edits as text, to tell whether they are the ones already queued. */
+  const edits = $derived(JSON.stringify([start, end, hook.trim(), words]));
+  let queued = $state('');
+  $effect(() => {
+    dirty = changed && edits !== queued;
+  });
   const problem = $derived.by(() => {
     if (start < 0 || end <= start) return t('clips.trim.order');
     if (limits?.min && length < limits.min) return t('clips.trim.short', { min: limits.min });
@@ -137,6 +150,7 @@
     busy = true;
     error = '';
     notice = '';
+    const sent = edits;
     try {
       const clips = await reviewApi.load(clip.vod_id);
       const c = clips[clip.index - 1];
@@ -151,6 +165,7 @@
       c.hook = hook.trim();
       await reviewApi.save(clip.vod_id, clips);
       await vodsApi.renderClips(clip.vod_id, [clip.index]);
+      queued = sent;
       notice = t('clips.trim.queued');
     } catch (e) {
       error = errorText(e);
@@ -164,52 +179,54 @@
   <h3 id="trim-title" class="text-fg text-sm font-medium">{t('clips.edit.title')}</h3>
   <TrimTimeline bind:start bind:end original={clip} invalid={!!problem} />
   <p class="text-fg-muted text-xs">{t('clips.trim.drag')}</p>
-  {#each [{ edge: 'start', label: t('clips.trim.start'), text: startText }, { edge: 'end', label: t('clips.trim.end'), text: endText }] as row (row.edge)}
-    {@const edge = row.edge as 'start' | 'end'}
-    <div class="flex flex-col gap-1">
-      <label class="text-fg-muted text-xs" for="trim-{edge}">{row.label}</label>
-      <div class="flex items-center gap-1">
-        <button
-          type="button"
-          class="btn-secondary px-2"
-          aria-label={t('clips.trim.earlier', { what: row.label, s: 5 })}
-          onclick={() => nudge(edge, -5)}
-        >
-          −5
-        </button>
-        <button
-          type="button"
-          class="btn-secondary px-2"
-          aria-label={t('clips.trim.earlier', { what: row.label, s: 1 })}
-          onclick={() => nudge(edge, -1)}
-        >
-          −1
-        </button>
-        <input
-          id="trim-{edge}"
-          class="input w-24 px-1 text-center font-mono text-sm"
-          value={row.text}
-          onchange={(e) => typed(edge, e.currentTarget.value)}
-        />
-        <button
-          type="button"
-          class="btn-secondary px-2"
-          aria-label={t('clips.trim.later', { what: row.label, s: 1 })}
-          onclick={() => nudge(edge, 1)}
-        >
-          +1
-        </button>
-        <button
-          type="button"
-          class="btn-secondary px-2"
-          aria-label={t('clips.trim.later', { what: row.label, s: 5 })}
-          onclick={() => nudge(edge, 5)}
-        >
-          +5
-        </button>
+  <div class="flex flex-wrap gap-x-8 gap-y-3">
+    {#each [{ edge: 'start', label: t('clips.trim.start'), text: startText }, { edge: 'end', label: t('clips.trim.end'), text: endText }] as row (row.edge)}
+      {@const edge = row.edge as 'start' | 'end'}
+      <div class="flex flex-col gap-1">
+        <label class="text-fg-muted text-xs" for="trim-{edge}">{row.label}</label>
+        <div class="flex items-center gap-1">
+          <button
+            type="button"
+            class="btn-secondary px-2"
+            aria-label={t('clips.trim.earlier', { what: row.label, s: 5 })}
+            onclick={() => nudge(edge, -5)}
+          >
+            −5
+          </button>
+          <button
+            type="button"
+            class="btn-secondary px-2"
+            aria-label={t('clips.trim.earlier', { what: row.label, s: 1 })}
+            onclick={() => nudge(edge, -1)}
+          >
+            −1
+          </button>
+          <input
+            id="trim-{edge}"
+            class="input w-24 px-1 text-center font-mono text-sm"
+            value={row.text}
+            onchange={(e) => typed(edge, e.currentTarget.value)}
+          />
+          <button
+            type="button"
+            class="btn-secondary px-2"
+            aria-label={t('clips.trim.later', { what: row.label, s: 1 })}
+            onclick={() => nudge(edge, 1)}
+          >
+            +1
+          </button>
+          <button
+            type="button"
+            class="btn-secondary px-2"
+            aria-label={t('clips.trim.later', { what: row.label, s: 5 })}
+            onclick={() => nudge(edge, 5)}
+          >
+            +5
+          </button>
+        </div>
       </div>
-    </div>
-  {/each}
+    {/each}
+  </div>
   <p class="text-fg-muted text-xs tabular-nums">{t('clips.trim.length', { s: length })}</p>
   {#if problem}
     <p role="alert" class="text-danger text-xs">{problem}</p>
