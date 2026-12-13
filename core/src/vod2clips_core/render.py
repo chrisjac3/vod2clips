@@ -266,7 +266,19 @@ def _title_y(layout: str, cfg: dict) -> int:
     return seam_y(layout, cfg)
 
 
-def build_ass(words: list[dict], clip: dict, segments: list[dict], cfg: dict, ass_title: bool = True) -> str:
+def build_ass(
+    words: list[dict],
+    clip: dict,
+    segments: list[dict],
+    cfg: dict,
+    ass_title: bool = True,
+    height: int = H,
+) -> str:
+    """Subtitles (and the fallback title) as ASS for a 1080 pixel wide frame.
+
+    ``height`` is the frame's height at that width: a video that is not 9:16 (#230) keeps its
+    shape, and the subtitles keep their size relative to the width and their relative height.
+    """
     sub, tcfg = cfg["subtitles"], cfg.get("title_overlay", {})
     font = _font(sub["font"])
     size, out = sub["size"], sub["outline"]
@@ -284,7 +296,7 @@ def build_ass(words: list[dict], clip: dict, segments: list[dict], cfg: dict, as
     header = f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: {W}
-PlayResY: {H}
+PlayResY: {height}
 WrapStyle: 0
 ScaledBorderAndShadow: yes
 
@@ -317,7 +329,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             cur.append(w)
         if cur:
             chunks.append(cur)
-        hl, y = _bgr(sub["highlight_color"]), sub["y"]
+        hl, y = _bgr(sub["highlight_color"]), round(sub["y"] * height / H)
         upper = sub.get("uppercase", True)
         font_file = _font_file(font)
         events = []

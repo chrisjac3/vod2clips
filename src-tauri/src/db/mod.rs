@@ -11,7 +11,7 @@ use std::path::Path;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 
-pub use clips::{Clip, ClipSource};
+pub use clips::{Clip, ClipSource, OWN_VIDEO_PREFIX};
 pub use twitch_clips::{TWITCH_CLIP_PREFIX, TwitchClip, TwitchClipInfo, twitch_clip_slug};
 pub use usage::{TimeRange, UsageRow, UsageTotals};
 pub use usage_import::{ImportReport, UsageSummary};

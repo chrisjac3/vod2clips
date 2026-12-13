@@ -1,10 +1,14 @@
 //! Finished clips, one row per `clip_done` event of the core. Rendering a VOD again replaces its
-//! rows by index. A clip made from a Twitch clip (#136) has `vod_id = "clip:<slug>"`.
+//! rows by index. A clip made from a Twitch clip (#136) has `vod_id = "clip:<slug>"`, a finished
+//! video that only got subtitles (#230) `vod_id = "file:<id>"`.
 
 use rusqlite::params;
 use serde::Serialize;
 
 use super::{Db, Result, TWITCH_CLIP_PREFIX, twitch_clip_slug};
+
+/// Prefix of a finished video's id (#230) in the queue and in the `clips` table.
+pub const OWN_VIDEO_PREFIX: &str = "file:";
 use crate::protocol::{Envelope, Event};
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -35,6 +39,8 @@ pub enum ClipSource {
     Vod,
     /// One of the channel's Twitch clips (#136).
     TwitchClip,
+    /// A finished video of the user's that only got subtitles (#230).
+    OwnVideo,
 }
 
 impl Clip {
@@ -42,6 +48,8 @@ impl Clip {
     pub fn source(&self) -> ClipSource {
         if twitch_clip_slug(&self.vod_id).is_some() {
             ClipSource::TwitchClip
+        } else if self.vod_id.starts_with(OWN_VIDEO_PREFIX) {
+            ClipSource::OwnVideo
         } else {
             ClipSource::Vod
         }
@@ -123,7 +131,8 @@ impl Db {
         Ok(())
     }
 
-    /// Clips, newest VOD or Twitch clip first and in their order within a VOD.
+    /// Clips, newest VOD or Twitch clip first and in their order within a VOD; an own video counts
+    /// from when it got its subtitles.
     ///
     /// # Errors
     /// SQLite errors.
@@ -134,7 +143,7 @@ impl Db {
              FROM clips c
              LEFT JOIN vods v ON v.id = c.vod_id
              LEFT JOIN twitch_clips t ON 'clip:' || t.slug = c.vod_id
-             ORDER BY COALESCE(v.created_at, t.created_at, 0) DESC, c.vod_id DESC, c.idx",
+             ORDER BY COALESCE(v.created_at, t.created_at, c.created_at) DESC, c.vod_id DESC, c.idx",
         )?;
         let rows = stmt.query_map([], |r| {
             Ok(Clip {

@@ -10,12 +10,18 @@
 //!
 //! A Twitch clip (#136) is a job too: its id is `clip:<slug>` (see [`Job::twitch_clip`]) and its
 //! status changes go to the `twitch_clips` table. It has no selection and no review.
+//!
+//! A finished video that only gets subtitles (#230) is a job with the id `file:<id>` (see
+//! [`Job::own_video`]). It has no row of its own; only its clip is saved.
 
 use std::collections::VecDeque;
+use std::path::PathBuf;
 
 use serde::Serialize;
 
-use crate::db::{self, Db, TWITCH_CLIP_PREFIX, VodStatus, twitch_clip_slug};
+use sha2::{Digest, Sha256};
+
+use crate::db::{self, Db, OWN_VIDEO_PREFIX, TWITCH_CLIP_PREFIX, VodStatus, twitch_clip_slug};
 use crate::protocol::{Envelope, Event};
 
 /// Exit code of a core run that was cancelled (`EXIT_CANCELLED` in `main.py`).
@@ -34,6 +40,8 @@ pub struct Job {
     pub clips: Vec<u32>,
     /// A Twitch clip's title, used as its hook and caption (`--title`).
     pub title: Option<String>,
+    /// The finished video that only gets subtitles (`--subtitle-file`, #230).
+    pub source_file: Option<PathBuf>,
 }
 
 impl Job {
@@ -53,6 +61,26 @@ impl Job {
             title,
             ..Self::new(format!("{TWITCH_CLIP_PREFIX}{slug}"))
         }
+    }
+
+    /// Add subtitles to the finished video `file` (#230). The id comes from the path, so the
+    /// same file is one job and one clip in the gallery.
+    #[must_use]
+    pub fn own_video(file: PathBuf) -> Self {
+        let hash = Sha256::digest(file.to_string_lossy().as_bytes());
+        Self {
+            source_file: Some(file),
+            ..Self::new(format!(
+                "{OWN_VIDEO_PREFIX}{}",
+                &crate::runtime::hex(&hash)[..16]
+            ))
+        }
+    }
+
+    /// The core's `--file-id` if this job subtitles a finished video.
+    #[must_use]
+    pub fn own_video_id(&self) -> Option<&str> {
+        self.vod_id.strip_prefix(OWN_VIDEO_PREFIX)
     }
 
     /// The slug if this job renders a Twitch clip.
@@ -279,6 +307,9 @@ impl Queue {
 /// SQLite errors.
 pub fn apply(db: &Db, changes: &[Change], now: i64) -> db::Result<()> {
     for c in changes {
+        if c.vod_id.starts_with(OWN_VIDEO_PREFIX) {
+            continue; // no status of its own
+        }
         let (error, out_dir) = (c.error.as_deref(), c.out_dir.as_deref());
         let known = match twitch_clip_slug(&c.vod_id) {
             Some(slug) => db.set_twitch_clip_status(slug, c.status, error, out_dir, now)?,

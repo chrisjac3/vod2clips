@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Clapperboard, ListChecks, Pencil } from '@lucide/svelte';
+  import { Captions, Clapperboard, ListChecks, Pencil } from '@lucide/svelte';
   import { onMount, tick } from 'svelte';
 
   import {
@@ -26,6 +26,7 @@
   /** The clip open in the editor (#226). */
   let editing = $state<ClipItem | null>(null);
   let error = $state('');
+  let notice = $state('');
   let list = $state<HTMLUListElement>();
   /** VODs whose selection waits for the review: their clips are rendered only after it (#168). */
   let waiting = $state<Vod[]>([]);
@@ -102,6 +103,23 @@
     list?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus();
   }
 
+  /** Finished videos that only get subtitles (#230), queued like any job. */
+  async function addSubtitles() {
+    error = '';
+    notice = '';
+    try {
+      const { snapshot, added } = await clipsApi.pickOwnVideos();
+      queue.jobs = snapshot;
+      for (const job of added) {
+        const file = job.source_file ?? '';
+        queue.titles[job.vod_id] = file.split(/[\\/]/).pop() || job.vod_id;
+      }
+      if (added.length) notice = t('clips.own_video.queued', { n: added.length });
+    } catch (e) {
+      error = errorText(e);
+    }
+  }
+
   const seconds = (c: ClipItem) => Math.round(c.end - c.start);
   const dateFormat = $derived(new Intl.DateTimeFormat(i18n.locale, { dateStyle: 'medium' }));
 
@@ -132,6 +150,24 @@
   <p role="alert" class="text-danger mb-4 text-sm break-words">{error}</p>
 {/if}
 
+<div class="mb-4 flex flex-wrap items-center gap-3">
+  <p class="text-fg-muted min-w-0 flex-1 text-sm">
+    {#if notice}
+      <span role="status">{notice}</span>
+    {:else if clips?.length}
+      {t('clips.edit.hint')}
+    {/if}
+  </p>
+  <button
+    type="button"
+    class="btn-secondary inline-flex items-center gap-1.5"
+    onclick={addSubtitles}
+  >
+    <Captions size={16} aria-hidden="true" />
+    {t('clips.own_video.add')}
+  </button>
+</div>
+
 {#if clips && clips.length === 0 && waiting.length}
   <EmptyState
     icon={ListChecks}
@@ -160,7 +196,6 @@
       <button type="button" class="btn-secondary shrink-0" onclick={review}>{reviewLabel}</button>
     </div>
   {/if}
-  <p class="text-fg-muted mb-4 text-sm">{t('clips.edit.hint')}</p>
   <ul
     bind:this={list}
     class="grid auto-rows-min grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-4"
@@ -203,9 +238,9 @@
             <p class="text-fg line-clamp-2 text-sm font-medium">{clip.title}</p>
             <p class="text-fg-muted mt-0.5 text-xs">
               {dateFormat.format(clip.created_at)} ·
-              {#if clip.source === 'twitch_clip'}
+              {#if clip.source !== 'vod'}
                 <span class="bg-surface text-accent-text rounded px-1 py-0.5 whitespace-nowrap">
-                  {t('clips.source.twitch_clip')}
+                  {t(`clips.source.${clip.source}`)}
                 </span>
               {:else}
                 {t('clips.number', { n: clip.index })}

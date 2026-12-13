@@ -124,6 +124,45 @@ pub async fn jobs_enqueue_twitch_clips(
     Ok(jobs.snapshot())
 }
 
+/// Ask for finished videos and add subtitles to them (#230) after the jobs already waiting.
+/// Returns the queue and the jobs added, so the UI can name them; nothing when cancelled.
+#[tauri::command]
+pub async fn jobs_pick_own_videos(
+    app: tauri::AppHandle,
+    jobs: tauri::State<'_, Arc<Jobs>>,
+) -> Result<OwnVideos, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.dialog()
+        .file()
+        .add_filter("Video", &["mp4", "mov", "mkv", "webm", "m4v"])
+        .pick_files(move |files| {
+            let paths: Vec<PathBuf> = files
+                .unwrap_or_default()
+                .into_iter()
+                .filter_map(|f| f.into_path().ok())
+                .collect();
+            let _ = tx.send(paths);
+        });
+    let added: Vec<Job> = rx
+        .await
+        .unwrap_or_default()
+        .into_iter()
+        .map(Job::own_video)
+        .collect();
+    jobs.enqueue(added.clone());
+    Ok(OwnVideos {
+        snapshot: jobs.snapshot(),
+        added,
+    })
+}
+
+#[derive(serde::Serialize)]
+pub struct OwnVideos {
+    snapshot: Snapshot,
+    added: Vec<Job>,
+}
+
 fn twitch_clip_job(clip: &TwitchClip) -> Job {
     let title = Some(clip.title.trim().to_owned()).filter(|t| !t.is_empty());
     Job::twitch_clip(&clip.slug, title)
@@ -301,7 +340,8 @@ fn prepare_run(
     if let Some(problem) = settings.problems.first() {
         return Err(format!("the settings need attention first: {problem}"));
     }
-    if settings.config.pipeline.channel.trim().is_empty() {
+    let own_video = job.own_video_id().zip(job.source_file.as_deref());
+    if own_video.is_none() && settings.config.pipeline.channel.trim().is_empty() {
         return Err("no Twitch channel is set".into());
     }
     if !dirs.core_exe.is_file() {
@@ -327,7 +367,13 @@ fn prepare_run(
 
     let mut args: Vec<OsString> = ["run", "--json", "--config"].map(OsString::from).to_vec();
     args.push(config_file.into_os_string());
-    if let Some(slug) = job.twitch_clip_slug() {
+    if let Some((id, file)) = own_video {
+        args.extend([
+            OsString::from("--subtitle-file"),
+            file.as_os_str().to_owned(),
+        ]);
+        args.extend(["--file-id", id].map(OsString::from));
+    } else if let Some(slug) = job.twitch_clip_slug() {
         args.extend(["--twitch-clip", slug].map(OsString::from));
         if let Some(title) = job.title.as_deref().filter(|t| !t.trim().is_empty()) {
             args.extend(["--title", title].map(OsString::from));

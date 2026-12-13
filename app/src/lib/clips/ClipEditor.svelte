@@ -172,7 +172,7 @@
           <dd class="text-fg mb-2">{clip.hook || '—'}</dd>
           <dt class="text-fg-muted text-xs">{t('clips.caption')}</dt>
           <dd class="text-fg mb-2 whitespace-pre-wrap">{clip.caption || '—'}</dd>
-          {#if clip.source === 'twitch_clip'}
+          {#if clip.source !== 'vod'}
             <dt class="text-fg-muted text-xs">{t('clips.length')}</dt>
             <dd class="text-fg tabular-nums">{seconds} s</dd>
           {:else}

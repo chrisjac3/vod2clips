@@ -444,3 +444,31 @@ fn a_twitch_clip_run_is_done_after_its_vod_done_event() {
         }
     );
 }
+
+#[test]
+fn an_own_video_job_is_named_by_its_path_and_keeps_no_status() {
+    let db = Db::open_in_memory().unwrap();
+    let file = PathBuf::from("D:/Videos/my clip.mp4");
+    let job = Job::own_video(file.clone());
+    assert!(job.vod_id.starts_with("file:"), "{}", job.vod_id);
+    assert_eq!(job.own_video_id().map(str::len), Some(16));
+    assert_eq!(job.source_file.as_deref(), Some(file.as_path()));
+    assert_eq!(
+        Job::own_video(file).vod_id,
+        job.vod_id,
+        "same file, same job"
+    );
+    assert_ne!(
+        Job::own_video("D:/Videos/other.mp4".into()).vod_id,
+        job.vod_id
+    );
+    assert_eq!(Job::new("1").own_video_id(), None);
+
+    let mut q = Queue::default();
+    let queued = q.enqueue(job.clone()).unwrap();
+    assert!(q.enqueue(job).is_none(), "the same file waits only once");
+    apply(&db, &[queued], 1).unwrap();
+    apply(&db, &[q.start_next().unwrap().1], 2).unwrap();
+    apply(&db, &q.finish(Outcome::Done { out_dir: None }), 3).unwrap();
+    assert!(db.vods("c").unwrap().is_empty(), "no VOD row is made");
+}
