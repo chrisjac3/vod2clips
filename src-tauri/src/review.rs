@@ -58,6 +58,9 @@ pub struct ReviewClip {
     /// Not rendered (#169): kept in the selection so it can be taken back.
     #[serde(default)]
     pub discarded: bool,
+    /// Length of the Twitch clip the clip comes from (#237); read only. The end cannot go past it.
+    #[serde(default)]
+    pub source_seconds: Option<f64>,
 }
 
 /// `vod_id` is a Twitch VOD id (digits only), so it is safe as a folder name.
@@ -196,6 +199,7 @@ fn from_json(c: &Value, transcript: &[Word]) -> Result<ReviewClip, String> {
         words: own.unwrap_or_else(|| words_in(transcript, start, end)),
         cut_seconds: num("cut_seconds"),
         discarded: c.get("discarded").and_then(Value::as_bool) == Some(true),
+        source_seconds: num("source_seconds"),
     })
 }
 

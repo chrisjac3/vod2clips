@@ -209,7 +209,7 @@
         {#if notice}
           <p role="status" class="text-fg-muted text-xs">{notice}</p>
         {/if}
-        {#if clip.source === 'vod'}
+        {#if clip.source === 'vod' || clip.source === 'twitch_clip'}
           {#key clip.created_at}
             <TrimPanel {clip} bind:dirty />
           {/key}

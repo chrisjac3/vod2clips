@@ -228,3 +228,25 @@ fn a_preview_plays_the_local_vod_or_a_section_around_the_clip() {
         );
     }
 }
+
+#[test]
+fn a_twitch_clip_keeps_its_source_length() {
+    let dir = vod_dir();
+    let mut sel = stored(dir.path());
+    sel.truncate(1);
+    sel[0]["source_seconds"] = json!(31.0);
+    std::fs::write(
+        dir.path().join("selection.json"),
+        Value::Array(sel).to_string(),
+    )
+    .unwrap();
+    let mut clips = load(dir.path()).unwrap();
+    assert_eq!(clips[0].source_seconds, Some(31.0));
+    clips[0].source_seconds = Some(99.0); // read only: the core owns it
+    clips[0].end = 9.0;
+    save(dir.path(), &clips).unwrap();
+    let again = stored(dir.path());
+    assert_eq!(again[0]["source_seconds"], json!(31.0));
+    assert_eq!(again[0]["end"], json!(9.0));
+    assert!(load(vod_dir().path()).unwrap()[0].source_seconds.is_none());
+}

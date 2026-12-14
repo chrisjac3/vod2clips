@@ -63,6 +63,14 @@ pub async fn jobs_render_clips(
     if clips.is_empty() || clips.contains(&0) {
         return Err("no clips to render".into());
     }
+    if let Some(slug) = crate::db::twitch_clip_slug(&vod_id) {
+        // A Twitch clip is one clip; its edited selection is rendered again (#237).
+        if !super::valid_slug(slug) {
+            return Err(format!("not a Twitch clip: {slug}"));
+        }
+        jobs.enqueue([Job::new(vod_id)]);
+        return Ok(jobs.snapshot());
+    }
     jobs.enqueue([Job {
         clips,
         ..Job::new(vod_id)

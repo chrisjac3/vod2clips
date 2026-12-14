@@ -47,6 +47,8 @@ def selection(slug: str, title: str, length: float, cfg: dict) -> dict:
         "overlay": hook[:60],
         "caption": hook,
         "reason": "Twitch clip",
+        # The editor may shorten the clip, but not past its source (#237)
+        "source_seconds": round(length, 2),
         "music": "",
         "music_path": "",
         "sfx_paths": [],
@@ -129,6 +131,11 @@ def process_clip(slug: str, cfg: dict, title: str = "") -> Path:
         write_json(sel_file, [clip])
     else:
         em.stage("select", "skip")
+        # Edited in the app (#237): stay inside the Twitch clip, remember its length
+        clip["source_seconds"] = round(length, 2)
+        clip["end"] = round(min(clip["end"], length), 2)
+        clip["start"] = round(min(max(0.0, clip["start"]), max(0.0, clip["end"] - 1)), 2)
+        write_json(sel_file, [clip])
     em.check_cancel()
 
     out_dir = output_dir(slug)
@@ -146,7 +153,8 @@ def process_clip(slug: str, cfg: dict, title: str = "") -> Path:
     # A Twitch clip is short: clip_min_seconds must not stop the jump cuts from shortening it.
     ccfg = {**cfg, "clip_min_seconds": min(cfg["clip_min_seconds"], length / 2)}
     peaks = analyze.peak_seconds(loud, None, 0) if cuts.settings(cfg)["enabled"] else set()
-    src, rc, rwords, pieces = _apply_cuts(video, clip, words, loud, peaks, work, ccfg)
+    # Subtitle words edited in the app replace the transcript's (#237)
+    src, rc, rwords, pieces = _apply_cuts(video, clip, clip.get("words") or words, loud, peaks, work, ccfg)
     rendered = render.render_clip(
         src, rc, rwords, clean, work, cfg, progress=lambda pct: em.progress("render", pct)
     )

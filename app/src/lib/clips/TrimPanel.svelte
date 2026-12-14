@@ -107,9 +107,17 @@
   $effect(() => {
     dirty = changed && edits !== queued;
   });
+  /** A Twitch clip can only be shortened (#237): its own length, else the rendered end. */
+  const sourceEnd = $derived(
+    clip.source === 'twitch_clip' ? (stored?.source_seconds ?? clip.end) : undefined,
+  );
   const problem = $derived.by(() => {
     if (start < 0 || end <= start) return t('clips.trim.order');
-    if (limits?.min && length < limits.min) return t('clips.trim.short', { min: limits.min });
+    if (sourceEnd !== undefined && end > sourceEnd + 0.01)
+      return t('clips.trim.source', { max: sourceEnd });
+    // A Twitch clip may be shorter than the minimum length from the start
+    if (limits?.min && sourceEnd === undefined && length < limits.min)
+      return t('clips.trim.short', { min: limits.min });
     if (limits?.max && length > limits.max) return t('clips.trim.long', { max: limits.max });
     return '';
   });
@@ -177,10 +185,10 @@
 
 <section aria-labelledby="trim-title" class="border-line flex flex-col gap-3 border-t pt-3">
   <h3 id="trim-title" class="text-fg text-sm font-medium">{t('clips.edit.title')}</h3>
-  <TrimTimeline bind:start bind:end original={clip} invalid={!!problem} />
+  <TrimTimeline bind:start bind:end original={clip} length={sourceEnd} invalid={!!problem} />
   <p class="text-fg-muted text-xs">{t('clips.trim.drag')}</p>
   <div class="flex flex-wrap gap-x-8 gap-y-3">
-    {#each [{ edge: 'start', label: t('clips.trim.start'), text: startText }, { edge: 'end', label: t('clips.trim.end'), text: endText }] as row (row.edge)}
+    {#each [{ edge: 'start', label: t(sourceEnd === undefined ? 'clips.trim.start' : 'clips.trim.start_clip'), text: startText }, { edge: 'end', label: t(sourceEnd === undefined ? 'clips.trim.end' : 'clips.trim.end_clip'), text: endText }] as row (row.edge)}
       {@const edge = row.edge as 'start' | 'end'}
       <div class="flex flex-col gap-1">
         <label class="text-fg-muted text-xs" for="trim-{edge}">{row.label}</label>

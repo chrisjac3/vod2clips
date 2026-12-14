@@ -54,6 +54,7 @@ def test_selection_uses_a_real_title_as_hook(cfg, title, hook, name):
 def test_selection_is_capped_at_the_maximum_clip_length(cfg):
     c = twitch_clip.selection(SLUG, "", 59.5, dict(cfg, clip_max_seconds=45))
     assert c["end"] == 45
+    assert c["source_seconds"] == 59.5
 
 
 @pytest.fixture
@@ -191,6 +192,35 @@ def test_a_clip_without_speech_does_not_ask_the_ai(config, fake_clip, monkeypatc
     )
     assert cli(["run", "--config", str(config), "--twitch-clip", SLUG, "--json"]) == 0
     assert "stage:select:skip" in kinds(parse(capsys.readouterr().out))
+
+
+def test_a_clip_shortened_in_the_app_is_rendered_with_its_edits(
+    config, fake_clip, tmp_path, monkeypatch, capsys
+):
+    data = tmp_path / "data" / "clips" / SLUG
+    data.mkdir(parents=True)
+    words = [{"start": 6.0, "end": 6.5, "word": " edited"}]
+    clip = twitch_clip.selection(SLUG, "Big moment", 31.0, {"clip_max_seconds": 60})
+    (data / "selection.json").write_text(
+        json.dumps([{**clip, "start": 5.0, "end": 40.0, "words": words}]), encoding="utf-8"
+    )
+    seen = []
+    render_clip = render.render_clip
+
+    def spy(video, clip, words, *a, **k):
+        seen.append(words)
+        return render_clip(video, clip, words, *a, **k)
+
+    monkeypatch.setattr(render, "render_clip", spy)
+    assert cli(["run", "--config", str(config), "--twitch-clip", SLUG, "--json"]) == 0
+    evs = parse(capsys.readouterr().out)
+    done = next(e for e in evs if e["type"] == "clip_done")
+    # The end is kept inside the Twitch clip; the edited words are used
+    assert (done["start"], done["end"]) == (5.0, 31.0)
+    assert fake_clip["render"][-1][2:4] == (5.0, 31.0)
+    assert seen == [words]
+    stored = json.loads((data / "selection.json").read_text(encoding="utf-8"))[0]
+    assert (stored["end"], stored["source_seconds"]) == (31.0, 31.0)
 
 
 def test_a_failed_twitch_clip_reports_an_error(config, fake_clip, monkeypatch, capsys):

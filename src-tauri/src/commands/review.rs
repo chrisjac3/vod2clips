@@ -3,16 +3,23 @@
 use std::path::PathBuf;
 
 use super::setup;
+use crate::db::twitch_clip_slug;
 use crate::platform;
 use crate::review::{self, ReviewClip};
 
+/// The data folder of a VOD, or of a Twitch clip (`clip:<slug>`, #237).
 fn vod_dir(vod_id: &str) -> Result<PathBuf, String> {
+    let data = || setup::data_dir(platform::current().as_ref()).map(|d| d.join("data"));
+    if let Some(slug) = twitch_clip_slug(vod_id) {
+        if !super::valid_slug(slug) {
+            return Err(format!("not a Twitch clip: {slug}"));
+        }
+        return Ok(data()?.join("clips").join(slug));
+    }
     if !review::valid_vod_id(vod_id) {
         return Err(format!("not a VOD id: {vod_id}"));
     }
-    Ok(setup::data_dir(platform::current().as_ref())?
-        .join("data")
-        .join(vod_id))
+    Ok(data()?.join(vod_id))
 }
 
 /// The selected clips of a VOD with their subtitle words.
