@@ -107,6 +107,9 @@
     {/each}
   </div>
 </fieldset>
+{#if provider !== 'local'}
+  <p class="text-fg-muted mb-3 text-sm">{t('wizard.claude.cli_hint', { name })}</p>
+{/if}
 {#if provider === 'local'}
   <p class="text-fg-muted mb-3 text-sm">{t('wizard.claude.local_hint')}</p>
   <label class="text-fg mb-1 block text-sm" for="ai-url">
