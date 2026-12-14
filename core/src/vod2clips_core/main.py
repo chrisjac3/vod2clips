@@ -9,6 +9,8 @@ run at the next safe point.
 """
 
 import argparse
+import hashlib
+import json
 import math
 import re
 import shutil
@@ -255,6 +257,19 @@ def process_vod(
         clip_progress(0)
         highlights.resolve_assets(c)
         highlights.ensure_music(c, cfg)
+        key, info_file = _video_key(c, cfg), d / "rendered" / f"{Path(name).stem}.json"
+        if only and both and _remix(c, key, info_file, clean_dir / name, music_dir / name, cfg):
+            notes.append(_note(name, c))
+            em.clip_done(
+                index=i,
+                title=c.get("title", ""),
+                hook=c.get("overlay", ""),
+                caption=c.get("caption", ""),
+                start=c["start"],
+                end=c["end"],
+                files=[str(f.resolve()) for f in (clean_dir / name, music_dir / name) if f.exists()],
+            )
+            continue
         log.info("Render %s (%s - %s)", name, hms(c["start"]), hms(c["end"]))
         work = d / "work" / f"{i:02d}"
         clean = clean_dir / name if both else work / "clean.mp4"
@@ -265,8 +280,22 @@ def process_vod(
             source, c_loud, c_peaks, rc0 = video, loud, peaks, c
         src, rc, rwords, pieces = _apply_cuts(source, rc0, clip_words, c_loud, c_peaks, work, cfg)
         segments = render.render_clip(src, rc, rwords, clean, work, cfg, progress=clip_progress)
-        if not render.add_music(clean, rc, music_dir / name, cfg) and not both:
+        if render.add_music(clean, rc, music_dir / name, cfg):
+            pass
+        elif both:
+            (music_dir / name).unlink(missing_ok=True)  # no music any more (#223): no stale version
+        else:
             shutil.copy2(clean, music_dir / name)
+        write_json(
+            info_file,
+            {
+                "key": key,
+                "base_start": rc0["start"],
+                "start": rc["start"],
+                "end": rc["end"],
+                "pieces": pieces,
+            },
+        )
         if cfg.get("resolve_export", {}).get("enabled", False):
             try:
                 packages.append(
@@ -438,6 +467,50 @@ def _apply_cuts(video: Path, c: dict, words: list[dict], loud, peaks: set[int], 
     )
     rc, rwords = cuts.remap(c, words, pieces)
     return cuts.cut_source(video, pieces, work / "cut.mkv"), rc, rwords, pieces
+
+
+# Fields of a clip that only change its music and effects, or nothing in the video at all
+_AUDIO_ONLY = {
+    "music",
+    "music_path",
+    "no_music",
+    "sfx_paths",
+    "caption",
+    "reason",
+    "cut_seconds",
+    "discarded",
+}
+
+
+def _video_key(c: dict, cfg: dict) -> str:
+    """Everything the clip's picture and own sound depend on, but not its music and effects (#223)."""
+    clip = {k: v for k, v in c.items() if k not in _AUDIO_ONLY}
+    conf = {k: v for k, v in cfg.items() if k not in ("audio", "resolve_export")}
+    text = json.dumps([clip, conf], sort_keys=True, default=str)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _remix(c: dict, key: str, info_file: Path, clean: Path, out: Path, cfg: dict) -> bool:
+    """Only the music or effects changed: mix them again onto the clean version (#223).
+
+    Saves downloading the section and encoding the video again. False when the video itself
+    must be rendered: other changes, no clean version, or a Resolve package (it holds the music).
+    """
+    info = read_json(info_file)
+    if not info or info.get("key") != key or not clean.exists():
+        return False
+    if cfg.get("resolve_export", {}).get("enabled", False):
+        return False
+    if info.get("pieces"):
+        rc, _ = cuts.remap({**c, "start": info["base_start"]}, [], [tuple(p) for p in info["pieces"]])
+    else:
+        length = info["end"] - info["start"]
+        sfx = [x for x in c.get("sfx_paths") or [] if x["at"] < length]
+        rc = {**c, "start": info["start"], "end": info["end"], "sfx_paths": sfx}
+    log.info("Only music or effects changed: mixing %s again", out.name)
+    if not render.add_music(clean, rc, out, cfg):
+        out.unlink(missing_ok=True)
+    return True
 
 
 def _note(name: str, c: dict) -> str:

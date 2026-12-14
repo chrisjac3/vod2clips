@@ -172,7 +172,11 @@ def process_clip(slug: str, cfg: dict, title: str = "") -> Path:
     rendered = render.render_clip(
         src, rc, rwords, clean, work, cfg, progress=lambda pct: em.progress("render", pct)
     )
-    if not render.add_music(clean, rc, music_dir / name, cfg) and not both:
+    if render.add_music(clean, rc, music_dir / name, cfg):
+        pass
+    elif both:
+        (music_dir / name).unlink(missing_ok=True)  # no music any more (#223): no stale version
+    else:
         shutil.copy2(clean, music_dir / name)
     em.stage("render", "end")
     if cfg.get("resolve_export", {}).get("enabled", False):
