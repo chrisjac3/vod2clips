@@ -6,6 +6,7 @@
 
   import {
     assetNames,
+    assetPaths,
     assetsApi,
     errorText,
     reviewApi,
@@ -27,7 +28,9 @@
     subtitleChunks,
     wordsText,
   } from '../vods/review';
+  import { listen } from './listen.svelte';
   import MusicSelect from './MusicSelect.svelte';
+  import SfxList from './SfxList.svelte';
   import TrimTimeline from './TrimTimeline.svelte';
 
   let {
@@ -62,12 +65,20 @@
   /** The music as chosen here (#223); starts as stored. */
   let music = $state({ name: '', none: false });
   let tracks = $state<string[]>([]);
+  let effectNames = $state<string[]>([]);
+  let paths = $state<Record<string, string>>({});
+  /** The sound effects as edited here (#223); start as stored. */
+  let effects = $state<ReviewClip['sfx']>([]);
 
   onMount(async () => {
     void previewFonts.refresh();
     assetsApi
       .list()
-      .then((view) => (tracks = assetNames(view, 'music')))
+      .then((view) => {
+        tracks = assetNames(view, 'music');
+        effectNames = assetNames(view, 'sfx');
+        paths = assetPaths(view);
+      })
       .catch(() => {}); // the stored track still shows
     try {
       pipeline = (await setupApi.settingsLoad()).config.pipeline as Record<string, unknown>;
@@ -82,6 +93,7 @@
       stored = (await reviewApi.load(clip.vod_id))[clip.index - 1] ?? null;
       useWords(stored?.words ?? []);
       music = { name: stored?.music ?? '', none: !!stored?.no_music };
+      effects = $state.snapshot(stored?.sfx ?? []);
     } catch {
       stored = null; // the text fields stay hidden; the times can still be changed
     }
@@ -106,6 +118,9 @@
   const musicChanged = $derived(
     !!stored && (music.name !== (stored.music ?? '') || music.none !== !!stored.no_music),
   );
+  const sfxChanged = $derived(
+    !!stored && JSON.stringify(effects) !== JSON.stringify(stored.sfx ?? []),
+  );
   const wordsChanged = $derived(
     !!stored && JSON.stringify(words) !== JSON.stringify(stored.words ?? []),
   );
@@ -117,10 +132,11 @@
       end !== clip.end ||
       hook.trim() !== clip.hook.trim() ||
       wordsChanged ||
-      musicChanged,
+      musicChanged ||
+      sfxChanged,
   );
   /** The edits as text, to tell whether they are the ones already queued. */
-  const edits = $derived(JSON.stringify([start, end, hook.trim(), words, music]));
+  const edits = $derived(JSON.stringify([start, end, hook.trim(), words, music, effects]));
   let queued = $state('');
   $effect(() => {
     dirty = changed && edits !== queued;
@@ -137,8 +153,11 @@
     if (limits?.min && sourceEnd === undefined && length < limits.min)
       return t('clips.trim.short', { min: limits.min });
     if (limits?.max && length > limits.max) return t('clips.trim.long', { max: limits.max });
+    if (effects.some((s) => s.at >= length)) return t('clips.trim.sfx_outside');
     return '';
   });
+  // Closing the editor stops a track that is playing
+  $effect(() => () => listen.stop());
 
   function nudge(edge: 'start' | 'end', by: number) {
     if (edge === 'start') start = Math.max(0, round1(start + by));
@@ -193,6 +212,7 @@
         c.music = music.name;
         c.no_music = music.none;
       }
+      if (sfxChanged) c.sfx = $state.snapshot(effects);
       await reviewApi.save(clip.vod_id, clips);
       await vodsApi.renderClips(clip.vod_id, [clip.index]);
       queued = sent;
@@ -271,8 +291,10 @@
       music={music.name}
       noMusic={music.none}
       {tracks}
+      {paths}
       onchange={(name, none) => (music = { name, none })}
     />
+    <SfxList {effects} names={effectNames} {paths} onchange={() => (effects = [...effects])} />
     <label class="flex flex-col gap-1 text-xs">
       <span class="text-fg-muted">{t('clips.edit.subtitles')}</span>
       <textarea class="input min-h-20 text-sm" bind:value={text}></textarea>
