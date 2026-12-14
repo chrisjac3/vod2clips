@@ -118,8 +118,9 @@ impl Default for Pipeline {
             endcard: String::new(),
             denoise: Denoise::default(),
             overlay: Overlay::default(),
+            // Most users never open a video editor; the package costs time and space (#235).
             resolve_export: Toggle {
-                enabled: true,
+                enabled: false,
                 extra: Extra::new(),
             },
             prompt: PromptStyle::default(),

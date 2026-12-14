@@ -767,9 +767,9 @@ export const en = {
   'settings.pipeline.overlay.file': 'Image',
   'settings.pipeline.overlay.file.help':
     'Path relative to the assets folder, e.g. overlay/Overlay.png.',
-  'settings.pipeline.resolve_export.enabled': 'Resolve package',
+  'settings.pipeline.resolve_export.enabled': 'Export for video editors',
   'settings.pipeline.resolve_export.enabled.help':
-    'Write a project package per clip into the resolve folder.',
+    'Write a project package per clip for DaVinci Resolve or Premiere Pro into the resolve folder. Only needed if you edit the clips there.',
   'settings.app.output_dir': 'Output folder',
   'settings.app.output_dir.help': 'Where the finished clips go. Default: Videos\\VOD2Clips.',
   'settings.hook_preview.label': 'Hook preview',
@@ -777,7 +777,7 @@ export const en = {
   'settings.preview_clip.newest': 'Newest clip',
   'settings.preview_clip.none': 'No clip (plain background)',
   'settings.preview_clip.hint':
-    'The previews show a frame of this clip, from its Resolve package: the picture without hook and subtitles.',
+    'The previews show a frame of this clip, from its editor package: the picture without hook and subtitles. Needs “Export for video editors”.',
   'settings.hook_preview.sample': 'Nobody saw that coming',
   'settings.hook_preview.off': 'The hook is off',
   'settings.hook_preview.hint':
@@ -1579,9 +1579,9 @@ export const de: Messages = {
   'settings.pipeline.overlay.file': 'Bild',
   'settings.pipeline.overlay.file.help':
     'Pfad relativ zum Assets-Ordner, z. B. overlay/Overlay.png.',
-  'settings.pipeline.resolve_export.enabled': 'Resolve-Paket',
+  'settings.pipeline.resolve_export.enabled': 'Export für Schnittprogramme',
   'settings.pipeline.resolve_export.enabled.help':
-    'Pro Clip ein Projektpaket in den resolve-Ordner schreiben.',
+    'Pro Clip ein Projektpaket für DaVinci Resolve oder Premiere Pro in den resolve-Ordner schreiben. Nur nötig, wenn du die Clips dort weiter schneidest.',
   'settings.app.output_dir': 'Ausgabeordner',
   'settings.app.output_dir.help': 'Wohin die fertigen Clips kommen. Standard: Videos\\VOD2Clips.',
   'settings.hook_preview.label': 'Hook-Vorschau',
@@ -1589,7 +1589,7 @@ export const de: Messages = {
   'settings.preview_clip.newest': 'Neuester Clip',
   'settings.preview_clip.none': 'Kein Clip (neutraler Hintergrund)',
   'settings.preview_clip.hint':
-    'Die Vorschauen zeigen ein Bild aus diesem Clip, aus seinem Resolve-Paket: das Bild ohne Hook und Untertitel.',
+    'Die Vorschauen zeigen ein Bild aus diesem Clip, aus seinem Paket für Schnittprogramme: das Bild ohne Hook und Untertitel. Braucht „Export für Schnittprogramme“.',
   'settings.hook_preview.sample': 'Das hat niemand kommen sehen',
   'settings.hook_preview.off': 'Der Hook ist aus',
   'settings.hook_preview.hint':
