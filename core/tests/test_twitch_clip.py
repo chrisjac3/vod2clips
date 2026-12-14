@@ -140,6 +140,59 @@ def test_a_twitch_clip_is_rendered_with_clip_events(config, fake_clip, tmp_path,
     assert Path(next(e for e in evs if e["type"] == "vod_done")["out_dir"]) == out_dir
 
 
+def test_a_clip_without_a_title_gets_its_hook_from_the_ai(config, fake_clip, tmp_path, monkeypatch, capsys):
+    asked = []
+
+    def ask(cfg, prompt, vod_id=""):
+        asked.append((cfg["clips_per_vod"], vod_id, "] x" in prompt))
+        return [
+            {
+                "start": "00:00:03",
+                "end": "00:00:09",
+                "title": "Ball",
+                "overlay": "ER TRIFFT",
+                "caption": "Wow #fyp",
+            }
+        ]
+
+    monkeypatch.setattr(highlights, "ask", ask)
+    args = ["run", "--config", str(config), "--twitch-clip", SLUG, "--title", "Clip von someone", "--json"]
+    assert cli(args) == 0
+    evs = parse(capsys.readouterr().out)
+    assert "stage:select:start" in kinds(evs) and "stage:select:end" in kinds(evs)
+    assert asked == [(1, f"clip_{SLUG}", True)]
+    done = next(e for e in evs if e["type"] == "clip_done")
+    assert (done["hook"], done["caption"], done["start"], done["end"]) == ("ER TRIFFT", "Wow #fyp", 0.0, 31.0)
+    assert fake_clip["render"][-1] == ("ohne_musik", "01_Ball.mp4", 0.0, 31.0, "ER TRIFFT")
+    stored = json.loads((tmp_path / "data" / "clips" / SLUG / "selection.json").read_text(encoding="utf-8"))
+    assert stored[0]["overlay"] == "ER TRIFFT"
+
+    # Again: the stored selection is used, the AI is not asked a second time
+    assert cli(args) == 0
+    assert "stage:select:skip" in kinds(parse(capsys.readouterr().out))
+    assert len(asked) == 1
+
+
+def test_a_failed_hook_still_renders_the_clip(config, fake_clip, monkeypatch, capsys):
+    def ask(cfg, prompt, vod_id=""):
+        raise RuntimeError("not logged in")
+
+    monkeypatch.setattr(highlights, "ask", ask)
+    assert cli(["run", "--config", str(config), "--twitch-clip", SLUG, "--json"]) == 0
+    evs = parse(capsys.readouterr().out)
+    assert next(e for e in evs if e["type"] == "clip_done")["hook"] == ""
+    assert fake_clip["render"][-1][-1] == ""
+
+
+def test_a_clip_without_speech_does_not_ask_the_ai(config, fake_clip, monkeypatch, capsys):
+    monkeypatch.setattr(highlights, "ask", lambda *a, **k: pytest.fail("nothing to write a hook from"))
+    monkeypatch.setattr(
+        transcribe, "transcribe_spans", lambda model, samples, spans, language, hotwords=None: []
+    )
+    assert cli(["run", "--config", str(config), "--twitch-clip", SLUG, "--json"]) == 0
+    assert "stage:select:skip" in kinds(parse(capsys.readouterr().out))
+
+
 def test_a_failed_twitch_clip_reports_an_error(config, fake_clip, monkeypatch, capsys):
     def broken(slug, out):
         raise RuntimeError("clip not found")

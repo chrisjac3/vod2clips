@@ -1,6 +1,7 @@
 """A Twitch clip -> vertical clip (#136).
 
-The clip is its own selection: no chat, no candidate search, no Claude selection. Download,
+The clip is its own selection: no chat, no candidate search. The AI is only asked for a hook when
+the clip has no title of its own (#236). Download,
 transcription and rendering are the same as for a VOD clip; the result goes to
 ``<output>/<date>_clip_<slug>`` with both versions and a Resolve package.
 """
@@ -52,6 +53,31 @@ def selection(slug: str, title: str, length: float, cfg: dict) -> dict:
     }
 
 
+def add_hook(clip: dict, segments: list[dict], cfg: dict, slug: str) -> None:
+    """Title, hook and caption from the AI for a clip without a title of its own (#236).
+
+    The AI only writes the text; start, end, music and effects stay as for every Twitch clip. When
+    it fails the clip is rendered without a hook, as before.
+    """
+    one = {**cfg, "clips_per_vod": 1, "clips_max_per_vod": 1}
+    try:
+        prompt = highlights.build_input(one, segments, [], [], True)
+        raw = highlights.ask(one, prompt, f"clip_{slug}")
+    except events.Cancelled:
+        raise
+    except Exception as e:  # noqa: BLE001  (a clip without a hook beats no clip)
+        log.warning("No hook for Twitch clip %s: %s", slug, e)
+        return
+    answer = next((r for r in raw if isinstance(r, dict)), {})
+    hook = str(answer.get("overlay") or answer.get("hook") or "").strip()[:60]
+    if not hook:
+        log.warning("The AI wrote no hook for Twitch clip %s", slug)
+        return
+    clip["overlay"] = hook
+    clip["caption"] = str(answer.get("caption") or "").strip() or hook
+    clip["title"] = str(answer.get("title") or "").strip()[:80] or hook
+
+
 def output_dir(slug: str) -> Path:
     """``<date>_clip_<slug>``; a clip rendered again replaces its newest folder."""
     out = paths.current().output
@@ -92,9 +118,17 @@ def process_clip(slug: str, cfg: dict, title: str = "") -> Path:
     words = [w for s in segments for w in s["words"]]
 
     sel_file = d / "selection.json"
-    clip = (read_json(sel_file) or [None])[0] or selection(slug, title, length, cfg)
-    write_json(sel_file, [clip])
-    em.stage("select", "skip")
+    clip = (read_json(sel_file) or [None])[0]
+    if clip is None:
+        clip = selection(slug, title, length, cfg)
+        if not clip["overlay"] and any(s["text"].strip() for s in segments):
+            with em.stage_span("select"):
+                add_hook(clip, segments, cfg, slug)
+        else:
+            em.stage("select", "skip")
+        write_json(sel_file, [clip])
+    else:
+        em.stage("select", "skip")
     em.check_cancel()
 
     out_dir = output_dir(slug)
