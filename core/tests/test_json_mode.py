@@ -636,3 +636,18 @@ def test_a_clip_das_said_in_the_vod_becomes_a_clip(config, fake_pipeline, capsys
     sel = json.loads((data / "selection.json").read_text(encoding="utf-8"))
     assert [c["title"] for c in sel] == ["clip_00-00-56", "first", "second"]
     assert (sel[0]["end"], sel[0]["reason"]) == (56.0, 'Streamer: "clip das"')
+
+
+def test_clips_with_music_of_their_own_get_no_track(config, fake_pipeline, capsys, monkeypatch):
+    """#238: in-game or stream music in the VOD means "No music" in the selection."""
+    t = np.arange(60 * analyze.SR) / analyze.SR
+    tone = sum(np.sin(2 * np.pi * f * t) for f in (220, 277, 330))
+    monkeypatch.setattr(analyze, "load_wav", lambda wav: (tone / 3 * 0.3 * 32767).astype(np.int16))
+    data = config.parent / "data" / VOD
+    tr = json.loads((data / "transcript.json").read_text(encoding="utf-8"))
+    tr["segments"][0]["words"] = tr["segments"][0]["words"][::6]  # room between the words
+    (data / "transcript.json").write_text(json.dumps(tr), encoding="utf-8")
+    assert cli(["run", "--config", str(config), "--vod", VOD, "--select-only", "--json"]) == 0
+    capsys.readouterr()
+    sel = json.loads((data / "selection.json").read_text(encoding="utf-8"))
+    assert [(c["music"], c.get("no_music")) for c in sel] == [("", True), ("", True)]

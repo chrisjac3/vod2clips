@@ -11,7 +11,19 @@ import shutil
 import time
 from pathlib import Path
 
-from . import analyze, cuts, events, highlights, paths, platform, render, resolve_export, transcribe, twitch
+from . import (
+    analyze,
+    cuts,
+    events,
+    highlights,
+    music_detect,
+    paths,
+    platform,
+    render,
+    resolve_export,
+    transcribe,
+    twitch,
+)
 from .main import _apply_cuts
 from .main import slug as file_name
 from .util import ffprobe, log, read_json, run, write_json
@@ -123,6 +135,8 @@ def process_clip(slug: str, cfg: dict, title: str = "") -> Path:
     clip = (read_json(sel_file) or [None])[0]
     if clip is None:
         clip = selection(slug, title, length, cfg)
+        if music_detect.keep_own_music(clip, samples, words, cfg):
+            log.info("Twitch clip %s has music of its own: no track added", slug)
         if not clip["overlay"] and any(s["text"].strip() for s in segments):
             with em.stage_span("select"):
                 add_hook(clip, segments, cfg, slug)

@@ -16,11 +16,18 @@ fn original_config_round_trips_without_losing_anything() {
     let (migrated, from) = migrate(original()).unwrap();
     assert_eq!(from, 0);
     let config = parse(migrated).expect("original shape is valid");
-    let out = serde_json::to_value(&config).unwrap();
+    let mut out = serde_json::to_value(&config).unwrap();
+    // Added inside a group: music of the clip's own (#238), on also for configs without the key
+    let skip = out["pipeline"]["audio"]
+        .as_object_mut()
+        .unwrap()
+        .remove("skip_if_music");
+    assert_eq!(skip, Some(json!(true)));
     let orig = original();
     for (key, value) in orig.as_object().unwrap() {
         assert_eq!(&out["pipeline"][key], value, "pipeline.{key}");
     }
+    out["pipeline"]["audio"]["skip_if_music"] = json!(true);
     // Only keys the original lacks are added (channel style for the prompt, #8; audio-only
     // download, #160, on also for configs without the key).
     let added: Vec<_> = out["pipeline"]
@@ -47,7 +54,11 @@ fn original_config_round_trips_without_losing_anything() {
 
 #[test]
 fn defaults_match_the_original_pipeline() {
-    let defaults = serde_json::to_value(Pipeline::default()).unwrap();
+    let mut defaults = serde_json::to_value(Pipeline::default()).unwrap();
+    defaults["audio"]
+        .as_object_mut()
+        .unwrap()
+        .remove("skip_if_music"); // #238, not in the original
     for (key, value) in original().as_object().unwrap() {
         if matches!(key.as_str(), "channel" | "chat_reactions" | "overlay") {
             continue; // personal values, and the overlay path is relative to the assets folder now
