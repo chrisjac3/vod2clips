@@ -1,6 +1,6 @@
 [package]
 name = "vod2clips"
-version = "0.1.0-beta.4"
+version = "0.1.0-beta.5"
 description = "Desktop app that turns Twitch VODs into vertical clips"
 authors = ["VOD2Clips contributors"]
 license = "MIT"
