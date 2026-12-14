@@ -611,3 +611,28 @@ def test_a_deleted_vod_is_rendered_from_sections_in_full(config, fake_pipeline, 
     evs = parse(capsys.readouterr().out)
     assert len(sections) == 2
     assert [e["index"] for e in evs if e["type"] == "clip_done"] == [1, 2]
+
+
+def test_a_clip_das_said_in_the_vod_becomes_a_clip(config, fake_pipeline, capsys, monkeypatch):
+    data = config.parent / "data" / VOD
+    tr = json.loads((data / "transcript.json").read_text(encoding="utf-8"))
+    tr["segments"][0]["words"][-3:] = [
+        {"start": 56.0, "end": 56.3, "word": " Clip"},
+        {"start": 56.4, "end": 56.7, "word": " das"},
+        {"start": 57.0, "end": 57.3, "word": " haha"},
+    ]
+    (data / "transcript.json").write_text(json.dumps(tr), encoding="utf-8")
+    prompts = []
+    ask = highlights.ask_claude
+
+    def spy(cfg, prompt_input, vod_id=""):
+        prompts.append(prompt_input)
+        return ask(cfg, prompt_input, vod_id)
+
+    monkeypatch.setattr(highlights, "ask_claude", spy)
+    assert cli(["run", "--config", str(config), "--vod", VOD, "--select-only", "--json"]) == 0
+    capsys.readouterr()
+    assert '"clip das"' in prompts[0]
+    sel = json.loads((data / "selection.json").read_text(encoding="utf-8"))
+    assert [c["title"] for c in sel] == ["clip_00-00-56", "first", "second"]
+    assert (sel[0]["end"], sel[0]["reason"]) == (56.0, 'Streamer: "clip das"')

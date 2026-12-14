@@ -344,6 +344,7 @@ pub fn validate(config: &Config) -> Vec<FieldError> {
     check_selection(&config.pipeline, &mut c);
     check_video(&config.pipeline, &mut c);
     check_cuts(&config.pipeline, &mut c);
+    check_triggers(&config.pipeline, &mut c);
     check_camera(&config.pipeline, &mut c);
     check_audio(&config.pipeline, &mut c);
     let mut errors = c.0;
@@ -500,6 +501,19 @@ fn check_cuts(p: &Pipeline, c: &mut Checker) {
             && p.cuts.padding_seconds * 2.0 < p.cuts.min_pause_seconds,
         "cuts.padding_seconds",
         "must be between 0 and 1 and less than half the minimum pause",
+    );
+}
+
+fn check_triggers(p: &Pipeline, c: &mut Checker) {
+    c.check(
+        (5..=120).contains(&p.triggers.lead_seconds),
+        "triggers.lead_seconds",
+        "must be between 5 and 120",
+    );
+    c.check(
+        !p.triggers.enabled || p.triggers.phrases.iter().any(|s| !s.trim().is_empty()),
+        "triggers.phrases",
+        "needs at least one phrase",
     );
 }
 
