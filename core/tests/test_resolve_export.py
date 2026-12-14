@@ -1,3 +1,6 @@
+import re
+import zipfile
+
 from vod2clips_core import resolve_export
 
 
@@ -26,6 +29,28 @@ def test_install_script_uses_own_name_and_output_root(tmp_paths):
     assert [f.name for f in files] == ["VOD2Clips Import.lua"]
     text = files[0].read_text(encoding="utf-8")
     assert str(tmp_paths.output.resolve()) in text and "__OUTPUT_ROOT__" not in text
+    # The template bin for projects without own templates (#224)
+    assert str(resolve_export.TEMPLATE_BIN.resolve()) in text and "__TEMPLATE_BIN__" not in text
+
+
+def test_the_template_bin_holds_the_title_and_no_machine_ids():
+    """#224: a Resolve export, cleaned of the IDs of the computer it was made on."""
+    with zipfile.ZipFile(resolve_export.TEMPLATE_BIN) as z:
+        xml = {n: z.read(n).decode("utf-8") for n in z.namelist()}
+    project = xml["project.xml"]
+    assert "<SysId/>" in project and "<User/>" in project
+    names = [bytes.fromhex(h) for text in xml.values() for h in re.findall(r">([0-9a-f]{40,})<", text)]
+    assert any(b"VOD2Clips Text" in blob for blob in names)
+
+
+def test_titles_get_the_look_of_the_rendered_clip(tmp_paths, cfg):
+    """#224: font, size and height for the app's own Text+ template, from the subtitle settings."""
+    cfg = {**cfg, "subtitles": {**cfg["subtitles"], "font": "NoSuchFont", "size": 140, "y": 1152}}
+    style = resolve_export._style(cfg)
+    assert style["subs"]["font"] == "Impact"  # a font that is not there falls back like the render
+    assert style["subs"]["size"] == round(140 / 1080 * resolve_export.TEXT_PLUS_SCALE, 4)
+    assert style["subs"]["y"] == 0.4  # Fusion counts from the bottom
+    assert style["hook"]["size"] < style["subs"]["size"]
 
 
 def test_piece_offsets_are_relative_and_keep_the_endcard():

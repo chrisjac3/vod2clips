@@ -383,7 +383,7 @@ export const en = {
   'clips.open.resolve': 'Open in DaVinci Resolve',
   'clips.open.premiere': 'Open in Premiere Pro',
   'clips.opened.resolve':
-    'DaVinci Resolve is starting. Open a project there, choose Workspace > Scripts > VOD2Clips Import and confirm the suggested file.',
+    'DaVinci Resolve is starting. Open a project there (a new, empty one works) and choose Workspace > Scripts > VOD2Clips Import. The clip arrives as a timeline. If nothing happens, Workspace > Console shows why.',
   'clips.opened.premiere':
     'Premiere Pro is opening the timeline. If it does not, import clip.xml from the package. The subtitles are in untertitel.srt next to it.',
   'assets.kinds': 'Asset types',
@@ -1211,7 +1211,7 @@ export const de: Messages = {
   'clips.open.resolve': 'In DaVinci Resolve öffnen',
   'clips.open.premiere': 'In Premiere Pro öffnen',
   'clips.opened.resolve':
-    'DaVinci Resolve startet. Öffne dort ein Projekt, wähle Workspace > Scripts > VOD2Clips Import und bestätige die vorgeschlagene Datei.',
+    'DaVinci Resolve startet. Öffne dort ein Projekt (ein neues, leeres reicht) und wähle Workspace > Scripts > VOD2Clips Import. Der Clip kommt als Timeline an. Passiert nichts, zeigt Workspace > Console den Grund.',
   'clips.opened.premiere':
     'Premiere Pro öffnet die Timeline. Falls nicht, importiere clip.xml aus dem Paket. Die Untertitel liegen daneben in untertitel.srt.',
   'assets.kinds': 'Asset-Arten',
