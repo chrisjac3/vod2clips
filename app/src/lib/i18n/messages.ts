@@ -751,6 +751,9 @@ export const en = {
   'settings.pipeline.audio.music.help': 'Add background music from the assets.',
   'settings.pipeline.audio.music_always': 'Always music',
   'settings.pipeline.audio.music_always.help': 'Pick a track even when the selection chose none.',
+  'settings.pipeline.audio.skip_if_music': 'No track over music',
+  'settings.pipeline.audio.skip_if_music.help':
+    'A clip that already has music (in-game or on stream) gets "No music". You can still pick a track in the review or the editor.',
   'settings.pipeline.audio.music_lufs': 'Music loudness',
   'settings.pipeline.audio.music_lufs.help':
     'Loudness of the music; −30 is quiet background music.',
@@ -1579,6 +1582,9 @@ export const de: Messages = {
   'settings.pipeline.audio.music_always': 'Immer Musik',
   'settings.pipeline.audio.music_always.help':
     'Einen Titel wählen, auch wenn die Auswahl keinen vorgesehen hat.',
+  'settings.pipeline.audio.skip_if_music': 'Keine Musik über Musik',
+  'settings.pipeline.audio.skip_if_music.help':
+    'Ein Clip, der schon Musik hat (im Spiel oder im Stream), bekommt „Keine Musik“. In der Prüfung oder im Editor kannst du trotzdem einen Titel wählen.',
   'settings.pipeline.audio.music_lufs': 'Musik-Lautstärke',
   'settings.pipeline.audio.music_lufs.help': 'Lautheit der Musik; −30 ist leise Hintergrundmusik.',
   'settings.pipeline.audio.ducking': 'Ducking',

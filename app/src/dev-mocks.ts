@@ -320,6 +320,7 @@ const pipelineDefaults = {
     sfx_volume: 0.8,
     max_sfx: 3,
     music_always: true,
+    skip_if_music: true,
     ducking: true,
     both_versions: true,
     music_lufs: -30,

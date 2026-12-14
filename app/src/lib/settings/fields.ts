@@ -182,6 +182,7 @@ export const GROUPS: Group[] = [
     fields: [
       p('audio.music', bool),
       p('audio.music_always', bool),
+      p('audio.skip_if_music', bool),
       p('audio.music_lufs', int(-60, -6, 'LUFS')),
       p('audio.ducking', bool),
       p('audio.sfx', bool),

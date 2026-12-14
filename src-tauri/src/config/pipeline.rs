@@ -253,6 +253,8 @@ pub struct Audio {
     pub sfx_volume: f64,
     pub max_sfx: u32,
     pub music_always: bool,
+    /// No track for a clip whose own sound already has music (#238); beats `music_always`.
+    pub skip_if_music: bool,
     pub ducking: bool,
     pub both_versions: bool,
     /// Music loudness in LUFS (original: −30).
@@ -269,6 +271,7 @@ impl Default for Audio {
             sfx_volume: 0.8,
             max_sfx: 3,
             music_always: true,
+            skip_if_music: true,
             ducking: true,
             both_versions: true,
             music_lufs: -30,
