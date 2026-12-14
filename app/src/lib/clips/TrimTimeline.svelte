@@ -8,12 +8,15 @@
     start = $bindable(),
     end = $bindable(),
     original,
+    length,
     invalid = false,
   }: {
     start: number;
     end: number;
     /** The rendered clip; the strip shows `PAD` seconds of the VOD on each side of it. */
     original: { start: number; end: number };
+    /** The source ends here (a Twitch clip, #237): the strip shows all of it and no more. */
+    length?: number | undefined;
     /** The current times break a limit: the bar is shown in red. */
     invalid?: boolean;
   } = $props();
@@ -26,7 +29,9 @@
 
   // The strip grows when the buttons or the text fields move an edge past it.
   const from = $derived(Math.max(0, Math.min(original.start - PAD, start)));
-  const to = $derived(Math.max(original.end + PAD, end));
+  const to = $derived(
+    length === undefined ? Math.max(original.end + PAD, end) : Math.max(length, end),
+  );
   const pct = (s: number) => ((s - from) / (to - from)) * 100;
 
   let strip: HTMLDivElement | undefined = $state();
@@ -36,7 +41,7 @@
 
   function set(edge: 'start' | 'end', value: number) {
     if (edge === 'start') start = Math.min(Math.max(0, snap(value)), end - MIN_GAP);
-    else end = Math.max(snap(value), start + MIN_GAP);
+    else end = Math.min(Math.max(snap(value), start + MIN_GAP), length ?? Infinity);
   }
 
   function at(clientX: number): number {

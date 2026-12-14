@@ -501,19 +501,49 @@ describe('clips gallery', () => {
     await waitFor(() => expect(thumbs.count).toBe(1)); // the old thumbnail is not kept
   });
 
-  it('marks a clip made from a Twitch clip and offers no shortening', async () => {
+  it('shortens a clip made from a Twitch clip, but not past its end (#237)', async () => {
     const user = userEvent.setup();
-    commands.set('settings_load', () => ({ config: { pipeline: {} } }));
+    const saved: unknown[] = [];
+    const rendered: unknown[] = [];
+    commands.set('settings_load', () => ({
+      config: { pipeline: { clip_min_seconds: 40, clip_max_seconds: 60 } },
+    }));
     commands.set('clips_list', () => [
       clip(1, { vod_id: 'clip:Funny-Ab1', source: 'twitch_clip', start: 0, end: 31 }),
     ]);
+    commands.set('review_load', () => [
+      { start: 0, end: 31, hook: 'Hook 1', words: [], sfx: [], source_seconds: 31 },
+    ]);
+    commands.set('review_save', (args) => saved.push(args?.['clips']));
+    commands.set('jobs_render_clips', (args) => rendered.push([args?.['vodId'], args?.['clips']]));
     render(App);
     await user.click(await screen.findByRole('button', { name: 'Edit “Clip title 1”' }));
     expect(screen.getByText('Hook 1')).toBeInTheDocument();
     expect(screen.getByText('Twitch clip')).toBeInTheDocument();
     expect(screen.getByText('31 s', { selector: 'dd' })).toBeInTheDocument();
     expect(screen.queryByText('In the VOD')).toBeNull();
-    expect(screen.queryByRole('region', { name: 'Shorten or extend' })).toBeNull();
+    const trim = screen.getByRole('region', { name: 'Edit and render again' });
+    const again = within(trim).getByRole('button', { name: 'Render again' });
+
+    await user.click(
+      within(trim).getByRole('button', { name: 'End in the Twitch clip 1 s later' }),
+    );
+    expect(
+      await within(trim).findByText('The Twitch clip ends at 31 s; it can only be shortened.'),
+    ).toBeVisible();
+    expect(again).toBeDisabled();
+    await user.click(
+      within(trim).getByRole('button', { name: 'End in the Twitch clip 5 s earlier' }),
+    );
+    // Shorter than the minimum clip length is fine for a Twitch clip
+    await user.click(
+      within(trim).getByRole('button', { name: 'Start in the Twitch clip 5 s later' }),
+    );
+    expect(within(trim).getByText('Length 22 s')).toBeInTheDocument();
+    await user.click(again);
+    expect(await within(trim).findByRole('status')).toHaveTextContent('Queued.');
+    expect(saved[0]).toMatchObject([{ start: 5, end: 27 }]);
+    expect(rendered).toEqual([['clip:Funny-Ab1', [1]]]);
   });
 
   it('queues own videos for subtitles and marks their clips (#230)', async () => {

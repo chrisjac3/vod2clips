@@ -493,8 +493,15 @@ export function installDevMocks() {
           'Segoe UI',
           'Verdana',
         ].map((family) => ({ family, path: `C:/Windows/Fonts/${family.replaceAll(' ', '')}.ttf` }));
-      case 'review_load':
+      case 'review_load': {
+        const id = (args as { vodId?: string } | undefined)?.vodId ?? '';
+        if (fromTwitch && id === `clip:${fromTwitch.slug}`) {
+          const end = fromTwitch.duration_s;
+          const twitch = { start: 0, end, title: fromTwitch.title, hook: fromTwitch.title };
+          return [{ ...reviewClips[0], ...twitch, sfx: [], words: [], source_seconds: end }];
+        }
         return reviewClips;
+      }
       case 'review_save':
         return null;
       case 'review_preview':
