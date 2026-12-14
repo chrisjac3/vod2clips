@@ -596,6 +596,15 @@ export const en = {
   'settings.pipeline.cuts.enabled': 'Cut out pauses',
   'settings.pipeline.cuts.enabled.help':
     'Removes quiet pauses between sentences from the clips (jump cuts). Loud moments without speech stay. The maximum clip length applies after cutting.',
+  'settings.pipeline.triggers.enabled': 'Clip on command',
+  'settings.pipeline.triggers.enabled.help':
+    'When you say one of the phrases on stream, what happened before it becomes a clip. Only parts of the VOD that were transcribed are searched.',
+  'settings.pipeline.triggers.phrases': 'Phrases',
+  'settings.pipeline.triggers.phrases.help':
+    'Case does not matter; Whisper\'s spellings like "Klipp" count as "clip".',
+  'settings.pipeline.triggers.lead_seconds': 'Time before the phrase',
+  'settings.pipeline.triggers.lead_seconds.help':
+    'The clip starts this long before the phrase, at a sentence start when one is close.',
   'settings.pipeline.cuts.min_pause_seconds': 'Minimum pause',
   'settings.pipeline.cuts.min_pause_seconds.help':
     'Quiet gaps between words at least this long are cut out.',
@@ -1408,6 +1417,15 @@ export const de: Messages = {
   'settings.pipeline.cuts.enabled': 'Pausen herausschneiden',
   'settings.pipeline.cuts.enabled.help':
     'Entfernt stille Pausen zwischen Sätzen aus den Clips (Jump Cuts). Laute Momente ohne Sprache bleiben. Die maximale Clip-Länge gilt nach dem Schneiden.',
+  'settings.pipeline.triggers.enabled': 'Clip auf Zuruf',
+  'settings.pipeline.triggers.enabled.help':
+    'Sagst du im Stream einen der Sätze, wird das Geschehen davor zum Clip. Gesucht wird nur in transkribierten Teilen des VODs.',
+  'settings.pipeline.triggers.phrases': 'Sätze',
+  'settings.pipeline.triggers.phrases.help':
+    'Groß- und Kleinschreibung egal; Whisper-Schreibweisen wie „Klipp“ zählen als „clip“.',
+  'settings.pipeline.triggers.lead_seconds': 'Zeit vor dem Satz',
+  'settings.pipeline.triggers.lead_seconds.help':
+    'Der Clip beginnt so lange vor dem Satz, am Satzanfang, wenn einer in der Nähe ist.',
   'settings.pipeline.cuts.min_pause_seconds': 'Mindestpause',
   'settings.pipeline.cuts.min_pause_seconds.help':
     'Stille Lücken zwischen Wörtern ab dieser Länge werden herausgeschnitten.',

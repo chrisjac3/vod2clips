@@ -27,6 +27,7 @@ from . import (
     render,
     resolve_export,
     transcribe,
+    triggers,
     twitch,
 )
 from .util import hms, load_config, log, read_json, setup_logging, write_json
@@ -188,12 +189,16 @@ def process_vod(
         em.stage("select", "start")
         # A local model has a small context: it gets the candidates only
         whole = full and providers.name(cfg) != "local"
-        prompt_input = highlights.build_input(cfg, segments, heat, cands, whole)
+        marks = triggers.moments(segments, cfg)  # "Clip das" (#234)
+        if marks:
+            log.info("The streamer marked %d moments", len(marks))
+        mark_lines = triggers.prompt_lines(marks)
+        prompt_input = highlights.build_input(cfg, segments, heat, cands, whole, mark_lines)
         if whole and len(prompt_input) > 450_000:
-            prompt_input = highlights.build_input(cfg, segments, heat, cands, False)
+            prompt_input = highlights.build_input(cfg, segments, heat, cands, False, mark_lines)
         try:
             raw = highlights.ask(cfg, prompt_input, vod_id)
-            clips = highlights.normalize(raw, cfg, words, duration, spans)
+            clips = triggers.add_missing(highlights.normalize(raw, cfg, words, duration, spans), marks)
         except Exception as e:  # noqa: BLE001
             # Better later with Claude than now with signal peaks only: VOD and transcript are kept
             raise ClaudeUnavailable(str(e)[:500]) from e

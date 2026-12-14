@@ -67,6 +67,8 @@ pub struct Pipeline {
     pub transcribe: Transcribe,
     /// Jump cuts: speech pauses cut out of the clips (#124).
     pub cuts: Cuts,
+    /// Clips the streamer asks for out loud, e.g. "Clip das" (#234).
+    pub triggers: Triggers,
     /// How the streamer is shown and where the camera sits (#133).
     pub camera: Camera,
     #[serde(flatten)]
@@ -126,6 +128,7 @@ impl Default for Pipeline {
             prompt: PromptStyle::default(),
             transcribe: Transcribe::default(),
             cuts: Cuts::default(),
+            triggers: Triggers::default(),
             camera: Camera::default(),
             extra: Extra::new(),
         }
@@ -367,6 +370,32 @@ impl Default for Cuts {
             enabled: false,
             min_pause_seconds: 0.8,
             padding_seconds: 0.15,
+            extra: Extra::new(),
+        }
+    }
+}
+
+/// Phrases that make a clip of what happened before them (#234); same defaults as the core.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct Triggers {
+    pub enabled: bool,
+    /// Matched case-insensitively, whole words; "Klipp" and "clipp" count as "clip".
+    pub phrases: Vec<String>,
+    /// The clip starts this long before the phrase.
+    pub lead_seconds: u32,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+impl Default for Triggers {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            phrases: ["clip das", "clippt das", "clip that", "clip it"]
+                .map(String::from)
+                .to_vec(),
+            lead_seconds: 35,
             extra: Extra::new(),
         }
     }

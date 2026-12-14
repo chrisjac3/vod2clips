@@ -37,7 +37,8 @@ fn original_config_round_trips_without_losing_anything() {
             "cuts",
             "download_audio_only",
             "prompt",
-            "transcribe"
+            "transcribe",
+            "triggers"
         ]
     );
     assert_eq!(out["pipeline"]["download_audio_only"], json!(true));
@@ -374,4 +375,30 @@ fn the_hook_font_is_stored_only_when_chosen() {
         serde_json::to_value(&chosen).unwrap()["pipeline"]["title_overlay"]["font"],
         "Arial"
     );
+}
+
+#[test]
+fn trigger_phrases_are_on_and_checked() {
+    let mut config = Config::default();
+    assert!(config.pipeline.triggers.enabled);
+    assert!(
+        config
+            .pipeline
+            .triggers
+            .phrases
+            .contains(&"clip das".into())
+    );
+    config.pipeline.triggers.lead_seconds = 2;
+    config.pipeline.triggers.phrases = vec![" ".into()];
+    let fields: Vec<_> = validate(&config).into_iter().map(|e| e.path).collect();
+    assert_eq!(
+        fields,
+        [
+            "pipeline.triggers.lead_seconds",
+            "pipeline.triggers.phrases"
+        ]
+    );
+    config.pipeline.triggers.enabled = false;
+    config.pipeline.triggers.lead_seconds = 35;
+    assert_eq!(validate(&config), []);
 }

@@ -339,6 +339,11 @@ const pipelineDefaults = {
     second_pass: true,
   },
   cuts: { enabled: false, min_pause_seconds: 0.8, padding_seconds: 0.15 },
+  triggers: {
+    enabled: true,
+    phrases: ['clip das', 'clippt das', 'clip that', 'clip it'],
+    lead_seconds: 35,
+  },
   camera: { source: 'facecam', corner: 'top_right' },
 };
 

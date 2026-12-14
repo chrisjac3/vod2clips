@@ -54,6 +54,9 @@ INPUT_TEXT = {
         "no_sfx": "(keine, Liste leer lassen)",
         "heat": "\n## Auffaellige Minuten\n",
         "no_heat": "(keine Daten)",
+        "marks": "\n## Vom Streamer markierte Momente\n"
+        "Hier hat der Streamer gesagt, dass geclippt werden soll. Mach zu jeder Stelle einen Clip, "
+        "der kurz vor dem Satz endet und das Geschehen davor zeigt.\n",
         "transcript": "\n## Transkript\n",
         "excerpt": "\n=== Ausschnitt {} bis {} ===",
         "instruction": "Die vollstaendige Aufgabe und alle Daten stehen in der Eingabe. "
@@ -66,6 +69,9 @@ INPUT_TEXT = {
         "no_sfx": "(none, leave the list empty)",
         "heat": "\n## Notable minutes\n",
         "no_heat": "(no data)",
+        "marks": "\n## Moments marked by the streamer\n"
+        "Here the streamer said to clip it. Make a clip for each one that ends just before the "
+        "phrase and shows what happened before it.\n",
         "transcript": "\n## Transcript\n",
         "excerpt": "\n=== Excerpt {} to {} ===",
         "instruction": "The complete task and all data are in the input. "
@@ -103,7 +109,14 @@ def style_fields(cfg: dict, lang: str) -> dict:
     }
 
 
-def build_input(cfg: dict, segments: list[dict], heat: list[str], cands: list[dict], full: bool) -> str:
+def build_input(
+    cfg: dict,
+    segments: list[dict],
+    heat: list[str],
+    cands: list[dict],
+    full: bool,
+    marks: list[str] | None = None,
+) -> str:
     tmpl, lang = prompt_template(cfg)
     text = INPUT_TEXT[lang]
     acfg = cfg.get("audio", {})
@@ -127,6 +140,7 @@ def build_input(cfg: dict, segments: list[dict], heat: list[str], cands: list[di
         "\n".join(fx) or text["no_sfx"],
         text["heat"],
         "\n".join(heat) or text["no_heat"],
+        *([text["marks"], "\n".join(marks)] if marks else []),
         text["transcript"],
     ]
     if full:
