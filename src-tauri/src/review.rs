@@ -44,6 +44,10 @@ pub struct ReviewClip {
     pub reason: String,
     /// Name in the music folder; empty for none.
     pub music: String,
+    /// "No music" chosen on purpose (#223): no track is added, even with `music_always`.
+    /// Without it an empty `music` means "automatic".
+    #[serde(default)]
+    pub no_music: bool,
     pub sfx: Vec<Sfx>,
     /// The subtitle words in the clip.
     pub words: Vec<Word>,
@@ -138,7 +142,14 @@ fn apply(obj: &mut Map<String, Value>, c: &ReviewClip, transcript: &[Word]) {
     obj.insert("title".into(), json!(c.title.trim()));
     obj.insert("overlay".into(), json!(c.hook.trim()));
     obj.insert("caption".into(), json!(c.caption));
-    obj.insert("music".into(), json!(c.music));
+    // A track chosen by name wins over "No music"
+    if c.no_music && c.music.is_empty() {
+        obj.insert("music".into(), json!(""));
+        obj.insert("no_music".into(), Value::Bool(true));
+    } else {
+        obj.insert("music".into(), json!(c.music));
+        obj.remove("no_music");
+    }
     let sfx: Vec<Value> = c
         .sfx
         .iter()
@@ -194,6 +205,7 @@ fn from_json(c: &Value, transcript: &[Word]) -> Result<ReviewClip, String> {
         caption: text("caption"),
         reason: text("reason"),
         music: text("music"),
+        no_music: c.get("no_music").and_then(Value::as_bool) == Some(true),
         sfx,
         words_edited: own.is_some(),
         words: own.unwrap_or_else(|| words_in(transcript, start, end)),

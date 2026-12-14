@@ -393,6 +393,10 @@ export type AssetFile = {
 };
 /** `active_overlay`: the overlay the clips get (`overlay/<name>`); empty when they get none. */
 export type AssetsView = { dir: string; active_overlay: string; files: AssetFile[] };
+
+/** The usable files of one kind, for a choice in the review or the clip editor. */
+export const assetNames = (view: AssetsView, kind: 'music' | 'sfx'): string[] =>
+  view.files.filter((f) => f.kind === kind && !f.problem).map((f) => f.name);
 export type AddReport = {
   added: string[];
   unchanged: string[];
@@ -410,6 +414,8 @@ export type ReviewClip = {
   reason: string;
   /** Name in the music folder; empty for none. */
   music: string;
+  /** "No music" chosen on purpose (#223); otherwise an empty `music` is automatic. */
+  no_music?: boolean;
   /** `at`: seconds after the clip start. */
   sfx: { file: string; at: number }[];
   words: ReviewWord[];

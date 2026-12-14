@@ -250,3 +250,28 @@ fn a_twitch_clip_keeps_its_source_length() {
     assert_eq!(again[0]["end"], json!(9.0));
     assert!(load(vod_dir().path()).unwrap()[0].source_seconds.is_none());
 }
+
+#[test]
+fn no_music_is_stored_only_without_a_track() {
+    let dir = vod_dir();
+    let mut clips = load(dir.path()).unwrap();
+    assert!(!clips[0].no_music);
+    clips[0].music = String::new();
+    clips[0].no_music = true;
+    clips[1].no_music = true;
+    clips[1].music = "calm.mp3".into(); // a track wins
+    save(dir.path(), &clips).unwrap();
+    let again = stored(dir.path());
+    assert_eq!(
+        (&again[0]["music"], &again[0]["no_music"]),
+        (&json!(""), &json!(true))
+    );
+    assert!(again[1].get("no_music").is_none());
+    let loaded = load(dir.path()).unwrap();
+    assert!(loaded[0].no_music && !loaded[1].no_music);
+
+    let mut clips = loaded;
+    clips[0].no_music = false; // back to automatic
+    save(dir.path(), &clips).unwrap();
+    assert!(stored(dir.path())[0].get("no_music").is_none());
+}

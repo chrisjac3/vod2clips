@@ -114,6 +114,18 @@ describe('ReviewView', () => {
     expect(calls).toEqual([['jobs_enqueue', { vodIds: ['42'], reselect: false }]]);
   });
 
+  it('tells "No music" from automatic (#223)', async () => {
+    render(ReviewView, { vod: vod('review'), onclose: vi.fn() });
+    const first = await screen.findByRole('region', { name: 'Clip 1' });
+    const user = userEvent.setup();
+    const select = within(first).getByLabelText('Music');
+    expect(select).toHaveValue('');
+    expect(within(select).getByRole('option', { name: 'Automatic' })).toBeInTheDocument();
+    await user.selectOptions(select, 'No music');
+    await user.click(screen.getByRole('button', { name: 'Render clips' }));
+    await waitFor(() => expect(saved[0]?.[0]).toMatchObject({ music: '', no_music: true }));
+  });
+
   it('discards a clip, renders the others and can take it back (#169)', async () => {
     const onclose = vi.fn();
     render(ReviewView, { vod: vod('review'), onclose });
