@@ -4,14 +4,15 @@
   import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 
   import {
+    assetNames,
     assetsApi,
     errorText,
     reviewApi,
     vodsApi,
-    type AssetsView,
     type ReviewClip,
     type Vod,
   } from '../api';
+  import MusicSelect from '../clips/MusicSelect.svelte';
   import { t } from '../i18n/index.svelte';
   import { queue } from './queue.svelte';
   import { formatTime, parseTime, retext, wordsText } from './review';
@@ -45,10 +46,6 @@
   );
   const anyInvalid = $derived(invalid.some(Boolean));
 
-  function names(view: AssetsView, kind: 'music' | 'sfx'): string[] {
-    return view.files.filter((f) => f.kind === kind && !f.problem).map((f) => f.name);
-  }
-
   function show(next: ReviewClip[]) {
     clips = next;
     times = next.map((c) => ({ start: formatTime(c.start), end: formatTime(c.end) }));
@@ -66,8 +63,8 @@
       ]);
       show(loaded);
       if (assets) {
-        music = names(assets, 'music');
-        sfx = names(assets, 'sfx');
+        music = assetNames(assets, 'music');
+        sfx = assetNames(assets, 'sfx');
       }
     } catch (e) {
       error = errorText(e);
@@ -363,22 +360,16 @@
         </label>
 
         <div class="flex flex-wrap items-start gap-6">
-          <label class="flex flex-col gap-1 text-xs">
-            <span class="text-fg-muted">{t('review.field.music')}</span>
-            <select
-              class="input w-64"
-              value={clip.music}
-              onchange={(e) => {
-                clip.music = e.currentTarget.value;
-                touch(i);
-              }}
-            >
-              <option value="">{t('review.no_music')}</option>
-              {#each clip.music && !music.includes(clip.music) ? [clip.music, ...music] : music as name (name)}
-                <option value={name}>{name}</option>
-              {/each}
-            </select>
-          </label>
+          <MusicSelect
+            music={clip.music}
+            noMusic={clip.no_music}
+            tracks={music}
+            onchange={(name, none) => {
+              clip.music = name;
+              clip.no_music = none;
+              touch(i);
+            }}
+          />
 
           <fieldset class="flex flex-col gap-1 text-xs">
             <legend class="text-fg-muted mb-1">{t('review.field.sfx')}</legend>

@@ -384,8 +384,14 @@ def resolve_assets(clip: dict) -> None:
 
 
 def ensure_music(clip: dict, cfg: dict) -> None:
-    """If Claude chose no music, take a longer track from assets/musik."""
+    """If Claude chose no music, take a longer track from assets/musik.
+
+    ``no_music`` is the explicit choice "No music" in the app (#223): it stays without music.
+    """
     acfg = cfg.get("audio", {})
+    if clip.get("no_music"):
+        clip["music"], clip["music_path"] = "", ""
+        return
     if clip.get("music_path") or not (acfg.get("music", True) and acfg.get("music_always", True)):
         return
     tracks = sorted(n for n, p in assets.music().items() if p.stat().st_size > 1_000_000)

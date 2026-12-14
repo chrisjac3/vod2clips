@@ -88,6 +88,20 @@ def test_unreadable_audio_is_replaced_or_dropped(cfg, tmp_paths, monkeypatch):
     assert clip["music_path"] == ""
 
 
+def test_no_music_stays_without_music_even_with_music_always(cfg, tmp_paths, monkeypatch):
+    """The app's "No music" (#223) beats audio.music_always."""
+    monkeypatch.setattr(assets, "playable", lambda file: True)
+    (tmp_paths.music / "long.mp3").write_bytes(b"x" * 1_000_001)
+    cfg = dict(cfg, audio={**cfg.get("audio", {}), "music": True, "music_always": True})
+    clip = {"start": 0, "music": "long.mp3", "no_music": True, "sfx_paths": []}
+    highlights.resolve_assets(clip)
+    highlights.ensure_music(clip, cfg)
+    assert clip["music"] == "" and clip["music_path"] == ""
+    clip = {"start": 0, "music": "", "music_path": ""}
+    highlights.ensure_music(clip, cfg)
+    assert clip["music"] == "long.mp3"
+
+
 def test_normalize_enforces_min_and_max_length(cfg, tmp_paths):
     raw = [{"start": 10, "end": 12}, {"start": 1000, "end": 1200}]
     clips = highlights.normalize(raw, cfg, [], duration=3600, spans=[(0, 3600)])

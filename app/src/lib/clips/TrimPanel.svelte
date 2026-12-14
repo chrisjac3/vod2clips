@@ -5,6 +5,8 @@
   import { onMount } from 'svelte';
 
   import {
+    assetNames,
+    assetsApi,
     errorText,
     reviewApi,
     setupApi,
@@ -25,6 +27,7 @@
     subtitleChunks,
     wordsText,
   } from '../vods/review';
+  import MusicSelect from './MusicSelect.svelte';
   import TrimTimeline from './TrimTimeline.svelte';
 
   let {
@@ -56,9 +59,16 @@
   let pipeline = $state<Record<string, unknown>>({});
   /** Which chunk of the subtitles the preview shows. */
   let chunk = $state(0);
+  /** The music as chosen here (#223); starts as stored. */
+  let music = $state({ name: '', none: false });
+  let tracks = $state<string[]>([]);
 
   onMount(async () => {
     void previewFonts.refresh();
+    assetsApi
+      .list()
+      .then((view) => (tracks = assetNames(view, 'music')))
+      .catch(() => {}); // the stored track still shows
     try {
       pipeline = (await setupApi.settingsLoad()).config.pipeline as Record<string, unknown>;
       limits = {
@@ -71,6 +81,7 @@
     try {
       stored = (await reviewApi.load(clip.vod_id))[clip.index - 1] ?? null;
       useWords(stored?.words ?? []);
+      music = { name: stored?.music ?? '', none: !!stored?.no_music };
     } catch {
       stored = null; // the text fields stay hidden; the times can still be changed
     }
@@ -92,6 +103,9 @@
   const shownChunk = $derived(Math.min(chunk, Math.max(0, chunks.length - 1)));
   /** Index of the first word of the shown chunk. */
   const firstWord = $derived(chunks.slice(0, shownChunk).reduce((n, c) => n + c.length, 0));
+  const musicChanged = $derived(
+    !!stored && (music.name !== (stored.music ?? '') || music.none !== !!stored.no_music),
+  );
   const wordsChanged = $derived(
     !!stored && JSON.stringify(words) !== JSON.stringify(stored.words ?? []),
   );
@@ -99,10 +113,14 @@
   const round1 = (x: number) => Math.round(x * 10) / 10;
   const length = $derived(round1(end - start));
   const changed = $derived(
-    start !== clip.start || end !== clip.end || hook.trim() !== clip.hook.trim() || wordsChanged,
+    start !== clip.start ||
+      end !== clip.end ||
+      hook.trim() !== clip.hook.trim() ||
+      wordsChanged ||
+      musicChanged,
   );
   /** The edits as text, to tell whether they are the ones already queued. */
-  const edits = $derived(JSON.stringify([start, end, hook.trim(), words]));
+  const edits = $derived(JSON.stringify([start, end, hook.trim(), words, music]));
   let queued = $state('');
   $effect(() => {
     dirty = changed && edits !== queued;
@@ -171,6 +189,10 @@
       c.start = start;
       c.end = end;
       c.hook = hook.trim();
+      if (musicChanged) {
+        c.music = music.name;
+        c.no_music = music.none;
+      }
       await reviewApi.save(clip.vod_id, clips);
       await vodsApi.renderClips(clip.vod_id, [clip.index]);
       queued = sent;
@@ -245,6 +267,12 @@
     <input class="input text-sm" maxlength="60" bind:value={hook} />
   </label>
   {#if stored}
+    <MusicSelect
+      music={music.name}
+      noMusic={music.none}
+      {tracks}
+      onchange={(name, none) => (music = { name, none })}
+    />
     <label class="flex flex-col gap-1 text-xs">
       <span class="text-fg-muted">{t('clips.edit.subtitles')}</span>
       <textarea class="input min-h-20 text-sm" bind:value={text}></textarea>

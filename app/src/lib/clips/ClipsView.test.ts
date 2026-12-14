@@ -134,6 +134,32 @@ describe('clips gallery', () => {
     expect(screen.getByRole('dialog', { name: 'Clip title 1' })).toBeInTheDocument();
   });
 
+  it('removes the music of a clip and renders it again (#223)', async () => {
+    const user = userEvent.setup();
+    const saved: unknown[] = [];
+    commands.set('settings_load', () => ({ config: { pipeline: {} } }));
+    commands.set('assets_list', () => ({
+      dir: '',
+      active_overlay: '',
+      files: [{ kind: 'music', name: 'calm.mp3', path: '', size: 1, problem: null, family: null }],
+    }));
+    commands.set('review_load', () => [
+      { start: 3725, end: 3755, hook: 'Hook 1', music: 'calm.mp3', words: [], sfx: [] },
+    ]);
+    commands.set('review_save', (args) => saved.push(args?.['clips']));
+    commands.set('jobs_render_clips', () => null);
+    render(App);
+    await user.click(await screen.findByRole('button', { name: 'Edit “Clip title 1”' }));
+    const select = await screen.findByLabelText('Music');
+    expect(select).toHaveValue('calm.mp3');
+    const again = screen.getByRole('button', { name: 'Render again' });
+    expect(again).toBeDisabled();
+    await user.selectOptions(select, 'No music');
+    await user.click(again);
+    expect(await screen.findByText(/^Queued\./)).toBeVisible();
+    expect(saved[0]).toMatchObject([{ music: '', no_music: true }]);
+  });
+
   it('asks before closing with edits that were not rendered (#226)', async () => {
     const user = userEvent.setup();
     commands.set('settings_load', () => ({ config: { pipeline: {} } }));
