@@ -13,11 +13,14 @@ import json
 import shutil
 from pathlib import Path
 
-from . import paths, platform, premiere_export, render
+from . import fonts, paths, platform, premiere_export, render
 from .util import ffmpeg, ffprobe, log, run
 
 # Own file name, so the original pipeline's "TikTok Clips importieren.lua" is never overwritten.
 SCRIPT_TEMPLATE = Path(__file__).parent / "resolve" / "VOD2Clips Import.lua"
+# A bin with one plain Text+ ("VOD2Clips Text"), exported from Resolve 21. The script imports it
+# when the project has no own templates, since scripts cannot create a Text+ in the media pool (#224).
+TEMPLATE_BIN = Path(__file__).parent / "resolve" / "VOD2Clips Text.drb"
 
 
 def _lua_str(value: str) -> str:
@@ -125,6 +128,30 @@ def _hook_items(clip: dict, segments: list[dict], cfg: dict) -> list[dict]:
     return items
 
 
+def _style(cfg: dict) -> dict:
+    """Font, size and height of the titles for the app's own Text+ template (#224).
+
+    Text+ sizes are a share of the frame width; Fusion's y runs from 0 (bottom) to 1 (top).
+    """
+    sub, tcfg = cfg.get("subtitles", {}), cfg.get("title_overlay", {})
+    hook_file = render.title_font_file(tcfg)
+    return {
+        "subs": {
+            "font": render._font(sub.get("font", "")),
+            "size": round(sub.get("size", 140) / render.W * TEXT_PLUS_SCALE, 4),
+            "y": round(1 - sub.get("y", 1150) / render.H, 4),
+        },
+        "hook": {
+            "font": (fonts.family(hook_file) if hook_file else None) or "Impact",
+            "size": round(tcfg.get("size", 80) / render.W * TEXT_PLUS_SCALE, 4),
+        },
+    }
+
+
+# Pixel font size (as in the rendered clip) to Text+ size per frame width, measured in Resolve 21
+TEXT_PLUS_SCALE = 1.05
+
+
 def piece_offsets(pieces: list[tuple[float, float]], video_duration: float) -> list[list[float]]:
     """Kept pieces as seconds in the uncut ``video.mp4``; an endcard after the window is one more piece."""
     first, last = pieces[0][0], pieces[-1][1]
@@ -227,6 +254,7 @@ def export_clip(
         "music": music,
         "sfx": sfx,
         "hook": _hook_items(clip, segments, cfg),
+        "style": _style(cfg),
         "subs": _subtitle_chunks(words, clip, cfg) if cfg["subtitles"].get("enabled", True) else [],
     }
     (pkg / "clip.lua").write_text("return " + _lua(data) + "\n", encoding="utf-8")
@@ -252,8 +280,10 @@ def install_script() -> None:
     if target is None:
         return
     target.mkdir(parents=True, exist_ok=True)
-    text = SCRIPT_TEMPLATE.read_text(encoding="utf-8").replace(
-        "__OUTPUT_ROOT__", str(paths.current().output.resolve())
+    text = (
+        SCRIPT_TEMPLATE.read_text(encoding="utf-8")
+        .replace("__OUTPUT_ROOT__", str(paths.current().output.resolve()))
+        .replace("__TEMPLATE_BIN__", str(TEMPLATE_BIN.resolve()))
     )
     dst = target / SCRIPT_TEMPLATE.name
     if not dst.exists() or dst.read_text(encoding="utf-8") != text:
