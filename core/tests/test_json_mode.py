@@ -11,7 +11,7 @@ import jsonschema
 import numpy as np
 import pytest
 
-from vod2clips_core import analyze, events, highlights, main, render, transcribe, twitch, util
+from vod2clips_core import analyze, assets, events, highlights, main, render, transcribe, twitch, util
 from vod2clips_core.__main__ import main as cli
 
 SCHEMA = json.loads(
@@ -651,3 +651,82 @@ def test_clips_with_music_of_their_own_get_no_track(config, fake_pipeline, capsy
     capsys.readouterr()
     sel = json.loads((data / "selection.json").read_text(encoding="utf-8"))
     assert [(c["music"], c.get("no_music")) for c in sel] == [("", True), ("", True)]
+
+
+def test_only_the_sound_is_mixed_again_when_only_music_or_effects_changed(
+    config, fake_pipeline, capsys, monkeypatch
+):
+    """#223: no section download and no video render for a new track or effect."""
+    mixed = []
+
+    def add_music(clean, clip, out, cfg):
+        mixed.append(
+            (clip.get("music"), [x["at"] for x in clip.get("sfx_paths") or []], clip["end"] - clip["start"])
+        )
+        if not clip.get("music_path") and not clip.get("sfx_paths"):
+            return False
+        out.write_bytes(b"mixed")
+        return True
+
+    monkeypatch.setattr(render, "add_music", add_music)
+    monkeypatch.setattr(highlights, "ensure_music", lambda clip, cfg: None)
+    music = config.parent / "assets" / "music"
+    music.mkdir(parents=True)
+    (music / "calm.mp3").write_bytes(b"x")
+    (config.parent / "assets" / "sfx").mkdir()
+    (config.parent / "assets" / "sfx" / "boom.wav").write_bytes(b"x")
+    monkeypatch.setattr(assets, "playable", lambda file: True)
+    assert cli(["run", "--config", str(config), "--vod", VOD, "--json"]) == 0
+    capsys.readouterr()
+    out_dir = next((config.parent / "output").iterdir())
+    sel_file = config.parent / "data" / VOD / "selection.json"
+
+    def edit(**changes):
+        clips = json.loads(sel_file.read_text(encoding="utf-8"))
+        clips[0].update(changes)
+        sel_file.write_text(json.dumps(clips), encoding="utf-8")
+        fake_pipeline.clear()
+        mixed.clear()
+        assert cli(["run", "--config", str(config), "--vod", VOD, "--clips", "1", "--json"]) == 0
+        return [e for e in parse(capsys.readouterr().out) if e["type"] == "clip_done"]
+
+    rendered_length = mixed[0][2]
+    done = edit(music="calm.mp3", sfx_paths=[{"file": "boom.wav", "at": 2.0}])
+    assert fake_pipeline == []  # the video was not rendered again
+    assert mixed == [("calm.mp3", [2.0], rendered_length)]
+    assert (out_dir / "mit_musik" / "01_first.mp4").read_bytes() == b"mixed"
+    assert len(done) == 1 and len(done[0]["files"]) == 2
+
+    # "No music" and no effects: the version with music is removed, not left stale
+    edit(music="", no_music=True, sfx_paths=[])
+    assert fake_pipeline == [] and not (out_dir / "mit_musik" / "01_first.mp4").exists()
+
+    # A new hook changes the picture: rendered again
+    edit(overlay="NEW HOOK")
+    assert fake_pipeline == ["01_first.mp4"]
+
+
+def test_a_remix_puts_the_effects_on_the_cut_timeline(tmp_path, cfg, monkeypatch):
+    seen = []
+    monkeypatch.setattr(render, "add_music", lambda clean, clip, out, cfg: seen.append(clip) or True)
+    cfg = dict(cfg, resolve_export={"enabled": False})
+    clean, info = tmp_path / "clean.mp4", tmp_path / "info.json"
+    clean.write_bytes(b"mp4")
+    c = {
+        "start": 10.0,
+        "end": 30.0,
+        "sfx_paths": [{"file": "boom.wav", "at": 12.0}, {"file": "x", "at": 7.0}],
+    }
+    key = main._video_key(c, cfg)
+    util.write_json(
+        info, {"key": key, "base_start": 10.0, "start": 0.0, "end": 15.0, "pieces": [[10, 15], [20, 30]]}
+    )
+    assert main._remix(c, key, info, clean, tmp_path / "out.mp4", cfg)
+    # 22 s is 2 s into the second piece, after the 5 s first piece; 17 s lies in the cut
+    assert seen[0]["sfx_paths"] == [{"file": "boom.wav", "at": 7.0}]
+    assert (seen[0]["start"], seen[0]["end"]) == (0.0, 15)
+    assert not main._remix(c, "other", info, clean, tmp_path / "out.mp4", cfg)
+    assert not main._remix(c, key, info, tmp_path / "missing.mp4", tmp_path / "out.mp4", cfg)
+    assert not main._remix(
+        c, key, info, clean, tmp_path / "out.mp4", dict(cfg, resolve_export={"enabled": True})
+    )
