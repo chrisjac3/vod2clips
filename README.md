@@ -30,7 +30,7 @@ VOD2Clips is a desktop app for Windows (macOS as a preview) that turns your Twit
 - Linux is experimental. See [Linux (experimental)](#linux-experimental).
 - About 3 GB of disk space after setup for the Python runtime, the tools and the speech models, or 5 to 6 GB with an NVIDIA graphics card. By default only the sound of a VOD (about 300 MB) is downloaded, plus the parts that become clips; the full video (around 10 GB for three hours) only if you turn off **Download audio only**. The VOD is deleted at the end.
 - An NVIDIA graphics card is optional. Without one, transcription runs on the CPU and covers only the highlight candidates.
-- [Claude Code](https://docs.claude.com/en/docs/claude-code) installed and signed in with your own account (see the notice below). Instead, you can choose the [Codex CLI](https://developers.openai.com/codex/cli) or a local model in [Ollama](https://ollama.com) or [LM Studio](https://lmstudio.ai); both are new and less tested. VOD2Clips makes no clips without one of them.
+- [Claude Code](https://docs.claude.com/en/docs/claude-code) (the command-line program; the desktop or browser app is not enough) installed and signed in with your own account (see the notice below). Instead, you can choose the [Codex CLI](https://developers.openai.com/codex/cli) or a local model in [Ollama](https://ollama.com) or [LM Studio](https://lmstudio.ai); both are new and less tested. VOD2Clips makes no clips without one of them.
 - A Twitch channel. Signing in with Twitch is optional; the channel name is enough.
 
 ## Install

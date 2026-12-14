@@ -124,13 +124,15 @@ export const en = {
     'An AI picks the highlights from the transcript and the chat. VOD2Clips only calls a program you already use on this computer; it needs no API key and never sees your login.',
   'wizard.claude.question': 'Which AI should pick the clips?',
   'wizard.claude.outdated': '{name} {version} is too old; please update it',
+  'wizard.claude.cli_hint':
+    '{name} means the command-line program. The desktop or browser app is not enough, even with the same account.',
   'wizard.claude.local_hint':
     'Start Ollama or the LM Studio server first (LM Studio: http://localhost:1234/v1). Set the context length there to 32k tokens or more, otherwise the model sees only a part of the VOD. Small models pick clips less reliably.',
   'wizard.claude.choose_model': 'Choose a model…',
   'wizard.claude.no_models': 'The server has no models yet',
   'wizard.claude.missing': '{name} is not installed',
   'wizard.claude.install_hint':
-    'Install {name}, then check again. Without an AI, VODs are downloaded and transcribed, but no clips are cut until one is available.',
+    'Install the command-line program {name} (the desktop app is not enough), then check again. Without an AI, VODs are downloaded and transcribed, but no clips are cut until one is available.',
   'wizard.claude.found': '{name} {version} found',
   'wizard.claude.logged_in': 'Logged in',
   'wizard.claude.logged_out': 'Not logged in',
@@ -930,13 +932,15 @@ export const de: Messages = {
     'Eine KI wählt die Highlights aus Transkript und Chat aus. VOD2Clips ruft dafür nur ein Programm auf, das du auf diesem Computer schon nutzt; es braucht keinen API-Schlüssel und sieht deine Anmeldung nie.',
   'wizard.claude.question': 'Welche KI soll die Clips auswählen?',
   'wizard.claude.outdated': '{name} {version} ist zu alt; bitte aktualisieren',
+  'wizard.claude.cli_hint':
+    'Gemeint ist das Kommandozeilenprogramm {name}. Die Desktop- oder Browser-App reicht nicht, auch nicht mit demselben Konto.',
   'wizard.claude.local_hint':
     'Starte zuerst Ollama oder den Server von LM Studio (LM Studio: http://localhost:1234/v1). Stelle dort die Kontextlänge auf mindestens 32k Tokens, sonst sieht das Modell nur einen Teil des VODs. Kleine Modelle wählen unzuverlässiger aus.',
   'wizard.claude.choose_model': 'Modell wählen …',
   'wizard.claude.no_models': 'Der Server hat noch keine Modelle',
   'wizard.claude.missing': '{name} ist nicht installiert',
   'wizard.claude.install_hint':
-    'Installiere {name} und prüfe dann erneut. Ohne KI werden VODs geladen und transkribiert, aber erst geschnitten, sobald eine verfügbar ist.',
+    'Installiere das Kommandozeilenprogramm {name} (die Desktop-App reicht nicht) und prüfe dann erneut. Ohne KI werden VODs geladen und transkribiert, aber erst geschnitten, sobald eine verfügbar ist.',
   'wizard.claude.found': '{name} {version} gefunden',
   'wizard.claude.logged_in': 'Angemeldet',
   'wizard.claude.logged_out': 'Nicht angemeldet',

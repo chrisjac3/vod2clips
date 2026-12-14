@@ -416,6 +416,9 @@ describe('first-run wizard', () => {
     commands.set('claude_status', () => ({ state: 'not_installed' }));
     render(App);
     expect(await screen.findByText('Claude Code is not installed')).toBeInTheDocument();
+    expect(
+      screen.getByText(/Claude Code means the command-line program\. The desktop or browser app/),
+    ).toBeVisible();
     expect(screen.getByRole('button', { name: 'Skip for now' })).toBeEnabled();
   });
 
