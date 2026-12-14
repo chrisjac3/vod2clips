@@ -7,6 +7,11 @@ fn original() -> Value {
 }
 
 #[test]
+fn editor_export_is_off_for_new_configs() {
+    assert!(!Pipeline::default().resolve_export.enabled);
+}
+
+#[test]
 fn original_config_round_trips_without_losing_anything() {
     let (migrated, from) = migrate(original()).unwrap();
     assert_eq!(from, 0);
@@ -45,6 +50,9 @@ fn defaults_match_the_original_pipeline() {
     for (key, value) in original().as_object().unwrap() {
         if matches!(key.as_str(), "channel" | "chat_reactions" | "overlay") {
             continue; // personal values, and the overlay path is relative to the assets folder now
+        }
+        if key == "resolve_export" {
+            continue; // off for new configs (#235); existing configs keep their value
         }
         assert_eq!(&defaults[key], value, "default of {key}");
     }
