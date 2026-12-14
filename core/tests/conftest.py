@@ -44,6 +44,16 @@ def tmp_paths(tmp_path: Path) -> paths.Paths:
 
 
 @pytest.fixture(autouse=True)
+def no_real_resolve_folder(request, monkeypatch):
+    """Tests never write into the Resolve folder of the machine they run on (#240).
+
+    ``test_platform.py`` tests the lookup itself and fakes the folders on its own.
+    """
+    if request.node.path.name != "test_platform.py":
+        monkeypatch.setattr(platform, "resolve_scripts_dir", lambda: None)
+
+
+@pytest.fixture(autouse=True)
 def no_installed_fonts(monkeypatch):
     """Tests do not depend on the fonts of the machine they run on (#162)."""
     monkeypatch.setattr(platform, "font_dirs", lambda: [])
