@@ -397,6 +397,14 @@ export type AssetsView = { dir: string; active_overlay: string; files: AssetFile
 /** The usable files of one kind, for a choice in the review or the clip editor. */
 export const assetNames = (view: AssetsView, kind: 'music' | 'sfx'): string[] =>
   view.files.filter((f) => f.kind === kind && !f.problem).map((f) => f.name);
+
+/** File of each usable music track and sound effect, for listening before choosing (#223). */
+export const assetPaths = (view: AssetsView): Record<string, string> =>
+  Object.fromEntries(
+    view.files
+      .filter((f) => (f.kind === 'music' || f.kind === 'sfx') && !f.problem)
+      .map((f) => [f.name, f.path]),
+  );
 export type AddReport = {
   added: string[];
   unchanged: string[];

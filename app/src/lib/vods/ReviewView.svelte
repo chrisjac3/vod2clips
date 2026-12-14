@@ -5,6 +5,7 @@
 
   import {
     assetNames,
+    assetPaths,
     assetsApi,
     errorText,
     reviewApi,
@@ -12,7 +13,9 @@
     type ReviewClip,
     type Vod,
   } from '../api';
+  import { listen } from '../clips/listen.svelte';
   import MusicSelect from '../clips/MusicSelect.svelte';
+  import SfxList from '../clips/SfxList.svelte';
   import { t } from '../i18n/index.svelte';
   import { queue } from './queue.svelte';
   import { formatTime, parseTime, retext, wordsText } from './review';
@@ -26,6 +29,8 @@
   /** Clips (0-based) changed since they were loaded or saved. */
   const changed = new SvelteSet<number>();
   let music = $state<string[]>([]);
+  /** Files of the tracks and effects, for listening (#223). */
+  let paths = $state<Record<string, string>>({});
   let sfx = $state<string[]>([]);
   let loading = $state(true);
   let busy = $state(false);
@@ -64,6 +69,7 @@
       show(loaded);
       if (assets) {
         music = assetNames(assets, 'music');
+        paths = assetPaths(assets);
         sfx = assetNames(assets, 'sfx');
       }
     } catch (e) {
@@ -161,7 +167,10 @@
     }
   }
 
-  onMount(load);
+  onMount(() => {
+    void load();
+    return () => listen.stop();
+  });
 </script>
 
 <div class="flex flex-col gap-4">
@@ -364,6 +373,7 @@
             music={clip.music}
             noMusic={clip.no_music}
             tracks={music}
+            {paths}
             onchange={(name, none) => {
               clip.music = name;
               clip.no_music = none;
@@ -371,62 +381,7 @@
             }}
           />
 
-          <fieldset class="flex flex-col gap-1 text-xs">
-            <legend class="text-fg-muted mb-1">{t('review.field.sfx')}</legend>
-            {#each clip.sfx as effect, j (j)}
-              <div class="flex items-center gap-2">
-                <select
-                  class="input w-48"
-                  aria-label={t('review.sfx_file')}
-                  value={effect.file}
-                  onchange={(e) => {
-                    effect.file = e.currentTarget.value;
-                    touch(i);
-                  }}
-                >
-                  {#each sfx.includes(effect.file) ? sfx : [effect.file, ...sfx] as name (name)}
-                    <option value={name}>{name}</option>
-                  {/each}
-                </select>
-                <input
-                  class="input w-20 font-mono"
-                  type="number"
-                  min="0"
-                  step="0.1"
-                  aria-label={t('review.sfx_at')}
-                  value={effect.at}
-                  oninput={(e) => {
-                    effect.at = Number(e.currentTarget.value) || 0;
-                    touch(i);
-                  }}
-                />
-                <span class="text-fg-muted">s</span>
-                <button
-                  type="button"
-                  class="btn-secondary"
-                  aria-label={t('review.sfx_remove')}
-                  onclick={() => {
-                    clip.sfx.splice(j, 1);
-                    touch(i);
-                  }}
-                >
-                  ×
-                </button>
-              </div>
-            {/each}
-            {#if sfx.length}
-              <button
-                type="button"
-                class="text-accent-text self-start underline"
-                onclick={() => {
-                  clip.sfx.push({ file: sfx[0] ?? '', at: 0 });
-                  touch(i);
-                }}
-              >
-                {t('review.sfx_add')}
-              </button>
-            {/if}
-          </fieldset>
+          <SfxList effects={clip.sfx} names={sfx} {paths} onchange={() => touch(i)} />
         </div>
 
         {#if clip.cut_seconds != null}

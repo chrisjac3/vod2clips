@@ -160,6 +160,80 @@ describe('clips gallery', () => {
     expect(saved[0]).toMatchObject([{ music: '', no_music: true }]);
   });
 
+  it('edits the sound effects and plays a track before choosing it (#223)', async () => {
+    const user = userEvent.setup();
+    const saved: unknown[] = [];
+    const played: string[] = [];
+    class FakeAudio {
+      onended: (() => void) | null = null;
+      constructor(public src: string) {}
+      play() {
+        played.push(this.src);
+        return Promise.resolve();
+      }
+      pause() {
+        played.push('pause');
+      }
+    }
+    vi.stubGlobal('Audio', FakeAudio);
+    commands.set('settings_load', () => ({ config: { pipeline: {} } }));
+    const file = (kind: string, name: string) => ({
+      kind,
+      name,
+      path: `D:/assets/${kind}/${name}`,
+      size: 1,
+      problem: null,
+      family: null,
+    });
+    commands.set('assets_list', () => ({
+      dir: 'D:/assets',
+      active_overlay: '',
+      files: [file('music', 'calm.mp3'), file('sfx', 'boom.wav'), file('sfx', 'ding.wav')],
+    }));
+    commands.set('review_load', () => [
+      {
+        start: 3725,
+        end: 3755,
+        hook: 'Hook 1',
+        music: 'calm.mp3',
+        words: [],
+        sfx: [{ file: 'boom.wav', at: 2 }],
+      },
+    ]);
+    commands.set('review_save', (args) => saved.push(args?.['clips']));
+    commands.set('jobs_render_clips', () => null);
+    render(App);
+    await user.click(await screen.findByRole('button', { name: 'Edit “Clip title 1”' }));
+    const trim = screen.getByRole('region', { name: 'Edit and render again' });
+
+    const listen = await within(trim).findByRole('button', { name: 'Listen to calm.mp3' });
+    await user.click(listen);
+    expect(played).toEqual([`asset://localhost/${encodeURIComponent('D:/assets/music/calm.mp3')}`]);
+    await user.click(within(trim).getByRole('button', { name: 'Stop calm.mp3' }));
+    expect(played.at(-1)).toBe('pause');
+
+    await user.selectOptions(within(trim).getByLabelText('Sound effect'), 'ding.wav');
+    await user.click(within(trim).getByRole('button', { name: 'Add sound effect' }));
+    const [, at] = within(trim).getAllByLabelText('Seconds after the clip start');
+    if (!at) throw new Error('no second effect');
+    await user.clear(at);
+    await user.type(at, '40');
+    expect(within(trim).getByText('A sound effect lies after the end of the clip.')).toBeVisible();
+    await user.clear(at);
+    await user.type(at, '7.5');
+    await user.click(within(trim).getByRole('button', { name: 'Render again' }));
+    expect(await screen.findByText(/^Queued\./)).toBeVisible();
+    expect(saved[0]).toMatchObject([
+      {
+        sfx: [
+          { file: 'ding.wav', at: 2 },
+          { file: 'boom.wav', at: 7.5 },
+        ],
+      },
+    ]);
+    vi.unstubAllGlobals();
+  });
+
   it('asks before closing with edits that were not rendered (#226)', async () => {
     const user = userEvent.setup();
     commands.set('settings_load', () => ({ config: { pipeline: {} } }));
