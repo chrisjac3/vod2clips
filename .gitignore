@@ -44,7 +44,11 @@ config.local.json
 tauri-signing*.key
 
 # --- Editor / OS / tooling
-.claude/settings.local.json
+.claude/*
+!.claude/settings.json
+!.claude/launch.json
+!.claude/hooks/
+!.claude/skills/
 BRIEF.md
 .vscode/*
 !.vscode/extensions.json

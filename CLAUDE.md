@@ -3,7 +3,7 @@
 Desktop app for Windows (macOS as a preview) (Tauri 2 + Rust + Svelte 5) around a Python pipeline (`core/`, package `vod2clips_core`) that turns Twitch VODs into vertical clips. Overview: `docs/ARCHITECTURE.md`. Decisions: `docs/adr/`.
 
 ## Hard rules
-1. `I:\T\TT\TikTok` (the original pipeline) is read-only. Never write, move, delete or rename anything there; never run `run.ps1`, `schneiden` or the pipeline there; never touch `TwitchTikTokPipeline.zip` or the scheduled task "TwitchTikTokClips". `.claude/settings.local.json` denies edits there.
+1. `I:\T\TT\TikTok` (the original pipeline) is read-only. Never write, move, delete or rename anything there; never run `run.ps1`, `schneiden` or the pipeline there; never touch `TwitchTikTokPipeline.zip` or the scheduled task "TwitchTikTokClips". `.claude/settings.json` denies edits there.
 2. Never commit personal or copyrighted files: music/SFX, overlay, endcard, VOD data, transcripts, `output/`, logs, a `config.json` with a channel name, tokens, client secrets. Real test data goes to `.local-fixtures/` (git-ignored). Check `git status` and the diff before every push.
 3. Never commit or push to `main`. No force-push to `main`, no `--no-verify`. Every change: branch → PR.
 4. Claude merges its own PRs (squash, delete branch) once CI is green and it has reviewed its own diff; the maintainer may still review or comment, and open comments are addressed before merging. Do not stack PRs unless asked. (Maintainer decision, 2026-12-09.)
@@ -19,6 +19,8 @@ Desktop app for Windows (macOS as a preview) (Tauri 2 + Rust + Svelte 5) around 
 - Platform-specific code only behind the `Platform` trait (Rust) or `vod2clips_core.platform` (Python).
 - Sidecar protocol changes: update `protocol/v1/events.schema.json` and examples first; Python and Rust tests both validate against them.
 - Tests never call `claude -p`, `codex exec` or a real model, never download VODs. Use fixtures from `.local-fixtures/` (copied from `I:\T\TT\TikTok\data\<id>\`) and short ffmpeg `lavfi` test videos.
+- Library docs (Tauri 2, Svelte 5, crates): the `context7` MCP server, when set up.
+- Self-review before merging: the `code-review` skill.
 
 ## Delegation
 Standing maintainer request, to save tokens: hand routine work to a subagent on a smaller model (`Agent` tool with `model`) without asking each time.
