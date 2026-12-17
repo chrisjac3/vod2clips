@@ -18,7 +18,7 @@ VOD2Clips is a small project, and we want it to be a friendly place for everyone
 
 ## Where it applies
 
-In the repository: issues, pull requests, discussions and reviews. It also applies wherever someone represents the project in public.
+In the repository: issues, pull requests, reviews and security reports. It also applies wherever someone represents the project in public.
 
 ## Reporting and consequences
 

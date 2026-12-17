@@ -6,7 +6,7 @@ VOD2Clips is in early development. Security fixes go into the latest release onl
 
 ## Reporting a vulnerability
 
-Please do not open a public issue for a security problem. Report it privately through GitHub instead: open the repository's **Security** tab and choose **Report a vulnerability**. Only the maintainer can see the report.
+Anyone can report a security problem, even though only collaborators can open issues and pull requests. Please do not open a public issue for it. Report it privately through GitHub instead: open the repository's **Security** tab and choose **Report a vulnerability**. Only the maintainer can see the report.
 
 Please include:
 
