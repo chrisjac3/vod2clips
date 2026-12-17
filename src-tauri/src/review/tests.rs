@@ -255,6 +255,23 @@ fn a_twitch_clip_keeps_its_source_length() {
 }
 
 #[test]
+fn a_clip_keeps_its_own_music_loudness() {
+    let dir = vod_dir();
+    let mut clips = load(dir.path()).unwrap();
+    assert_eq!(clips[0].music_lufs, None);
+    clips[0].music_lufs = Some(-22);
+    save(dir.path(), &clips).unwrap();
+    assert_eq!(stored(dir.path())[0]["music_lufs"], json!(-22));
+    let mut clips = load(dir.path()).unwrap();
+    assert_eq!(clips[0].music_lufs, Some(-22));
+    clips[0].music_lufs = None; // back to the setting
+    save(dir.path(), &clips).unwrap();
+    assert!(stored(dir.path())[0].get("music_lufs").is_none());
+    clips[0].music_lufs = Some(-3);
+    assert!(save(dir.path(), &clips).unwrap_err().contains("loudness"));
+}
+
+#[test]
 fn no_music_is_stored_only_without_a_track() {
     let dir = vod_dir();
     let mut clips = load(dir.path()).unwrap();

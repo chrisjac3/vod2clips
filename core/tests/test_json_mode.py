@@ -697,6 +697,11 @@ def test_only_the_sound_is_mixed_again_when_only_music_or_effects_changed(
     assert (out_dir / "mit_musik" / "01_first.mp4").read_bytes() == b"mixed"
     assert len(done) == 1 and len(done[0]["files"]) == 2
 
+    # The clip's own music loudness (#260) only mixes the sound again, too
+    edit(music_lufs=-20)
+    assert fake_pipeline == []
+    assert len(mixed) == 1
+
     # "No music" and no effects: the version with music is removed, not left stale
     edit(music="", no_music=True, sfx_paths=[])
     assert fake_pipeline == [] and not (out_dir / "mit_musik" / "01_first.mp4").exists()

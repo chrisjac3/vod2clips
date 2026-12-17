@@ -489,6 +489,7 @@ def _apply_cuts(video: Path, c: dict, words: list[dict], fine, peaks: set[int], 
 _AUDIO_ONLY = {
     "music",
     "music_path",
+    "music_lufs",
     "no_music",
     "sfx_paths",
     "caption",

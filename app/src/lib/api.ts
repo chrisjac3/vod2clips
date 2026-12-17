@@ -424,6 +424,8 @@ export type ReviewClip = {
   music: string;
   /** "No music" chosen on purpose (#223); otherwise an empty `music` is automatic. */
   no_music?: boolean;
+  /** Loudness of the music in this clip (#260); null or missing takes `audio.music_lufs`. */
+  music_lufs?: number | null;
   /** `at`: seconds after the clip start. */
   sfx: { file: string; at: number }[];
   words: ReviewWord[];
