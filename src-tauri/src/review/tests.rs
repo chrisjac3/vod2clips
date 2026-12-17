@@ -173,6 +173,9 @@ fn the_length_after_cuts_is_read_and_dropped_when_the_range_changes() {
     let again = stored(dir.path());
     assert_eq!(again[0]["cut_seconds"], json!(3.8));
     assert!(again[1].get("cut_seconds").is_none());
+    // Times set by hand are marked, so the core keeps their length (#227)
+    assert!(again[0].get("times_by_user").is_none());
+    assert_eq!(again[1]["times_by_user"], json!(true));
 }
 
 #[test]

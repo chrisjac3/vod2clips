@@ -136,6 +136,8 @@ fn apply(obj: &mut Map<String, Value>, c: &ReviewClip, transcript: &[Word]) {
     let moved = |k: &str, v: f64| obj.get(k).and_then(Value::as_f64) != Some(round2(v));
     if moved("start", c.start) || moved("end", c.end) {
         obj.remove("cut_seconds"); // planned for the old range
+        // Set by hand: the core keeps the length, even above clip_max_seconds (#227)
+        obj.insert("times_by_user".into(), Value::Bool(true));
     }
     obj.insert("start".into(), json!(round2(c.start)));
     obj.insert("end".into(), json!(round2(c.end)));
