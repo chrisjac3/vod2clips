@@ -15,6 +15,7 @@
   import { en, type MessageKey } from '../i18n/messages';
   import { wizard } from '../wizard/state.svelte';
   import {
+    CATEGORIES,
     GROUPS,
     APP_DEFAULTS,
     assToHex,
@@ -23,6 +24,7 @@
     hexToAss,
     numberProblem,
     setPath,
+    shown,
     type Field,
     type Group,
   } from './fields';
@@ -82,6 +84,28 @@
   const id = (path: string) => `set-${path.replaceAll('.', '-')}`;
   const value = (path: string) => (draft ? getPath(draft, path) : undefined);
   const fieldProblem = (f: Field) => problems.find((p) => belongsTo(p.path, f))?.message ?? null;
+  /** Fields with a problem, from the backend or typed here. */
+  const problemCount = (fields: Field[]) =>
+    problems.filter((p) => fields.some((f) => belongsTo(p.path, f))).length +
+    fields.filter((f) => local[f.path]).length;
+  /** A field with a problem stays visible, even while its switch is off. */
+  const visible = (f: Field) =>
+    shown(f, value) || fieldProblem(f) !== null || local[f.path] !== undefined;
+
+  /** The category on screen (#218); `?group=<id>` opens the one holding that group. */
+  let category = $state(
+    CATEGORIES.find((c) =>
+      c.groups.some((g) => g.id === new URLSearchParams(location.search).get('group')),
+    )?.id ?? 'channel',
+  );
+  const current = $derived(CATEGORIES.find((c) => c.id === category) ?? CATEGORIES[0]);
+  /** Advanced parts the user opened, by group. */
+  let advancedOpen = $state<Record<string, boolean>>({});
+
+  function choose(id: string) {
+    category = id;
+    document.getElementById('main')?.scrollTo?.({ top: 0 });
+  }
 
   function set(path: string, next: unknown) {
     if (draft) setPath(draft as unknown as Record<string, unknown>, path, next);
@@ -267,12 +291,6 @@
     error = '';
   }
 
-  function jump(group: Group) {
-    const heading = document.getElementById(`group-${group.id}`);
-    heading?.scrollIntoView({ block: 'start' });
-    heading?.focus();
-  }
-
   onMount(() => {
     void load();
     void previewFonts.refresh();
@@ -439,17 +457,19 @@
   <div class="flex gap-8 pb-8">
     <nav aria-label={t('settings.groups')} class="sticky top-0 w-44 shrink-0 self-start">
       <ul class="flex flex-col gap-0.5 text-sm">
-        {#each GROUPS as group (group.id)}
-          {@const count =
-            problems.filter((p) => group.fields.some((f) => belongsTo(p.path, f))).length +
-            group.fields.filter((f) => local[f.path]).length}
+        {#each CATEGORIES as c (c.id)}
+          {@const count = problemCount(c.groups.flatMap((g) => g.fields))}
           <li>
             <button
               type="button"
-              class="text-fg-muted hover:text-fg hover:bg-surface-2 flex w-full justify-between rounded px-2 py-1 text-left"
-              onclick={() => jump(group)}
+              class="hover:text-fg hover:bg-surface-2 flex w-full justify-between rounded px-2 py-1 text-left {c.id ===
+              category
+                ? 'bg-surface-2 text-fg font-medium'
+                : 'text-fg-muted'}"
+              aria-current={c.id === category ? 'page' : undefined}
+              onclick={() => choose(c.id)}
             >
-              {t(`settings.group.${group.id}`)}
+              {t(`settings.category.${c.id}`)}
               {#if count}
                 <span
                   class="text-danger tabular-nums"
@@ -472,7 +492,9 @@
           {/each}
         </ul>
       {/if}
-      {#each GROUPS as group (group.id)}
+      {#each current?.groups ?? [] as group (group.id)}
+        {@const basic = group.fields.filter((f) => !f.advanced && visible(f))}
+        {@const expert = group.fields.filter((f) => f.advanced && visible(f))}
         <section aria-labelledby="group-{group.id}">
           <div class="border-line flex items-center justify-between border-b pb-2">
             <h2 id="group-{group.id}" tabindex="-1" class="text-fg text-base font-medium">
@@ -553,10 +575,26 @@
             </div>
           {/if}
           <div class="divide-line divide-y">
-            {#each group.fields as f (f.path)}
+            {#each basic as f (f.path)}
               {@render field(f)}
             {/each}
           </div>
+          {#if expert.length}
+            <details
+              class="border-line mt-2 rounded border px-3"
+              open={advancedOpen[group.id] || problemCount(expert) > 0}
+              ontoggle={(e) => (advancedOpen[group.id] = e.currentTarget.open)}
+            >
+              <summary class="text-fg-muted hover:text-fg cursor-pointer py-2 text-sm">
+                {t('settings.advanced', { n: expert.length })}
+              </summary>
+              <div class="divide-line divide-y">
+                {#each expert as f (f.path)}
+                  {@render field(f)}
+                {/each}
+              </div>
+            </details>
+          {/if}
         </section>
       {/each}
     </div>

@@ -116,15 +116,55 @@ beforeEach(() => {
   }));
 });
 
+/** Show a category of the settings (#218); waits for the settings to load. */
+async function openCategory(user: ReturnType<typeof userEvent.setup>, name: string) {
+  const nav = await screen.findByRole('navigation', { name: 'Setting groups' });
+  await screen.findByRole('button', { name: 'Save' }); // loaded
+  await user.click(within(nav).getByRole('button', { name: new RegExp(`^${name}`) }));
+}
+
 const savedPipeline = () => (saved.at(-1) as { pipeline: Record<string, unknown> }).pipeline;
 
 describe('settings view', () => {
-  it('shows every group with its values', async () => {
+  it('shows one category at a time (#218)', async () => {
+    const user = userEvent.setup();
     render(App);
     expect(await screen.findByLabelText('Twitch channel')).toHaveValue('examplechannel');
+    expect(screen.queryByRole('heading', { name: 'Layout & facecam' })).not.toBeInTheDocument();
+    await openCategory(user, 'Look');
     expect(screen.getByRole('heading', { name: 'Layout & facecam' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Look' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.queryByLabelText('Twitch channel')).not.toBeInTheDocument();
+    await openCategory(user, 'App');
     expect(screen.getByRole('heading', { name: 'Folders' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+  });
+
+  it('keeps expert values in a collapsed part and opens it for a problem (#218)', async () => {
+    const user = userEvent.setup();
+    validateProblems = (config) =>
+      (config as { pipeline: { candidate_count?: number } }).pipeline.candidate_count === 0
+        ? [{ path: 'pipeline.candidate_count', message: 'must be at least 1' }]
+        : [];
+    render(App);
+    await openCategory(user, 'Clips');
+    const candidates = screen.getByLabelText('Candidates');
+    const advanced = candidates.closest('details') as HTMLDetailsElement;
+    expect(advanced).not.toHaveAttribute('open');
+    expect(within(advanced).getByText(/^Advanced \(\d+\)$/)).toBeInTheDocument();
+    validateProblems = () => [{ path: 'pipeline.candidate_count', message: 'must be at least 1' }];
+    await user.click(screen.getByRole('checkbox', { name: 'Cut out pauses' })); // any change
+    await waitFor(() => expect(advanced).toHaveAttribute('open'));
+    expect(screen.getByText('must be at least 1')).toBeInTheDocument();
+  });
+
+  it('shows dependent values only while their switch is on (#218)', async () => {
+    const user = userEvent.setup();
+    render(App);
+    await openCategory(user, 'Clips');
+    expect(screen.queryByLabelText('Minimum pause')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox', { name: 'Cut out pauses' }));
+    expect(screen.getByLabelText('Minimum pause')).toHaveValue(0.8);
   });
 
   it('offers the Whisper models with a description and a recommendation (#163)', async () => {
@@ -133,6 +173,7 @@ describe('settings view', () => {
     config.pipeline.whisper_model_cpu = 'distil-small.en'; // set by hand in the settings file
     commands.set('settings_load', () => ({ config, problems: [], exists: true, path: '' }));
     render(App);
+    await openCategory(user, 'AI');
     const gpu = await screen.findByLabelText('Model (GPU)');
     expect(gpu).toHaveValue('large-v3-turbo');
     expect(
@@ -156,6 +197,7 @@ describe('settings view', () => {
   it('checks typed numbers before saving and saves valid changes', async () => {
     const user = userEvent.setup();
     render(App);
+    await openCategory(user, 'Clips');
     const longest = await screen.findByLabelText('Longest clip');
     await user.clear(longest);
     await user.type(longest, '4.5');
@@ -176,18 +218,24 @@ describe('settings view', () => {
         ? [{ path: 'pipeline.clip_max_seconds', message: 'must be greater than clip_min_seconds' }]
         : [];
     render(App);
+    await openCategory(user, 'Clips');
     const longest = await screen.findByLabelText('Longest clip');
     await user.clear(longest);
     await user.type(longest, '10');
     expect(await screen.findByText('must be greater than clip_min_seconds')).toBeInTheDocument();
     expect(longest).toHaveAttribute('aria-invalid', 'true');
     const groups = screen.getByRole('navigation', { name: 'Setting groups' });
-    expect(within(groups).getByLabelText('Values to fix: 1')).toBeInTheDocument();
+    expect(
+      within(within(groups).getByRole('button', { name: /^Clips/ })).getByLabelText(
+        'Values to fix: 1',
+      ),
+    ).toBeInTheDocument();
   });
 
   it('resets one group to the defaults', async () => {
     const user = userEvent.setup();
     render(App);
+    await openCategory(user, 'Look');
     expect(
       await screen.findByLabelText('Size', { selector: '#set-pipeline-subtitles-size' }),
     ).toHaveValue(120);
@@ -195,7 +243,9 @@ describe('settings view', () => {
     expect(screen.getByLabelText('Size', { selector: '#set-pipeline-subtitles-size' })).toHaveValue(
       140,
     );
-    expect(screen.getByLabelText('Longest clip')).toHaveValue(60);
+    expect(screen.getByLabelText('Height', { selector: '#set-pipeline-subtitles-y' })).toHaveValue(
+      null,
+    );
     await user.click(screen.getByRole('button', { name: 'Save' }));
     const subtitles = savedPipeline()['subtitles'] as Record<string, unknown>;
     expect(subtitles['size']).toBe(140);
@@ -205,6 +255,7 @@ describe('settings view', () => {
   it('sets the default subtitle height by moving the preview (#225)', async () => {
     const user = userEvent.setup();
     render(App);
+    await openCategory(user, 'Look');
     const height = await screen.findByRole('slider', {
       name: 'Default subtitle height (drag or arrow keys)',
     });
@@ -221,6 +272,7 @@ describe('settings view', () => {
   it('switches the window settings and resets them to their defaults', async () => {
     const user = userEvent.setup();
     render(App);
+    await openCategory(user, 'App');
     const tray = await screen.findByRole('checkbox', { name: 'Close to tray' });
     const notifications = screen.getByRole('checkbox', { name: 'Notifications' });
     expect(tray).not.toBeChecked();
@@ -247,8 +299,9 @@ describe('settings view', () => {
       'Scheduled task',
       'Start at login',
     ]);
-    expect(screen.getByLabelText('Time')).toHaveValue('06:00');
+    expect(screen.queryByLabelText('Time')).not.toBeInTheDocument(); // only while it is on
     await user.selectOptions(how, 'task');
+    expect(screen.getByLabelText('Time')).toHaveValue('06:00');
     await user.click(screen.getByRole('button', { name: 'Save' }));
     const dialog = screen.getByRole('alertdialog', {
       name: 'The original pipeline is still scheduled',
@@ -279,11 +332,14 @@ describe('settings view', () => {
   it('edits colours, lists and folders', async () => {
     const user = userEvent.setup();
     render(App);
+    await openCategory(user, 'Look');
     const colour = await screen.findByLabelText('Colour');
     expect(colour).toHaveValue('#ffffff');
     (colour as HTMLInputElement).value = '#ff0000';
     colour.dispatchEvent(new Event('input', { bubbles: true }));
+    await openCategory(user, 'AI');
     await user.type(screen.getByLabelText('Title examples'), 'ER KANN ES NICHT{Enter}{Enter}WAS?!');
+    await openCategory(user, 'App');
     await user.click(
       within(screen.getByLabelText('Output folder').parentElement as HTMLElement).getByRole(
         'button',
@@ -330,6 +386,7 @@ describe('settings view', () => {
     ]);
     const user = userEvent.setup();
     render(App);
+    await openCategory(userEvent.setup(), 'Look');
     const preview = await screen.findByRole('group', { name: 'Subtitle preview' });
     expect(preview).toHaveTextContent('THAT WAS');
     const font = document.getElementById('set-pipeline-subtitles-font') as HTMLInputElement;
@@ -379,6 +436,7 @@ describe('settings view', () => {
     ]);
     const user = userEvent.setup();
     render(App);
+    await openCategory(userEvent.setup(), 'Look');
     expect(
       await screen.findByText('Font: Anton (the first font in Assets → Fonts).'),
     ).toBeVisible();
@@ -414,6 +472,7 @@ describe('settings view', () => {
     });
     commands.set('settings_load', () => ({ config, problems: [], exists: true, path: '' }));
     render(App);
+    await openCategory(userEvent.setup(), 'Look');
     const preview = await screen.findByRole('img', { name: 'Hook preview' });
     expect(preview).toHaveTextContent('NOBODY SAW THAT COMING');
     const hook = within(preview).getByTestId('hook');
@@ -458,6 +517,7 @@ describe('settings view', () => {
       return `data:image/jpeg;base64,${String(args?.['path']).length}`;
     });
     render(App);
+    await openCategory(userEvent.setup(), 'Look');
     const preview = await screen.findByRole('img', { name: 'Hook preview' });
     await waitFor(() => expect(preview.getAttribute('style')).toContain('url('));
     expect(asked.at(-1)).toEqual({ path: 'C:/out/8/resolve/02/video.mp4', width: 432 });
@@ -485,6 +545,7 @@ describe('settings view', () => {
   it('warns when the subtitle font is not in the assets', async () => {
     commands.set('assets_list', () => ({ dir: 'D:/assets', active_overlay: '', files: [] }));
     render(App);
+    await openCategory(userEvent.setup(), 'Look');
     expect(await screen.findByText(/No font named “Anton” in the assets/)).toBeInTheDocument();
   });
 });
