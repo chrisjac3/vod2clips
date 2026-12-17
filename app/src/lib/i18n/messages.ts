@@ -840,6 +840,13 @@ export const en = {
   'settings.hook_preview.font_chosen': 'Font: {font}.',
   'settings.hook_preview.no_font': 'Font: Impact, as there is no font in Assets → Fonts.',
   'settings.preview.height': 'Default subtitle height (drag or arrow keys)',
+  'settings.logo_preview.label': 'Logo preview',
+  'settings.logo_preview.move': 'Logo (drag or arrow keys, + and − for the size)',
+  'settings.logo_preview.size': 'Logo width (drag the corner)',
+  'settings.logo_preview.hint':
+    'Drag the logo to place it and its corner to resize it. It snaps to the middle, the line between camera and game, and the edges. Once placed, it stays there in every layout.',
+  'settings.logo_preview.none': 'No logo yet: add a PNG with transparency in Assets → Logo.',
+  'settings.logo_preview.to_seam': 'Back to the line',
   'settings.preview.label': 'Subtitle preview',
   'settings.preview.sample': 'That was so close, we barely made it',
   'settings.preview.off': 'Subtitles are off',
@@ -1708,6 +1715,14 @@ export const de: Messages = {
   'settings.hook_preview.no_font':
     'Schrift: Impact, da unter Assets → Schriften keine Schrift liegt.',
   'settings.preview.height': 'Standardhöhe der Untertitel (ziehen oder Pfeiltasten)',
+  'settings.logo_preview.label': 'Logo-Vorschau',
+  'settings.logo_preview.move': 'Logo (ziehen oder Pfeiltasten, + und − für die Größe)',
+  'settings.logo_preview.size': 'Logo-Breite (Ecke ziehen)',
+  'settings.logo_preview.hint':
+    'Zieh das Logo an seinen Platz und an der Ecke auf die passende Größe. Es rastet an der Mitte, der Linie zwischen Kamera und Spiel und den Rändern ein. Einmal platziert, bleibt es in jedem Layout dort.',
+  'settings.logo_preview.none':
+    'Noch kein Logo: Füge unter Assets → Logo ein PNG mit Transparenz hinzu.',
+  'settings.logo_preview.to_seam': 'Zurück auf die Linie',
   'settings.preview.label': 'Untertitel-Vorschau',
   'settings.preview.sample': 'Das war wirklich knapp, gerade eben noch geschafft',
   'settings.preview.off': 'Untertitel sind aus',
