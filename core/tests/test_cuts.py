@@ -164,6 +164,7 @@ def test_silence_inside_a_stretched_word_end_is_cut():
     ]
 
 
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not on PATH")
 def test_frame_loudness_of_a_lavfi_clip_finds_the_pause(tmp_path, tmp_paths):
     from vod2clips_core import analyze
 
