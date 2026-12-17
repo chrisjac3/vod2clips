@@ -111,8 +111,12 @@ def _hook_items(clip: dict, segments: list[dict], cfg: dict) -> list[dict]:
     brand = render._brand(cfg)
     line, top, bottom = brand[1] if brand else (0, 0, 0)
     gap, half_h = tcfg.get("gap", 18), tcfg.get("size", 80) * 0.75
+    moved = render.hook_y(clip)
     items = []
     for s in segments:
+        if moved is not None:  # moved by hand (#225)
+            items.append({"start": s["start"], "end": s["end"], "text": text, "y": 1 - moved / render.H})
+            continue
         seam = render.seam_y(s["layout"], cfg)
         offset = (
             (line - top if tcfg.get("position", "above") != "below" else bottom - line)
@@ -128,7 +132,7 @@ def _hook_items(clip: dict, segments: list[dict], cfg: dict) -> list[dict]:
     return items
 
 
-def _style(cfg: dict) -> dict:
+def _style(cfg: dict, clip: dict | None = None) -> dict:
     """Font, size and height of the titles for the app's own Text+ template (#224).
 
     Text+ sizes are a share of the frame width; Fusion's y runs from 0 (bottom) to 1 (top).
@@ -139,7 +143,7 @@ def _style(cfg: dict) -> dict:
         "subs": {
             "font": render._font(sub.get("font", "")),
             "size": round(sub.get("size", 140) / render.W * TEXT_PLUS_SCALE, 4),
-            "y": round(1 - sub.get("y", 1150) / render.H, 4),
+            "y": round(1 - render.subtitle_y(clip or {}, cfg) / render.H, 4),
         },
         "hook": {
             "font": (fonts.family(hook_file) if hook_file else None) or "Impact",
@@ -254,7 +258,7 @@ def export_clip(
         "music": music,
         "sfx": sfx,
         "hook": _hook_items(clip, segments, cfg),
-        "style": _style(cfg),
+        "style": _style(cfg, clip),
         "subs": _subtitle_chunks(words, clip, cfg) if cfg["subtitles"].get("enabled", True) else [],
     }
     (pkg / "clip.lua").write_text("return " + _lua(data) + "\n", encoding="utf-8")

@@ -266,6 +266,18 @@ def _title_y(layout: str, cfg: dict) -> int:
     return seam_y(layout, cfg)
 
 
+def hook_y(clip: dict) -> int | None:
+    """Centre of the hook moved by hand for this clip (#225); ``None`` follows the seam."""
+    own = clip.get("hook_y")
+    return int(own) if own is not None else None
+
+
+def subtitle_y(clip: dict, cfg: dict) -> int:
+    """Centre of the subtitles: moved by hand for this clip (#225), else ``subtitles.y``."""
+    own = clip.get("subtitle_y")
+    return int(own) if own is not None else int(cfg.get("subtitles", {}).get("y", 1150))
+
+
 def build_ass(
     words: list[dict],
     clip: dict,
@@ -312,8 +324,9 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     title = _clean(clip.get("overlay") or clip.get("hook") or "", False).upper()
     if title and tcfg.get("enabled", True) and ass_title:
         # The title stays for the whole clip, at the seam between camera and game
+        moved = hook_y(clip)
         for seg in segments:
-            y = _title_y(seg["layout"], cfg)
+            y = moved if moved is not None else _title_y(seg["layout"], cfg)
             lines.append(
                 f"Dialogue: 1,{_ass_time(seg['start'])},{_ass_time(seg['end'])},Title,,0,0,0,,"
                 f"{{\\pos({W // 2},{y})}}{title}"
@@ -329,7 +342,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             cur.append(w)
         if cur:
             chunks.append(cur)
-        hl, y = _bgr(sub["highlight_color"]), round(sub["y"] * height / H)
+        hl, y = _bgr(sub["highlight_color"]), round(subtitle_y(clip, cfg) * height / H)
         upper = sub.get("uppercase", True)
         font_file = _font_file(font)
         events = []
@@ -390,6 +403,7 @@ def build_video_filter(
     title_input: int | None = None,
     brand_input: int | None = None,
     brand_band_: tuple | None = None,
+    hook_center: int | None = None,
 ) -> str:
     """One filter graph: layout per segment, name overlay on the seam, title next to it, subtitles."""
     n = len(segments)
@@ -425,7 +439,10 @@ def build_video_filter(
     if brand_input is not None:
         # The overlay is a full 1080x1920 image: shift it so its line sits on the seam
         overlay_per_segment(brand_input, "br", lambda s: seam_y(s["layout"], cfg) - line, with_brand)
-    if title_input is not None:
+    if title_input is not None and hook_center is not None:
+        # Moved by hand (#225): the same height in every layout
+        overlay_per_segment(title_input, "tt", lambda s: f"{hook_center}-h/2")
+    elif title_input is not None:
         tcfg = cfg.get("title_overlay", {})
         gap = tcfg.get("gap", 18)
         if tcfg.get("position", "above") == "below":
@@ -505,9 +522,9 @@ def render_clip(
     if brand:
         inputs += ["-i", brand[0].resolve()]
         brand_in, idx = idx, idx + 1
-    vf = build_video_filter(segments, cfg, title_in, brand_in, brand[1] if brand else None).replace(
-        "subtitles=subs.ass", "subtitles=subs.ass:fontsdir=fonts"
-    )
+    vf = build_video_filter(
+        segments, cfg, title_in, brand_in, brand[1] if brand else None, hook_center=hook_y(clip)
+    ).replace("subtitles=subs.ass", "subtitles=subs.ass:fontsdir=fonts")
 
     loud = "loudnorm=I=-14:TP=-1.5:LRA=11" if cfg.get("loudnorm", True) else "anull"
     graph = vf + f";[0:a:0]{FMT}{denoise_filter(cfg, workdir)},{loud},alimiter=limit=0.95[aclip]"

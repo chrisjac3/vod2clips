@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { createDrag } from './drag.svelte';
   import { assToHex } from './fields';
 
   type Subtitles = {
@@ -21,6 +22,8 @@
     label,
     offLabel,
     background = null,
+    y = $bindable(null),
+    moveLabel = '',
   }: {
     subtitles: Subtitles;
     /** Height of the facecam part in the split layout, for orientation. */
@@ -34,6 +37,10 @@
     offLabel: string;
     /** A frame of a clip (`data:` URL) to draw on instead of the plain background (#165). */
     background?: string | null;
+    /** Centre of the subtitles moved by hand (#225); null takes `subtitles.y`. */
+    y?: number | null;
+    /** Makes the subtitles draggable up and down (#225); the slider's name. */
+    moveLabel?: string;
   } = $props();
 
   const WIDTH = 216; // preview width in px; the video is 1080×1920
@@ -55,11 +62,20 @@
   // libass sizes fonts by their full line height, CSS by the em box: about 0.8 of it.
   const fontPx = $derived((subtitles.size ?? 140) * scale * 0.8);
   const outlinePx = $derived((subtitles.outline ?? 0) * scale * 2);
+  const centre = $derived(y ?? subtitles.y ?? 1150);
+  const half = $derived(Math.ceil((subtitles.size ?? 140) / 2));
+  const drag = createDrag(
+    () => centre,
+    (v) => (y = v),
+    () => [half, 1920 - half],
+    scale,
+  );
 </script>
 
 <figure class="flex flex-col items-center gap-2">
   <div
-    role="img"
+    bind:this={drag.frame}
+    role={moveLabel && !off ? 'group' : 'img'}
     aria-label={off ? `${label}: ${offLabel}` : label}
     class="relative overflow-hidden rounded-lg"
     style="width: {WIDTH}px; height: {WIDTH * (16 / 9)}px; background: {background
@@ -73,9 +89,24 @@
         {offLabel}
       </span>
     {:else}
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex (a slider when moveLabel is set) -->
       <span
-        class="pointer-events-none absolute left-1/2 -translate-x-1/2 -translate-y-1/2 text-center [text-wrap:balance]"
-        style="top: {(subtitles.y ?? 1150) *
+        data-testid="subtitles"
+        role={moveLabel ? 'slider' : undefined}
+        tabindex={moveLabel ? 0 : undefined}
+        aria-label={moveLabel || undefined}
+        aria-orientation={moveLabel ? 'vertical' : undefined}
+        aria-valuemin={moveLabel ? 0 : undefined}
+        aria-valuemax={moveLabel ? 1920 : undefined}
+        aria-valuenow={moveLabel ? centre : undefined}
+        onpointerdown={moveLabel ? drag.down : undefined}
+        onpointermove={moveLabel ? drag.move : undefined}
+        onpointerup={drag.up}
+        onkeydown={moveLabel ? drag.key : undefined}
+        class="absolute left-1/2 -translate-x-1/2 -translate-y-1/2 text-center [text-wrap:balance] {moveLabel
+          ? 'cursor-ns-resize touch-none outline-offset-2'
+          : 'pointer-events-none'}"
+        style="top: {centre *
           scale}px; width: max-content; max-width: {WRAP_WIDTH}px; font-family: {family
           ? `'${family}', `
           : ''}Impact, sans-serif; font-size: {fontPx}px; line-height: 1; -webkit-text-stroke: {outlinePx}px #000; paint-order: stroke fill; text-shadow: {2 *

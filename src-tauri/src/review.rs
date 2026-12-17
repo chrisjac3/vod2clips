@@ -13,6 +13,8 @@ use serde_json::{Map, Value, json};
 
 /// Longest clip the review accepts, in seconds.
 pub const MAX_CLIP_SECONDS: f64 = 600.0;
+/// Height of the portrait frame the hook and subtitle heights refer to.
+const FRAME_HEIGHT: i32 = 1920;
 /// Range of a clip's own music loudness, as for `audio.music_lufs`.
 const MUSIC_LUFS_MIN: i32 = -60;
 const MUSIC_LUFS_MAX: i32 = -6;
@@ -71,6 +73,13 @@ pub struct ReviewClip {
     /// Ranges cut out by hand (#261), `[start, end]` in VOD seconds.
     #[serde(default)]
     pub removed: Vec<[f64; 2]>,
+    /// Centre of the hook moved by hand (#225), in pixels of the 1920 px high frame; `None`
+    /// follows the seam.
+    #[serde(default)]
+    pub hook_y: Option<i32>,
+    /// Centre of the subtitles moved by hand (#225); `None` takes `subtitles.y`.
+    #[serde(default)]
+    pub subtitle_y: Option<i32>,
     /// Length of the Twitch clip the clip comes from (#237); read only. The end cannot go past it.
     #[serde(default)]
     pub source_seconds: Option<f64>,
@@ -139,6 +148,13 @@ fn validate(c: &ReviewClip) -> Result<(), String> {
             "the music loudness must be between {MUSIC_LUFS_MIN} and {MUSIC_LUFS_MAX} LUFS"
         ));
     }
+    if [c.hook_y, c.subtitle_y]
+        .into_iter()
+        .flatten()
+        .any(|y| !(0..=FRAME_HEIGHT).contains(&y))
+    {
+        return Err(format!("a height must be between 0 and {FRAME_HEIGHT}"));
+    }
     if c.removed
         .iter()
         .any(|[a, b]| !a.is_finite() || !b.is_finite() || b <= a)
@@ -184,6 +200,12 @@ fn apply(obj: &mut Map<String, Value>, c: &ReviewClip, transcript: &[Word]) {
         .map(|s| json!({ "file": s.file, "at": round2(s.at) }))
         .collect();
     obj.insert("sfx_paths".into(), Value::Array(sfx));
+    for (key, value) in [("hook_y", c.hook_y), ("subtitle_y", c.subtitle_y)] {
+        match value {
+            Some(y) => obj.insert(key.into(), json!(y)),
+            None => obj.remove(key),
+        };
+    }
     let removed = removed_in(&c.removed, c.start, c.end);
     if removed.is_empty() {
         obj.remove("removed");
@@ -211,6 +233,11 @@ fn apply(obj: &mut Map<String, Value>, c: &ReviewClip, transcript: &[Word]) {
 fn from_json(c: &Value, transcript: &[Word]) -> Result<ReviewClip, String> {
     let num = |k: &str| c.get(k).and_then(Value::as_f64);
     let text = |k: &str| c.get(k).and_then(Value::as_str).unwrap_or("").to_owned();
+    let int = |k: &str| {
+        c.get(k)
+            .and_then(Value::as_i64)
+            .and_then(|v| i32::try_from(v).ok())
+    };
     let (Some(start), Some(end)) = (num("start"), num("end")) else {
         return Err("selection.json: a clip has no start or end".into());
     };
@@ -249,6 +276,8 @@ fn from_json(c: &Value, transcript: &[Word]) -> Result<ReviewClip, String> {
         words: own.unwrap_or_else(|| words_in(transcript, start, end)),
         cut_seconds: num("cut_seconds"),
         discarded: c.get("discarded").and_then(Value::as_bool) == Some(true),
+        hook_y: int("hook_y"),
+        subtitle_y: int("subtitle_y"),
         removed: c
             .get("removed")
             .and_then(|r| serde_json::from_value(r.clone()).ok())

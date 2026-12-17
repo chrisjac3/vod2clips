@@ -69,12 +69,15 @@ def hook_pictures(clip: dict, segments: list[dict], cfg: dict, pkg: Path) -> lis
     brand = render._brand(cfg)
     line, top, bottom = brand[1] if brand else (0, 0, 0)
     gap, below = tcfg.get("gap", 18), tcfg.get("position", "above") == "below"
+    moved = render.hook_y(clip)
     files: dict[int, Path] = {}
     items = []
     for s in segments:
         offset = ((bottom - line) if below else (line - top)) if brand and s["layout"] == "split" else 0
         seam = render.seam_y(s["layout"], cfg)
         y = seam + gap + offset if below else seam - gap - offset - box.height
+        if moved is not None:  # moved by hand (#225)
+            y = moved - box.height // 2
         if y not in files:
             frame = Image.new("RGBA", (render.W, render.H), (0, 0, 0, 0))
             frame.alpha_composite(box, ((render.W - box.width) // 2, max(0, y)))
