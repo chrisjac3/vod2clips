@@ -351,8 +351,35 @@ const pipelineDefaults = {
 const later = (answer: () => unknown) =>
   new Promise((resolve) => setTimeout(() => resolve(answer()), 3000));
 
+/** A drawn logo for the overlay files (#221): the dev server has no asset protocol. */
+function demoLogo(): string | null {
+  const canvas = document.createElement('canvas');
+  [canvas.width, canvas.height] = [480, 160];
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.fillStyle = '#7c3aed';
+  ctx.beginPath();
+  ctx.roundRect(0, 20, 480, 120, 60);
+  ctx.fill();
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 64px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('DEMO', 240, 82);
+  return canvas.toDataURL('image/png');
+}
+
 export function installDevMocks() {
   mockConvertFileSrc('windows');
+  const internals = (
+    window as unknown as {
+      __TAURI_INTERNALS__: { convertFileSrc: (path: string, protocol?: string) => string };
+    }
+  ).__TAURI_INTERNALS__;
+  const convert = internals.convertFileSrc;
+  const logo = demoLogo();
+  internals.convertFileSrc = (path, protocol) =>
+    logo && /[/\\]overlay[/\\].+\.png$/i.test(path) ? logo : convert(path, protocol);
   mockIPC((cmd, args) => (slow ? later(() => answer(cmd, args)) : answer(cmd, args)), {
     shouldMockEvents: true,
   });

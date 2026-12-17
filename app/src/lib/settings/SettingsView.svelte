@@ -1,8 +1,10 @@
 <script lang="ts">
   import { RotateCcw, Search } from '@lucide/svelte';
+  import { convertFileSrc } from '@tauri-apps/api/core';
   import { onDestroy, onMount } from 'svelte';
 
   import {
+    assetsApi,
     clipsApi,
     errorText,
     scheduleApi,
@@ -32,6 +34,8 @@
   import { previewFonts } from '../fonts.svelte';
   import FontPicker from './FontPicker.svelte';
   import HookPreview from './HookPreview.svelte';
+  import { loadInfo, type LogoInfo } from './logo';
+  import LogoPreview from './LogoPreview.svelte';
   import {
     FRAME_WIDTH,
     frameClips,
@@ -133,6 +137,43 @@
     void previewFonts.use(subtitleFont);
     void previewFonts.use(hookFont);
   });
+
+  /** The logo (#221): its settings, the image's URL and its size and visible rows. */
+  const logo = $derived(
+    ((draft ? getPath(draft, 'pipeline.overlay') : null) ?? {}) as Record<string, unknown>,
+  );
+  let logoSrc = $state<string | null>(null);
+  let logoInfo = $state<LogoInfo | null>(null);
+  $effect(() => {
+    const file = String(logo['file'] ?? '');
+    if (!draft) return;
+    let stale = false;
+    assetsApi
+      .list()
+      .then(async (view) => {
+        const rel =
+          file && view.files.some((f) => `overlay/${f.name}` === file) ? file : view.active_overlay;
+        const src = rel ? convertFileSrc(`${view.dir}/${rel}`) : null;
+        const info = src ? await loadInfo(src) : null;
+        if (!stale) [logoSrc, logoInfo] = [src, info];
+      })
+      .catch(() => {
+        if (!stale) [logoSrc, logoInfo] = [null, null];
+      });
+    return () => {
+      stale = true;
+    };
+  });
+
+  function placeLogo(next: { x: number; y: number; width: number }) {
+    set('pipeline.overlay.x', next.x);
+    set('pipeline.overlay.y', next.y);
+    set('pipeline.overlay.width', next.width);
+  }
+
+  function logoToSeam() {
+    for (const key of ['x', 'y', 'width']) set(`pipeline.overlay.${key}`, undefined);
+  }
 
   /** Clips with a frame for the previews (#165), and the chosen clip's frame as a `data:` URL. */
   let frameSources = $state<ClipItem[]>([]);
@@ -251,6 +292,7 @@
   function resetGroup(group: Group) {
     if (!defaults) return;
     for (const f of group.fields) resetOne(f);
+    if (group.id === 'overlay') logoToSeam(); // placed in the preview, not by a field (#221)
     notice = t('settings.reset_done', { group: t(`settings.group.${group.id}`) });
   }
 
@@ -625,6 +667,41 @@
                   <p class="text-danger">
                     {t('settings.preview.no_font', { font: String(subtitles['font'] ?? '') })}
                   </p>
+                {/if}
+              </div>
+            </div>
+          {/if}
+          {#if group.id === 'overlay' && logo['enabled'] !== false}
+            <div class="mt-4 flex items-start gap-6">
+              <LogoPreview
+                src={logoSrc}
+                info={logoInfo}
+                settings={{
+                  x: logo['x'] as number | undefined,
+                  y: logo['y'] as number | undefined,
+                  width: logo['width'] as number | undefined,
+                }}
+                splitHeight={Number(value('pipeline.split_cam_height') ?? 620)}
+                background={frame}
+                label={t('settings.logo_preview.label')}
+                moveLabel={t('settings.logo_preview.move')}
+                sizeLabel={t('settings.logo_preview.size')}
+                onchange={placeLogo}
+              />
+              <div class="text-fg-muted flex max-w-xs min-w-0 flex-col gap-2 text-xs">
+                <p>{t(logoSrc ? 'settings.logo_preview.hint' : 'settings.logo_preview.none')}</p>
+                {#if logo['x'] != null}
+                  <button type="button" class="btn-secondary self-start" onclick={logoToSeam}>
+                    {t('settings.logo_preview.to_seam')}
+                  </button>
+                {/if}
+                {#if frameSources.length > 0}
+                  <PreviewClipPicker
+                    clips={frameSources}
+                    value={previewChoice}
+                    onchange={(v) => set('app.preview_clip', v)}
+                  />
+                  <p>{t('settings.preview_clip.hint')}</p>
                 {/if}
               </div>
             </div>

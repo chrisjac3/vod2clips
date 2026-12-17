@@ -286,6 +286,38 @@ describe('settings view', () => {
     expect(subtitles['color']).toBe('&H00FFFFFF');
   });
 
+  it('puts a placed logo back on the line when its group is reset (#221)', async () => {
+    const user = userEvent.setup();
+    const placed = stored();
+    Object.assign(placed.pipeline, {
+      overlay: {
+        enabled: true,
+        file: 'overlay/Logo.png',
+        layouts: 'split',
+        x: 900,
+        y: 200,
+        width: 300,
+      },
+    });
+    commands.set('settings_load', () => ({
+      config: placed,
+      problems: [],
+      exists: true,
+      path: 'C:/cfg/config.json',
+      output_dir: '',
+    }));
+    render(App);
+    await openCategory(user, 'Look');
+    await user.click(await screen.findByRole('button', { name: 'Reset Logo to defaults' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    const overlay = savedPipeline()['overlay'] as Record<string, unknown>;
+    expect([overlay['x'], overlay['y'], overlay['width']]).toEqual([
+      undefined,
+      undefined,
+      undefined,
+    ]);
+  });
+
   it('sets the default subtitle height by moving the preview (#225)', async () => {
     const user = userEvent.setup();
     render(App);
