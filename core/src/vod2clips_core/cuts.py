@@ -177,6 +177,23 @@ def keep_pieces(
     return [(round(s, 2), round(e, 2)) for s, e in merged] or [(start, end)]
 
 
+def subtract(pieces: Sequence[Piece], removed: Iterable[Sequence[float]]) -> list[Piece]:
+    """The pieces without the ranges cut out by hand (#261); slivers under 0.05 s are dropped."""
+    out = list(pieces)
+    for ra, rb in removed:
+        nxt: list[Piece] = []
+        for s, e in out:
+            if rb <= s or ra >= e:
+                nxt.append((s, e))
+                continue
+            if ra > s:
+                nxt.append((s, ra))
+            if rb < e:
+                nxt.append((rb, e))
+        out = nxt
+    return [(round(s, 2), round(e, 2)) for s, e in out if e - s >= 0.05]
+
+
 def duration(pieces: Sequence[Piece]) -> float:
     """Length of the clip after cutting."""
     return round(sum(e - s for s, e in pieces), 2)

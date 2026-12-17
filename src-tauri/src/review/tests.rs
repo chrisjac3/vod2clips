@@ -295,3 +295,35 @@ fn no_music_is_stored_only_without_a_track() {
     save(dir.path(), &clips).unwrap();
     assert!(stored(dir.path())[0].get("no_music").is_none());
 }
+
+#[test]
+fn ranges_cut_by_hand_are_kept_inside_the_clip_and_joined() {
+    let dir = vod_dir();
+    let mut clips = load(dir.path()).unwrap();
+    assert_eq!(clips[0].removed.len(), 0);
+    let (s, e) = (clips[0].start, clips[0].end);
+    // The clip runs from 5 to 10 s
+    clips[0].removed = vec![
+        [s + 1.5, s + 2.0],
+        [s - 5.0, s + 0.5],  // starts before the clip: cut at its start
+        [s + 1.8, s + 2.5],  // overlaps: joined
+        [s + 3.0, s + 3.1],  // too short: dropped
+        [e - 0.5, e + 10.0], // ends after the clip
+    ];
+    save(dir.path(), &clips).unwrap();
+    let r = |x: f64| (x * 100.0).round() / 100.0;
+    assert_eq!(
+        stored(dir.path())[0]["removed"],
+        json!([
+            [r(s), r(s + 0.5)],
+            [r(s + 1.5), r(s + 2.5)],
+            [r(e - 0.5), r(e)]
+        ])
+    );
+    assert_eq!(load(dir.path()).unwrap()[0].removed.len(), 3);
+    clips[0].removed.clear();
+    save(dir.path(), &clips).unwrap();
+    assert!(stored(dir.path())[0].get("removed").is_none());
+    clips[0].removed = vec![[s + 4.0, s + 3.0]];
+    assert!(save(dir.path(), &clips).unwrap_err().contains("cut range"));
+}

@@ -419,7 +419,11 @@ def shift(c: dict, words: list[dict], offset: int) -> tuple[dict, list[dict]]:
     """Clip and words on the timeline of a section that starts ``offset`` seconds into the VOD."""
     near = [w for w in words if w["end"] > c["start"] - 1 and w["start"] < c["end"] + 1]
     moved = [{**w, "start": w["start"] - offset, "end": w["end"] - offset} for w in near]
-    return {**c, "start": c["start"] - offset, "end": c["end"] - offset}, moved
+    removed = [[a - offset, b - offset] for a, b in c.get("removed") or []]
+    moved_clip = {**c, "start": c["start"] - offset, "end": c["end"] - offset}
+    if removed:
+        moved_clip["removed"] = removed
+    return moved_clip, moved
 
 
 def _section(vod_id: str, d: Path, i: int, c: dict, words: list[dict], msgs, cfg: dict):
@@ -459,8 +463,11 @@ def _plan_cuts(c: dict, words: list[dict], fine, peaks: set[int], cfg: dict) -> 
     if cuts.duration(pieces) < cfg["clip_min_seconds"]:
         log.info("Cuts would leave %.1f s, below clip_min_seconds: clip kept uncut", cuts.duration(pieces))
         pieces = [(c["start"], c["end"])]
-    # The selection may pick a longer window with cuts on; clip_max_seconds applies after cutting
-    if c.get("times_by_user"):
+    # Ranges cut out by hand (#261) always go, whatever length is left
+    pieces = cuts.subtract(pieces, c.get("removed") or []) or pieces
+    # The selection may pick a longer window with cuts on; clip_max_seconds applies after cutting,
+    # but not to times set by hand
+    if not cuts.settings(cfg)["enabled"] or c.get("times_by_user"):
         return pieces
     return cuts.fit(pieces, cfg["clip_max_seconds"], words)
 
@@ -471,12 +478,18 @@ def _apply_cuts(video: Path, c: dict, words: list[dict], fine, peaks: set[int], 
     Without cuts: the VOD, the clip (perhaps trimmed) and ``None``. With cuts: the joined pieces as an
     intermediate file, the clip and words on its timeline, and the pieces in VOD time.
     """
-    if not cuts.settings(cfg)["enabled"]:
+    if not cuts.settings(cfg)["enabled"] and not c.get("removed"):
         return video, c, words, None
     pieces = _plan_cuts(c, words, fine, peaks, cfg)
     if len(pieces) < 2:
         s, e = pieces[0]
-        sfx = [x for x in c.get("sfx_paths") or [] if x["at"] < e - s]
+        # A range cut from the start by hand (#261) moves the clip start: effects move with it
+        lead = s - c["start"]
+        sfx = [
+            {**x, "at": round(x["at"] - lead, 2)}
+            for x in c.get("sfx_paths") or []
+            if lead <= x["at"] < e - c["start"]
+        ]
         return video, {**c, "start": s, "end": e, "sfx_paths": sfx}, words, None
     log.info(
         "Cuts: %.1f s of %.1f s kept in %d pieces", cuts.duration(pieces), c["end"] - c["start"], len(pieces)

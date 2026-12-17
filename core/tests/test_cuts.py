@@ -196,3 +196,56 @@ def test_frame_loudness_of_a_lavfi_clip_finds_the_pause(tmp_path, tmp_paths):
     pieces = cuts.keep_pieces(words, 0.0, 5.0, ON, loud=fine, rate=cuts.FRAME_RATE)
     assert len(pieces) == 2
     assert pieces[0][1] == pytest.approx(2.1, abs=0.15) and pieces[1][0] == pytest.approx(3.4, abs=0.15)
+
+
+def test_ranges_cut_by_hand_are_taken_out_of_the_pieces():
+    assert cuts.subtract([(10.0, 30.0)], [[12.0, 15.0], [20.0, 21.0]]) == [
+        (10.0, 12.0),
+        (15.0, 20.0),
+        (21.0, 30.0),
+    ]
+    assert cuts.subtract([(10.0, 12.0), (14.0, 20.0)], [[11.0, 15.0]]) == [(10.0, 11.0), (15.0, 20.0)]
+    assert cuts.subtract([(10.0, 20.0)], [[5.0, 12.0], [19.98, 25.0]]) == [(12.0, 19.98)]
+    assert cuts.subtract([(10.0, 20.0)], []) == [(10.0, 20.0)]
+
+
+def test_ranges_cut_by_hand_apply_with_pause_cutting_off(tmp_path):
+    from vod2clips_core.main import _apply_cuts, _plan_cuts
+
+    cfg = {"clip_min_seconds": 15, "clip_max_seconds": 45}
+    words = [w(float(t), t + 1.0) for t in range(100)]
+    clip = {"start": 10.0, "end": 70.0, "removed": [[20.0, 30.0]], "sfx_paths": []}
+    # Off and not trimmed to the maximum: only the range goes, even below clip_min_seconds
+    assert _plan_cuts(clip, words, None, set(), cfg) == [(10.0, 20.0), (30.0, 70.0)]
+    assert _plan_cuts({**clip, "removed": [[12.0, 68.0]]}, words, None, set(), cfg) == [
+        (10.0, 12.0),
+        (68.0, 70.0),
+    ]
+    # A range at the start moves the clip and its effects
+    fx = [{"file": "a", "at": 1.0}, {"file": "b", "at": 8.0}]
+    src, rc, _, pieces = _apply_cuts(
+        tmp_path / "v.mp4",
+        {**clip, "removed": [[10.0, 15.0]], "sfx_paths": fx},
+        words,
+        None,
+        set(),
+        tmp_path,
+        cfg,
+    )
+    assert pieces is None and (rc["start"], rc["end"]) == (15.0, 70.0)
+    assert rc["sfx_paths"] == [{"file": "b", "at": 3.0}]
+    # Without ranges nothing changes
+    assert (
+        _apply_cuts(tmp_path / "v.mp4", {**clip, "removed": []}, words, None, set(), tmp_path, cfg)[1][
+            "start"
+        ]
+        == 10.0
+    )
+
+
+def test_ranges_cut_by_hand_move_with_a_section():
+    from vod2clips_core.main import shift
+
+    clip, _ = shift({"start": 100.0, "end": 140.0, "removed": [[110.0, 115.0]]}, [], 98)
+    assert (clip["start"], clip["end"], clip["removed"]) == (2.0, 42.0, [[12.0, 17.0]])
+    assert "removed" not in shift({"start": 100.0, "end": 140.0}, [], 98)[0]

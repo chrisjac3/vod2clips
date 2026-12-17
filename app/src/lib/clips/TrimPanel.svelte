@@ -54,6 +54,8 @@
   let notice = $state('');
   /** The clip as stored in the selection, for its subtitle words. */
   let stored = $state<ReviewClip | null>(null);
+  /** Ranges cut out by hand (#261); start as stored. */
+  let removed = $state<[number, number][]>([]);
   // svelte-ignore state_referenced_locally
   let hook = $state(clip.hook);
   let text = $state('');
@@ -94,6 +96,7 @@
     try {
       stored = (await reviewApi.load(clip.vod_id))[clip.index - 1] ?? null;
       useWords(stored?.words ?? []);
+      removed = $state.snapshot(stored?.removed ?? []) as [number, number][];
       music = { name: stored?.music ?? '', none: !!stored?.no_music };
       musicLufs = stored?.music_lufs ?? null;
       effects = $state.snapshot(stored?.sfx ?? []);
@@ -136,17 +139,28 @@
 
   const round1 = (x: number) => Math.round(x * 10) / 10;
   const length = $derived(round1(end - start));
+  /** The cuts inside the clip, as the app stores them. */
+  const cutsInside = $derived(
+    removed
+      .map(([a, b]) => [Math.max(a, start), Math.min(b, end)] as [number, number])
+      .filter(([a, b]) => b - a >= 0.2),
+  );
+  const cutLength = $derived(round1(length - cutsInside.reduce((n, [a, b]) => n + b - a, 0)));
+  const removedChanged = $derived(
+    !!stored && JSON.stringify(cutsInside) !== JSON.stringify(stored.removed ?? []),
+  );
   const changed = $derived(
     start !== clip.start ||
       end !== clip.end ||
       hook.trim() !== clip.hook.trim() ||
       wordsChanged ||
       musicChanged ||
-      sfxChanged,
+      sfxChanged ||
+      removedChanged,
   );
   /** The edits as text, to tell whether they are the ones already queued. */
   const edits = $derived(
-    JSON.stringify([start, end, hook.trim(), words, music, musicLufs, effects]),
+    JSON.stringify([start, end, hook.trim(), words, music, musicLufs, effects, cutsInside]),
   );
   let queued = $state('');
   $effect(() => {
@@ -228,6 +242,7 @@
         c.music_lufs = musicLufs;
       }
       if (sfxChanged) c.sfx = $state.snapshot(effects);
+      if (removedChanged) c.removed = $state.snapshot(cutsInside) as [number, number][];
       await reviewApi.save(clip.vod_id, clips);
       await vodsApi.renderClips(clip.vod_id, [clip.index]);
       queued = sent;
@@ -242,7 +257,14 @@
 
 <section aria-labelledby="trim-title" class="border-line flex flex-col gap-3 border-t pt-3">
   <h3 id="trim-title" class="text-fg text-sm font-medium">{t('clips.edit.title')}</h3>
-  <TrimTimeline bind:start bind:end original={clip} length={sourceEnd} invalid={!!problem} />
+  <TrimTimeline
+    bind:start
+    bind:end
+    bind:removed
+    original={clip}
+    length={sourceEnd}
+    invalid={!!problem}
+  />
   <p class="text-fg-muted text-xs">{t('clips.trim.drag')}</p>
   <div class="flex flex-wrap gap-x-8 gap-y-3">
     {#each [{ edge: 'start', label: t(sourceEnd === undefined ? 'clips.trim.start' : 'clips.trim.start_clip'), text: startText }, { edge: 'end', label: t(sourceEnd === undefined ? 'clips.trim.end' : 'clips.trim.end_clip'), text: endText }] as row (row.edge)}
@@ -292,7 +314,11 @@
       </div>
     {/each}
   </div>
-  <p class="text-fg-muted text-xs tabular-nums">{t('clips.trim.length', { s: length })}</p>
+  <p class="text-fg-muted text-xs tabular-nums">
+    {cutsInside.length
+      ? t('clips.trim.length_cut', { s: length, cut: cutLength })
+      : t('clips.trim.length', { s: length })}
+  </p>
   {#if problem}
     <p role="alert" class="text-danger text-xs">{problem}</p>
   {:else if note}
@@ -427,6 +453,7 @@
           end = clip.end;
           hook = clip.hook;
           useWords(stored?.words ?? []);
+          removed = $state.snapshot(stored?.removed ?? []) as [number, number][];
         }}
       >
         {t('clips.trim.reset')}
