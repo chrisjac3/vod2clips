@@ -56,6 +56,9 @@
   let stored = $state<ReviewClip | null>(null);
   /** Ranges cut out by hand (#261); start as stored. */
   let removed = $state<[number, number][]>([]);
+  /** Centres of hook and subtitles moved by hand (#225); null takes the settings. */
+  let hookY = $state<number | null>(null);
+  let subtitleY = $state<number | null>(null);
   // svelte-ignore state_referenced_locally
   let hook = $state(clip.hook);
   let text = $state('');
@@ -97,6 +100,8 @@
       stored = (await reviewApi.load(clip.vod_id))[clip.index - 1] ?? null;
       useWords(stored?.words ?? []);
       removed = $state.snapshot(stored?.removed ?? []) as [number, number][];
+      hookY = stored?.hook_y ?? null;
+      subtitleY = stored?.subtitle_y ?? null;
       music = { name: stored?.music ?? '', none: !!stored?.no_music };
       musicLufs = stored?.music_lufs ?? null;
       effects = $state.snapshot(stored?.sfx ?? []);
@@ -146,6 +151,9 @@
       .filter(([a, b]) => b - a >= 0.2),
   );
   const cutLength = $derived(round1(length - cutsInside.reduce((n, [a, b]) => n + b - a, 0)));
+  const heightsChanged = $derived(
+    !!stored && (hookY !== (stored.hook_y ?? null) || subtitleY !== (stored.subtitle_y ?? null)),
+  );
   const removedChanged = $derived(
     !!stored && JSON.stringify(cutsInside) !== JSON.stringify(stored.removed ?? []),
   );
@@ -156,11 +164,23 @@
       wordsChanged ||
       musicChanged ||
       sfxChanged ||
-      removedChanged,
+      removedChanged ||
+      heightsChanged,
   );
   /** The edits as text, to tell whether they are the ones already queued. */
   const edits = $derived(
-    JSON.stringify([start, end, hook.trim(), words, music, musicLufs, effects, cutsInside]),
+    JSON.stringify([
+      start,
+      end,
+      hook.trim(),
+      words,
+      music,
+      musicLufs,
+      effects,
+      cutsInside,
+      hookY,
+      subtitleY,
+    ]),
   );
   let queued = $state('');
   $effect(() => {
@@ -242,6 +262,10 @@
         c.music_lufs = musicLufs;
       }
       if (sfxChanged) c.sfx = $state.snapshot(effects);
+      if (heightsChanged) {
+        c.hook_y = hookY;
+        c.subtitle_y = subtitleY;
+      }
       if (removedChanged) c.removed = $state.snapshot(cutsInside) as [number, number][];
       await reviewApi.save(clip.vod_id, clips);
       await vodsApi.renderClips(clip.vod_id, [clip.index]);
@@ -371,14 +395,23 @@
     </label>
   {/if}
   <div class="flex flex-wrap items-start gap-3">
-    <HookPreview
-      {title}
-      {splitHeight}
-      family={previewFonts.css(hookFont)}
-      text={hook.trim()}
-      label={t('clips.edit.hook_preview')}
-      offLabel={t('settings.hook_preview.off')}
-    />
+    <div class="flex flex-col items-center gap-1">
+      <HookPreview
+        {title}
+        {splitHeight}
+        family={previewFonts.css(hookFont)}
+        text={hook.trim()}
+        label={t('clips.edit.hook_preview')}
+        offLabel={t('settings.hook_preview.off')}
+        bind:y={hookY}
+        moveLabel={stored ? t('clips.edit.hook_height') : ''}
+      />
+      {#if hookY !== null}
+        <button type="button" class="btn-secondary px-2 text-xs" onclick={() => (hookY = null)}>
+          {t('clips.edit.hook_height_reset')}
+        </button>
+      {/if}
+    </div>
     {#if stored}
       <div class="flex flex-col items-center gap-1">
         <SubtitlePreview
@@ -388,7 +421,18 @@
           sample={wordsText(chunks[shownChunk] ?? [])}
           label={t('clips.edit.subtitle_preview')}
           offLabel={t('settings.preview.off')}
+          bind:y={subtitleY}
+          moveLabel={t('clips.edit.subtitle_height')}
         />
+        {#if subtitleY !== null}
+          <button
+            type="button"
+            class="btn-secondary px-2 text-xs"
+            onclick={() => (subtitleY = null)}
+          >
+            {t('clips.edit.subtitle_height_reset')}
+          </button>
+        {/if}
         <div class="flex items-center gap-2 text-xs">
           <button
             type="button"
@@ -454,6 +498,8 @@
           hook = clip.hook;
           useWords(stored?.words ?? []);
           removed = $state.snapshot(stored?.removed ?? []) as [number, number][];
+          hookY = stored?.hook_y ?? null;
+          subtitleY = stored?.subtitle_y ?? null;
         }}
       >
         {t('clips.trim.reset')}

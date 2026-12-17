@@ -462,7 +462,7 @@ describe('clips gallery', () => {
     const edit = screen.getByRole('region', { name: 'Edit and render again' });
     const subtitles = await within(edit).findByLabelText('Subtitles');
     expect(subtitles).toHaveValue('hello there chat friends');
-    const words = within(edit).getByRole('img', { name: 'Subtitle preview' });
+    const words = within(edit).getByRole('group', { name: 'Subtitle preview' });
     expect(words).toHaveTextContent('HELLO THERE');
     await user.click(within(edit).getByRole('button', { name: 'Next part of the subtitles' }));
     expect(words).toHaveTextContent('CHAT FRIENDS');
@@ -472,17 +472,44 @@ describe('clips gallery', () => {
     expect(hook).toHaveValue('Hook 2');
     await user.clear(hook);
     await user.type(hook, 'NOBODY SAW THAT');
-    expect(within(edit).getByRole('img', { name: 'Hook preview' })).toHaveTextContent(
+    expect(within(edit).getByRole('group', { name: 'Hook preview' })).toHaveTextContent(
       'NOBODY SAW THAT',
     );
     await user.clear(subtitles);
     await user.type(subtitles, 'hello there everyone');
     expect(within(edit).getByText('Part 2 of 2')).toBeVisible();
 
+    // Hook and subtitles moved up and down by hand (#225)
+    const hookHeight = within(edit).getByRole('slider', {
+      name: 'Hook height (drag or arrow keys)',
+    });
+    expect(hookHeight).toHaveAttribute('aria-valuenow', '560'); // above the seam at 620
+    hookHeight.focus();
+    await user.keyboard('{ArrowDown}');
+    expect(hookHeight).toHaveAttribute('aria-valuenow', '570');
+    const subHeight = within(edit).getByRole('slider', {
+      name: 'Subtitle height (drag or arrow keys)',
+    });
+    subHeight.focus();
+    await user.keyboard('{Shift>}{ArrowUp}{/Shift}');
+    expect(subHeight).toHaveAttribute('aria-valuenow', '1100');
+    await user.click(
+      within(edit).getByRole('button', { name: 'Subtitles back to the default height' }),
+    );
+    expect(subHeight).toHaveAttribute('aria-valuenow', '1150');
+    subHeight.focus();
+    await user.keyboard('{Shift>}{ArrowUp}{/Shift}');
+
     await user.click(within(edit).getByRole('button', { name: 'Render again' }));
     expect(await within(edit).findByRole('status')).toHaveTextContent('Queued.');
     const clip = (saved[0] as Record<string, unknown>[])[1];
-    expect(clip).toMatchObject({ hook: 'NOBODY SAW THAT', words_edited: true, start: 3725 });
+    expect(clip).toMatchObject({
+      hook: 'NOBODY SAW THAT',
+      words_edited: true,
+      start: 3725,
+      hook_y: 570,
+      subtitle_y: 1100,
+    });
     expect((clip?.['words'] as { word: string }[]).map((w) => w.word)).toEqual([
       ' hello',
       ' there',
