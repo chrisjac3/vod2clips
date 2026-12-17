@@ -109,10 +109,16 @@ export function snap(
   };
 }
 
-/** A centre inside the frame (as the settings check), rounded to whole px. */
-export function clampCentre(cx: number, cy: number): { x: number; y: number } {
-  const c = (v: number, max: number) => Math.round(Math.min(Math.max(v, 0), max));
-  return { x: c(cx, FRAME.w), y: c(cy, FRAME.h) };
+/**
+ * A centre that keeps a logo of `w`×`h` inside the frame (one larger than the frame stays
+ * centred on it), rounded to whole px.
+ */
+export function clampCentre(cx: number, cy: number, w = 0, h = 0): { x: number; y: number } {
+  const c = (v: number, size: number, max: number) => {
+    const lo = Math.min(size / 2, max / 2);
+    return Math.round(Math.min(Math.max(v, lo), max - lo));
+  };
+  return { x: c(cx, w, FRAME.w), y: c(cy, h, FRAME.h) };
 }
 
 export function clampWidth(w: number): number {

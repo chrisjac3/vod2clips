@@ -59,8 +59,10 @@
   }
 
   function emit(cx: number, cy: number, width: number) {
-    const c = clampCentre(cx, cy);
-    onchange({ x: c.x, y: c.y, width: clampWidth(width) });
+    const w = clampWidth(width);
+    const h = info ? (w * info.h) / info.w : 0;
+    const c = clampCentre(cx, cy, w, h);
+    onchange({ x: c.x, y: c.y, width: w });
   }
 
   function down(e: PointerEvent, mode: 'move' | 'size') {
@@ -168,7 +170,7 @@
           aria-valuemin={16}
           aria-valuemax={2160}
           aria-valuenow={at.w}
-          class="bg-accent absolute -right-1.5 -bottom-1.5 h-3 w-3 cursor-nwse-resize rounded-sm border border-white"
+          class="bg-accent absolute right-0 bottom-0 h-3 w-3 cursor-nwse-resize rounded-sm border border-white"
           onpointerdown={(e) => down(e, 'size')}
           onpointermove={move}
           onpointerup={up}

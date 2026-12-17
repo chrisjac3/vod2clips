@@ -687,7 +687,7 @@
                 sizeLabel={t('settings.logo_preview.size')}
                 onchange={placeLogo}
               />
-              <div class="text-fg-muted flex max-w-xs flex-col gap-2 text-xs">
+              <div class="text-fg-muted flex max-w-xs min-w-0 flex-col gap-2 text-xs">
                 <p>{t(logoSrc ? 'settings.logo_preview.hint' : 'settings.logo_preview.none')}</p>
                 {#if logo['x'] != null}
                   <button type="button" class="btn-secondary self-start" onclick={logoToSeam}>

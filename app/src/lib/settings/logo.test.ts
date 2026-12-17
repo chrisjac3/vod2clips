@@ -51,6 +51,8 @@ describe('logo placement as in the core (#221)', () => {
 
   it('keeps the centre in the frame and the width allowed', () => {
     expect(clampCentre(-5, 2000)).toEqual({ x: 0, y: 1920 });
+    expect(clampCentre(1070, 5, 200, 100)).toEqual({ x: 980, y: 50 });
+    expect(clampCentre(0, 0, 1500, 100)).toEqual({ x: 540, y: 50 });
     expect([clampWidth(3), clampWidth(5000)]).toEqual([16, 2160]);
   });
 });
