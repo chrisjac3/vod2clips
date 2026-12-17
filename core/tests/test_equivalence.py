@@ -15,6 +15,7 @@ import numpy as np
 import pytest
 
 from vod2clips_core import analyze, highlights, paths, render, resolve_export
+from vod2clips_core.logo import Logo
 
 LOCAL = Path(__file__).resolve().parents[2] / ".local-fixtures"
 ORIGINAL = LOCAL / "original-pipeline"
@@ -93,8 +94,11 @@ def test_subtitles_filters_and_resolve_data(orig, cfg, data, monkeypatch):
             assert render.build_ass(words, clip, segs, cfg, ass_title) == orig["render"].build_ass(
                 words, clip, segs, cfg, ass_title
             )
-        args = (segs, cfg, 1, 2, (100, 80, 140))
-        assert render.build_video_filter(*args) == orig["render"].build_video_filter(*args)
+        # The full-frame overlay as a logo (#221) with the same band as the original's tuple
+        logo = Logo(Path("o.png"), render.W, render.H, False, 0, None, 100, 80, 140, every_layout=False)
+        assert render.build_video_filter(segs, cfg, 1, 2, logo) == orig["render"].build_video_filter(
+            segs, cfg, 1, 2, (100, 80, 140)
+        )
         assert resolve_export._subtitle_chunks(words, clip, cfg) == orig["resolve_export"]._subtitle_chunks(
             words, clip, cfg
         )

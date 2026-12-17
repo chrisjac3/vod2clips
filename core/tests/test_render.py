@@ -2,10 +2,12 @@ import copy
 import re
 import shutil
 import subprocess
+from pathlib import Path
 
 import pytest
 
 from vod2clips_core import render
+from vod2clips_core.logo import Logo
 
 WORDS = [
     {"start": 10.0, "end": 10.3, "word": " eins"},
@@ -48,7 +50,8 @@ def test_missing_overlay_and_endcard_are_logged(cfg, tmp_paths, caplog):
 
 
 def test_brand_overlay_only_in_split_segments(cfg):
-    vf = render.build_video_filter(SEGS, cfg, title_input=1, brand_input=2, brand_band_=(100, 80, 140))
+    band = Logo(Path("o.png"), 1080, 1920, False, 0, None, 100, 80, 140, every_layout=False)
+    vf = render.build_video_filter(SEGS, cfg, title_input=1, logo_input=2, logo=band)
     brand = [p for p in vf.split(";") if re.search(r"\[br\d+\]$", p)]
     assert len(brand) == 1 and "between(t,0.000,5.000)" in brand[0]
     titles = [p for p in vf.split(";") if re.search(r"\[tt\d+\]$", p)]
@@ -169,7 +172,12 @@ def test_hook_and_subtitles_moved_by_hand_keep_their_height(cfg, tmp_paths):
     assert all("\\pos(540,750)" in d for d in wide.splitlines() if ",Sub," in d)
 
     vf = render.build_video_filter(
-        SEGS, cfg, title_input=1, brand_input=2, brand_band_=(100, 80, 140), hook_center=300
+        SEGS,
+        cfg,
+        title_input=1,
+        logo_input=2,
+        logo=Logo(Path("o.png"), 1080, 1920, False, 0, None, 100, 80, 140, every_layout=False),
+        hook_center=300,
     )
     titles = [p for p in vf.split(";") if re.search(r"\[tt\d+\]$", p)]
     assert len(titles) == 2 and all("y=300-h/2" in p for p in titles)

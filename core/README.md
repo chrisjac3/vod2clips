@@ -53,6 +53,21 @@ Binaries left at `null` are searched on `PATH` (`claude` also in `~/.local/bin`)
 defaults to the folder of a configured `ffmpeg`. `overlay.file` and `endcard` are resolved
 against `assets`. `resolve_scripts: null` means Resolve's default utility-script folder.
 
+## Logo
+
+The settings key is still `overlay`; the app calls it the logo (#221). All keys but `enabled` and
+`file` are optional; without them a full-frame 1080x1920 overlay is placed as in the original
+pipeline (its line on the seam, split layout only).
+
+| Key | Type | Default | Effect |
+| --- | --- | --- | --- |
+| `overlay.file` | path | `overlay/Overlay.png` | PNG with transparency, any size. Without a position it is centred on the seam |
+| `overlay.x`, `overlay.y` | number | none | Centre of the logo in the 1080x1920 frame; both are needed |
+| `overlay.width` | number | the image's, at most 1080 | Width it is drawn at, keeping its aspect ratio |
+| `overlay.layouts` | `split` or `all` | `split` | Draw it only where camera and game are visible together, or in every layout |
+
+The hook keeps `title_overlay.gap` from the logo's visible edge when the logo reaches the seam.
+
 ## AI for the selection
 
 | Key | Default | Effect |
