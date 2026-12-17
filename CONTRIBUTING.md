@@ -1,6 +1,12 @@
 # Contributing to VOD2Clips
 
-Thanks for helping. This file covers how to build the app, how the code is organised and what a pull request needs.
+This file covers how to build the app, how the code is organised and what a pull request needs.
+
+## Who can contribute
+
+Only collaborators of this repository can open issues and pull requests. GitHub enforces this for pull requests; issues and pull requests from others are closed. There is no other channel for bug reports or feature requests. You can still fork the code under the [MIT License](LICENSE) and build it yourself.
+
+Security problems are the exception: anyone can report one privately, as [SECURITY.md](SECURITY.md) describes.
 
 ## Before you start
 

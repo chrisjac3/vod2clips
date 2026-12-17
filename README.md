@@ -78,7 +78,7 @@ If VOD2Clips saves you time, you can [buy me a coffee](https://buymeacoffee.com/
 
 ## Contributing
 
-Bug reports, ideas and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to build the app and what a pull request needs. To report a security problem, follow [SECURITY.md](SECURITY.md), not a public issue. Everyone taking part agrees to the [Code of Conduct](CODE_OF_CONDUCT.md).
+Only collaborators can open issues and pull requests in this repository. There is no other channel for bug reports or feature requests; issues and pull requests from others are closed. Security problems are the exception: anyone can report one privately, as [SECURITY.md](SECURITY.md) describes. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to build the app and what a pull request needs. Everyone taking part agrees to the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 How the app is built: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and the decision records in [docs/adr/](docs/adr/).
 
