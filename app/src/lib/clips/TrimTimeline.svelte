@@ -4,6 +4,7 @@
   // are hatched blocks with a handle on each side; a block can be dragged as a whole.
   import { t } from '../i18n/index.svelte';
   import { formatTime } from '../vods/review';
+  import { capturePointer } from '../pointer';
 
   let {
     start = $bindable(),
@@ -68,7 +69,7 @@
     e.preventDefault();
     e.stopPropagation();
     dragging = edge;
-    (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+    capturePointer(e.currentTarget as HTMLElement, e.pointerId);
     (e.currentTarget as HTMLElement).focus();
   }
 
@@ -79,7 +80,7 @@
     const edge = Math.abs(value - start) <= Math.abs(value - end) ? 'start' : 'end';
     dragging = edge;
     set(edge, value);
-    strip?.setPointerCapture?.(e.pointerId);
+    capturePointer(strip, e.pointerId);
     strip?.querySelector<HTMLElement>(`[data-edge="${edge}"]`)?.focus();
   }
 
@@ -125,7 +126,7 @@
     e.preventDefault();
     e.stopPropagation();
     cutDrag = { i, part, grab: part === 'move' ? at(e.clientX) - (removed[i]?.[0] ?? 0) : 0 };
-    strip?.setPointerCapture?.(e.pointerId);
+    capturePointer(strip, e.pointerId);
     (e.currentTarget as HTMLElement).focus();
   }
 
