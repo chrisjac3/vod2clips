@@ -292,6 +292,7 @@
   function resetGroup(group: Group) {
     if (!defaults) return;
     for (const f of group.fields) resetOne(f);
+    if (group.id === 'overlay') logoToSeam(); // placed in the preview, not by a field (#221)
     notice = t('settings.reset_done', { group: t(`settings.group.${group.id}`) });
   }
 
