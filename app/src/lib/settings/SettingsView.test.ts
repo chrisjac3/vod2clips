@@ -202,6 +202,22 @@ describe('settings view', () => {
     expect(subtitles['color']).toBe('&H00FFFFFF');
   });
 
+  it('sets the default subtitle height by moving the preview (#225)', async () => {
+    const user = userEvent.setup();
+    render(App);
+    const height = await screen.findByRole('slider', {
+      name: 'Default subtitle height (drag or arrow keys)',
+    });
+    const field = screen.getByLabelText('Height', { selector: '#set-pipeline-subtitles-y' });
+    expect(height).toHaveAttribute('aria-valuenow', '1150'); // the core's default without a value
+    height.focus();
+    await user.keyboard('{Shift>}{ArrowUp}{/Shift}');
+    expect(field).toHaveValue(1100);
+    expect(height).toHaveAttribute('aria-valuenow', '1100');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect((savedPipeline()['subtitles'] as Record<string, unknown>)['y']).toBe(1100);
+  });
+
   it('switches the window settings and resets them to their defaults', async () => {
     const user = userEvent.setup();
     render(App);
@@ -314,7 +330,7 @@ describe('settings view', () => {
     ]);
     const user = userEvent.setup();
     render(App);
-    const preview = await screen.findByRole('img', { name: 'Subtitle preview' });
+    const preview = await screen.findByRole('group', { name: 'Subtitle preview' });
     expect(preview).toHaveTextContent('THAT WAS');
     const font = document.getElementById('set-pipeline-subtitles-font') as HTMLInputElement;
     expect(font).toHaveRole('combobox');
