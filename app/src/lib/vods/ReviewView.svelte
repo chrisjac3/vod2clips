@@ -51,7 +51,30 @@
   );
   const anyInvalid = $derived(invalid.some(Boolean));
 
+  /** Previews prepared at the same time: without a local VOD each is a section download (#219). */
+  const PRELOAD = 2;
+  let preloading = 0;
+  /** Clips whose preview was started without a click; an edited clip waits for one. */
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, nothing shows it
+  const tried = new Set<number>();
+
+  /** Prepare the previews of the kept clips in the background, a few at a time (#219). */
+  function preload() {
+    while (preloading < PRELOAD) {
+      const i = clips.findIndex((c, k) => !c.discarded && !invalid[k] && !tried.has(k));
+      if (i < 0) return;
+      tried.add(i);
+      if (previews.has(i)) continue;
+      preloading++;
+      void showPreview(i).finally(() => {
+        preloading--;
+        preload();
+      });
+    }
+  }
+
   function show(next: ReviewClip[]) {
+    tried.clear();
     clips = next;
     times = next.map((c) => ({ start: formatTime(c.start), end: formatTime(c.end) }));
     texts = next.map((c) => wordsText(c.words));
@@ -67,6 +90,7 @@
         assetsApi.list().catch(() => null),
       ]);
       show(loaded);
+      preload();
       if (assets) {
         music = assetNames(assets, 'music');
         paths = assetPaths(assets);
@@ -87,13 +111,17 @@
   async function showPreview(i: number) {
     const clip = clips[i];
     if (!clip) return;
+    const { start, end } = clip;
     previews.set(i, { state: 'loading' });
+    // Times changed while it loaded: that preview shows the old range
+    const current = () => clips[i]?.start === start && clips[i]?.end === end;
     try {
-      const p = await reviewApi.preview(vod.id, i + 1, clip.start, clip.end);
+      const p = await reviewApi.preview(vod.id, i + 1, start, end);
       // A media fragment starts at the clip and stops at its end
-      previews.set(i, { state: 'ready', src: `${convertFileSrc(p.file)}#t=${p.start},${p.end}` });
+      if (current())
+        previews.set(i, { state: 'ready', src: `${convertFileSrc(p.file)}#t=${p.start},${p.end}` });
     } catch (e) {
-      previews.set(i, { state: 'error', message: errorText(e) });
+      if (current()) previews.set(i, { state: 'error', message: errorText(e) });
     }
   }
 
@@ -134,6 +162,7 @@
     if (!clip) return;
     clip.discarded = !clip.discarded;
     touch(i);
+    preload();
   }
 
   async function save(): Promise<boolean> {
@@ -142,6 +171,7 @@
     try {
       await reviewApi.save(vod.id, $state.snapshot(clips));
       show(await reviewApi.load(vod.id));
+      preload();
       saved = true;
       return true;
     } catch (e) {
@@ -250,151 +280,173 @@
         {#if changed.has(i)}
           <span class="text-warning text-xs">{t('review.changed')}</span>
         {/if}
-        {#if !clip.discarded}
-          <button
-            type="button"
-            class="btn-secondary"
-            disabled={invalid[i] || previews.get(i)?.state === 'loading'}
-            onclick={() => showPreview(i)}
-          >
-            {t('review.preview')}
-          </button>
-        {/if}
-        {#if inReview}
-          <button
-            type="button"
-            class="btn-secondary"
-            aria-pressed={!!clip.discarded}
-            disabled={busy}
-            onclick={() => toggleDiscard(i)}
-          >
-            {clip.discarded ? t('review.restore') : t('review.discard')}
-          </button>
-        {/if}
-        {#if !inReview}
-          <button
-            type="button"
-            class="btn-secondary"
-            disabled={busy || active || invalid[i]}
-            onclick={() => render([i])}
-          >
-            {t('review.render_one')}
-          </button>
-        {/if}
       </div>
 
-      {#if clip.discarded}
-        <p class="text-fg-muted text-xs">{t('review.discarded')}</p>
-      {:else}
-        {#if preview?.state === 'loading'}
-          <p role="status" class="text-fg-muted text-xs">{t('review.preview_loading')}</p>
-        {:else if preview?.state === 'error'}
-          <p role="alert" class="text-danger text-xs break-words">{preview.message}</p>
-        {:else if preview?.state === 'ready'}
-          <!-- svelte-ignore a11y_media_has_caption -->
-          <video
-            class="max-h-72 w-full rounded-md bg-black"
-            controls
-            autoplay
-            src={preview.src}
-            aria-label={t('review.preview_player', { n: i + 1 })}
-          ></video>
-        {/if}
-
-        <div class="grid grid-cols-[8rem_8rem_1fr] gap-3">
-          <label class="flex flex-col gap-1 text-xs">
-            <span class="text-fg-muted">{t('review.field.start')}</span>
-            <input
-              class="input font-mono"
-              class:border-danger={parseTime(times[i]?.start ?? '') == null}
-              value={times[i]?.start}
-              oninput={(e) => setTime(i, 'start', e.currentTarget.value)}
-            />
-          </label>
-          <label class="flex flex-col gap-1 text-xs">
-            <span class="text-fg-muted">{t('review.field.end')}</span>
-            <input
-              class="input font-mono"
-              class:border-danger={invalid[i]}
-              value={times[i]?.end}
-              oninput={(e) => setTime(i, 'end', e.currentTarget.value)}
-            />
-          </label>
-          <label class="flex flex-col gap-1 text-xs">
-            <span class="text-fg-muted">{t('review.field.hook')}</span>
-            <input
-              class="input"
-              maxlength="60"
-              value={clip.hook}
-              oninput={(e) => {
-                clip.hook = e.currentTarget.value;
-                touch(i);
-              }}
-            />
-          </label>
-        </div>
-        {#if invalid[i]}
-          <p class="text-danger text-xs">{t('review.invalid')}</p>
-        {/if}
-
-        <label class="flex flex-col gap-1 text-xs">
-          <span class="text-fg-muted">
-            {t('review.field.subtitles')}
-            {#if clip.words_edited}
-              · {t('review.subtitles_edited')}
+      <div class="grid items-start gap-4 md:grid-cols-[minmax(0,1fr)_13rem]">
+        {#if clip.discarded}
+          <p class="text-fg-muted text-xs">{t('review.discarded')}</p>
+        {:else}
+          <div
+            class="flex aspect-video max-h-80 w-full items-center justify-center overflow-hidden rounded-md bg-black"
+          >
+            {#if preview?.state === 'ready'}
+              <!-- svelte-ignore a11y_media_has_caption -->
+              <video
+                class="h-full w-full"
+                controls
+                preload="metadata"
+                src={preview.src}
+                aria-label={t('review.preview_player', { n: i + 1 })}
+              ></video>
+            {:else if preview?.state === 'loading'}
+              <p role="status" class="max-w-sm px-4 text-center text-xs text-white/70">
+                {t('review.preview_loading')}
+              </p>
+            {:else if preview?.state === 'error'}
+              <div class="flex max-w-sm flex-col items-center gap-2 px-4 text-center">
+                <p role="alert" class="text-danger text-xs break-words">{preview.message}</p>
+                <button type="button" class="btn-secondary" onclick={() => showPreview(i)}>
+                  {t('review.preview_retry')}
+                </button>
+              </div>
+            {:else}
               <button
                 type="button"
-                class="text-accent-text underline"
-                onclick={() => useTranscript(i)}
+                class="btn-secondary"
+                disabled={invalid[i]}
+                onclick={() => showPreview(i)}
               >
-                {t('review.use_transcript')}
+                {t('review.preview')}
               </button>
             {/if}
-          </span>
-          <textarea
-            class="input min-h-16 w-full text-sm"
-            value={texts[i]}
-            oninput={(e) => setText(i, e.currentTarget.value)}></textarea>
-        </label>
-
-        <label class="flex flex-col gap-1 text-xs">
-          <span class="text-fg-muted">{t('review.field.caption')}</span>
-          <textarea
-            class="input min-h-12 w-full text-sm"
-            value={clip.caption}
-            oninput={(e) => {
-              clip.caption = e.currentTarget.value;
-              touch(i);
-            }}></textarea>
-        </label>
-
-        <div class="flex flex-wrap items-start gap-6">
-          <MusicSelect
-            music={clip.music}
-            noMusic={clip.no_music}
-            tracks={music}
-            {paths}
-            onchange={(name, none) => {
-              clip.music = name;
-              clip.no_music = none;
-              touch(i);
-            }}
-          />
-
-          <SfxList effects={clip.sfx} names={sfx} {paths} onchange={() => touch(i)} />
+          </div>
+        {/if}
+        <div class="flex flex-col gap-2">
+          {#if inReview}
+            <button
+              type="button"
+              class={clip.discarded ? 'btn-primary' : 'btn-secondary'}
+              aria-pressed={!!clip.discarded}
+              disabled={busy}
+              onclick={() => toggleDiscard(i)}
+            >
+              {clip.discarded ? t('review.restore') : t('review.discard')}
+            </button>
+          {:else}
+            <button
+              type="button"
+              class="btn-secondary"
+              disabled={busy || active || invalid[i]}
+              onclick={() => render([i])}
+            >
+              {t('review.render_one')}
+            </button>
+          {/if}
+          {#if clip.reason}
+            <p class="text-fg-muted text-xs">{t('review.reason', { reason: clip.reason })}</p>
+          {/if}
         </div>
+      </div>
 
-        {#if clip.cut_seconds != null}
-          <p class="text-fg-muted text-xs">
-            {t('review.cut_length', {
-              cut: Math.round(clip.cut_seconds),
-              raw: Math.round(clip.end - clip.start),
-            })}
-          </p>
-        {/if}
-        {#if clip.reason}
-          <p class="text-fg-muted text-xs">{t('review.reason', { reason: clip.reason })}</p>
-        {/if}
+      {#if !clip.discarded}
+        <details class="border-line rounded-md border px-3" open={invalid[i] || undefined}>
+          <summary class="text-fg-muted hover:text-fg cursor-pointer py-2 text-sm">
+            {t('review.edit')}
+          </summary>
+          <div class="flex flex-col gap-3 pb-3">
+            <div class="grid grid-cols-[8rem_8rem_1fr] gap-3">
+              <label class="flex flex-col gap-1 text-xs">
+                <span class="text-fg-muted">{t('review.field.start')}</span>
+                <input
+                  class="input font-mono"
+                  class:border-danger={parseTime(times[i]?.start ?? '') == null}
+                  value={times[i]?.start}
+                  oninput={(e) => setTime(i, 'start', e.currentTarget.value)}
+                />
+              </label>
+              <label class="flex flex-col gap-1 text-xs">
+                <span class="text-fg-muted">{t('review.field.end')}</span>
+                <input
+                  class="input font-mono"
+                  class:border-danger={invalid[i]}
+                  value={times[i]?.end}
+                  oninput={(e) => setTime(i, 'end', e.currentTarget.value)}
+                />
+              </label>
+              <label class="flex flex-col gap-1 text-xs">
+                <span class="text-fg-muted">{t('review.field.hook')}</span>
+                <input
+                  class="input"
+                  maxlength="60"
+                  value={clip.hook}
+                  oninput={(e) => {
+                    clip.hook = e.currentTarget.value;
+                    touch(i);
+                  }}
+                />
+              </label>
+            </div>
+            {#if invalid[i]}
+              <p class="text-danger text-xs">{t('review.invalid')}</p>
+            {/if}
+
+            <label class="flex flex-col gap-1 text-xs">
+              <span class="text-fg-muted">
+                {t('review.field.subtitles')}
+                {#if clip.words_edited}
+                  · {t('review.subtitles_edited')}
+                  <button
+                    type="button"
+                    class="text-accent-text underline"
+                    onclick={() => useTranscript(i)}
+                  >
+                    {t('review.use_transcript')}
+                  </button>
+                {/if}
+              </span>
+              <textarea
+                class="input min-h-16 w-full text-sm"
+                value={texts[i]}
+                oninput={(e) => setText(i, e.currentTarget.value)}></textarea>
+            </label>
+
+            <label class="flex flex-col gap-1 text-xs">
+              <span class="text-fg-muted">{t('review.field.caption')}</span>
+              <textarea
+                class="input min-h-12 w-full text-sm"
+                value={clip.caption}
+                oninput={(e) => {
+                  clip.caption = e.currentTarget.value;
+                  touch(i);
+                }}></textarea>
+            </label>
+
+            <div class="flex flex-wrap items-start gap-6">
+              <MusicSelect
+                music={clip.music}
+                noMusic={clip.no_music}
+                tracks={music}
+                {paths}
+                onchange={(name, none) => {
+                  clip.music = name;
+                  clip.no_music = none;
+                  touch(i);
+                }}
+              />
+
+              <SfxList effects={clip.sfx} names={sfx} {paths} onchange={() => touch(i)} />
+            </div>
+
+            {#if clip.cut_seconds != null}
+              <p class="text-fg-muted text-xs">
+                {t('review.cut_length', {
+                  cut: Math.round(clip.cut_seconds),
+                  raw: Math.round(clip.end - clip.start),
+                })}
+              </p>
+            {/if}
+          </div>
+        </details>
       {/if}
     </section>
   {/each}

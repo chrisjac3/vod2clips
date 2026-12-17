@@ -200,6 +200,8 @@ export const en = {
   'review.discarded':
     'Discarded: this clip is not rendered. It stays here, so you can take it back.',
   'review.preview': 'Preview',
+  'review.preview_retry': 'Try again',
+  'review.edit': 'Edit times, subtitles, music and effects',
   'review.preview_loading':
     'Loading the preview: without the downloaded VOD, this part is fetched from Twitch in 480p.',
   'review.preview_player': 'Preview of clip {n}',
@@ -1054,6 +1056,8 @@ export const de: Messages = {
   'review.discarded':
     'Verworfen: Dieser Clip wird nicht gerendert. Er bleibt hier, du kannst ihn zurückholen.',
   'review.preview': 'Vorschau',
+  'review.preview_retry': 'Erneut versuchen',
+  'review.edit': 'Zeiten, Untertitel, Musik und Effekte bearbeiten',
   'review.preview_loading':
     'Vorschau wird geladen: Ohne geladenes VOD kommt diese Stelle in 480p von Twitch.',
   'review.preview_player': 'Vorschau von Clip {n}',

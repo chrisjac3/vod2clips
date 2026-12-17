@@ -78,6 +78,7 @@ beforeEach(() => {
   }));
   commands.set('jobs_enqueue', (args) => (calls.push(['jobs_enqueue', args]), snapshot));
   commands.set('jobs_render_clips', (args) => (calls.push(['jobs_render_clips', args]), snapshot));
+  commands.set('review_preview', () => new Promise(() => {})); // still loading
 });
 
 describe('ReviewView', () => {
@@ -138,7 +139,7 @@ describe('ReviewView', () => {
     const take = within(first).getByRole('button', { name: 'Take back' });
     expect(take).toHaveAttribute('aria-pressed', 'true');
     await user.click(take);
-    expect(within(first).getByLabelText('Hook')).toBeVisible();
+    expect(within(first).getByLabelText('Hook')).toBeInTheDocument();
     await user.click(within(first).getByRole('button', { name: 'Discard' }));
 
     await user.click(screen.getByRole('button', { name: 'Render kept clips (1)' }));
@@ -153,42 +154,80 @@ describe('ReviewView', () => {
     expect(await screen.findByRole('button', { name: 'Render kept clips (0)' })).toBeDisabled();
   });
 
-  it('plays a preview of the clip as it is set now (#169)', async () => {
-    let release: (v: unknown) => void = () => {};
-    const asked: unknown[] = [];
+  it('prepares the previews without a click, two at a time (#219)', async () => {
+    stored = [clip(1), { ...clip(2), discarded: true }, clip(3), clip(4)];
+    const asked: number[] = [];
+    const release = new Map<number, (v: unknown) => void>();
     commands.set('review_preview', (args) => {
-      asked.push(args);
-      return new Promise((r) => (release = r));
+      const n = args?.['number'] as number;
+      asked.push(n);
+      return new Promise((r) => release.set(n, r));
     });
     render(ReviewView, { vod: vod('review'), onclose: vi.fn() });
     const first = await screen.findByRole('region', { name: 'Clip 1' });
+    await waitFor(() => expect(asked).toEqual([1, 3])); // the discarded clip is skipped
+    expect(within(first).getByRole('status')).toHaveTextContent(/fetched from Twitch in 480p/);
+
+    release.get(1)?.({ file: 'D:/data/42/preview/01_92_133.mp4', start: 8, end: 38 });
+    const video = await within(first).findByLabelText('Preview of clip 1');
+    expect(video.getAttribute('src')).toBe(
+      `asset://localhost/${encodeURIComponent('D:/data/42/preview/01_92_133.mp4')}#t=8,38`,
+    );
+    expect(video).not.toHaveAttribute('autoplay');
+    await waitFor(() => expect(asked).toEqual([1, 3, 4]));
+  });
+
+  it('plays the preview of the clip as it is set now (#169)', async () => {
+    const asked: unknown[] = [];
+    commands.set('review_preview', (args) => {
+      asked.push(args);
+      return { file: 'D:/data/42/vod.mp4', start: args?.['start'], end: args?.['end'] };
+    });
+    render(ReviewView, { vod: vod('review'), onclose: vi.fn() });
+    const first = await screen.findByRole('region', { name: 'Clip 1' });
+    expect(await within(first).findByLabelText('Preview of clip 1')).toBeInTheDocument();
     const user = userEvent.setup();
     const start = within(first).getByLabelText('Start');
     await user.clear(start);
     await user.type(start, '1:35');
+    expect(within(first).queryByLabelText('Preview of clip 1')).toBeNull(); // old range
 
     await user.click(within(first).getByRole('button', { name: 'Preview' }));
-    expect(asked).toEqual([{ vodId: '42', number: 1, start: 95, end: 130 }]);
-    expect(within(first).getByRole('status')).toHaveTextContent(/fetched from Twitch in 480p/);
-    expect(within(first).getByRole('button', { name: 'Preview' })).toBeDisabled();
-    release({ file: 'D:/data/42/preview/01_92_133.mp4', start: 3, end: 38 });
-    const video = await within(first).findByLabelText('Preview of clip 1');
-    expect(video.getAttribute('src')).toBe(
-      `asset://localhost/${encodeURIComponent('D:/data/42/preview/01_92_133.mp4')}#t=3,38`,
+    expect(asked.at(-1)).toEqual({ vodId: '42', number: 1, start: 95, end: 130 });
+    expect((await within(first).findByLabelText('Preview of clip 1')).getAttribute('src')).toMatch(
+      /#t=95,130$/,
     );
-
-    await user.type(start, '0');
-    expect(within(first).queryByLabelText('Preview of clip 1')).toBeNull();
   });
 
-  it('says why a preview could not be loaded', async () => {
-    commands.set('review_preview', () => {
-      throw 'the preview could not be downloaded: 404';
+  it('says why a preview could not be loaded and tries again (#219)', async () => {
+    let fail = true;
+    commands.set('review_preview', (args) => {
+      if (fail) throw 'the preview could not be downloaded: 404';
+      return { file: 'D:/data/42/vod.mp4', start: args?.['start'], end: args?.['end'] };
     });
     render(ReviewView, { vod: vod('review'), onclose: vi.fn() });
     const second = await screen.findByRole('region', { name: 'Clip 2' });
-    await userEvent.setup().click(within(second).getByRole('button', { name: 'Preview' }));
     expect(await within(second).findByRole('alert')).toHaveTextContent('404');
+    fail = false;
+    await userEvent.setup().click(within(second).getByRole('button', { name: 'Try again' }));
+    expect(await within(second).findByLabelText('Preview of clip 2')).toBeInTheDocument();
+  });
+
+  it('decides keep or discard right at the preview, by keyboard (#219)', async () => {
+    render(ReviewView, { vod: vod('review'), onclose: vi.fn() });
+    const first = await screen.findByRole('region', { name: 'Clip 1' });
+    const user = userEvent.setup();
+    const discard = within(first).getByRole('button', { name: 'Discard' });
+    discard.focus();
+    await user.keyboard('{Enter}');
+    expect(within(first).getByRole('button', { name: 'Take back' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    const edit = within(screen.getByRole('region', { name: 'Clip 2' })).getByText(
+      'Edit times, subtitles, music and effects',
+    );
+    expect(edit.closest('details')).not.toHaveAttribute('open');
   });
 
   it('renders only the changed clips of a finished VOD again', async () => {
