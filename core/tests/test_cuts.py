@@ -123,3 +123,14 @@ def test_fit_trims_to_the_maximum_after_a_whole_word():
     # 20 s + 25 s = 45 s; a 30 s maximum ends in the second piece at 45.0, after the word ending 44.6
     assert cuts.fit(pieces, 30.0, words) == [(10.0, 30.0), (35.0, 44.75)]
     assert cuts.fit(pieces, 60.0, words) == pieces
+
+
+def test_times_set_by_hand_keep_their_length_after_cuts():
+    from vod2clips_core.main import _plan_cuts
+
+    words = [w(float(t), t + 1.0) for t in range(70)]  # speech without pauses, 0-70 s
+    cfg = {**ON, "clip_min_seconds": 15, "clip_max_seconds": 45}
+    clip = {"start": 0.0, "end": 70.0}
+    assert cuts.duration(_plan_cuts(clip, words, None, set(), cfg)) <= 45
+    # Extended by hand in the editor (#227): only pauses would be cut, never the limit
+    assert _plan_cuts({**clip, "times_by_user": True}, words, None, set(), cfg) == [(0.0, 70.0)]

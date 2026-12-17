@@ -440,12 +440,18 @@ def _section(vod_id: str, d: Path, i: int, c: dict, words: list[dict], msgs, cfg
 
 
 def _plan_cuts(c: dict, words: list[dict], loud, peaks: set[int], cfg: dict) -> list[tuple[float, float]]:
-    """The kept pieces of a clip in VOD time, trimmed to ``clip_max_seconds`` (#124)."""
+    """The kept pieces of a clip in VOD time, trimmed to ``clip_max_seconds`` (#124).
+
+    A clip whose times were set by hand (``times_by_user``, #227) keeps its length: it only loses
+    its pauses.
+    """
     pieces = cuts.keep_pieces(words, c["start"], c["end"], cfg, loud=loud, protect=peaks)
     if cuts.duration(pieces) < cfg["clip_min_seconds"]:
         log.info("Cuts would leave %.1f s, below clip_min_seconds: clip kept uncut", cuts.duration(pieces))
         pieces = [(c["start"], c["end"])]
     # The selection may pick a longer window with cuts on; clip_max_seconds applies after cutting
+    if c.get("times_by_user"):
+        return pieces
     return cuts.fit(pieces, cfg["clip_max_seconds"], words)
 
 

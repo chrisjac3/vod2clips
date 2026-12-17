@@ -370,7 +370,8 @@ export const en = {
   'clips.trim.length': 'Length {s} s',
   'clips.trim.order': 'The end must come after the start.',
   'clips.trim.short': 'Shorter than the minimum clip length ({min} s).',
-  'clips.trim.long': 'Longer than the maximum clip length ({max} s).',
+  'clips.trim.long':
+    'Longer than the maximum clip length ({max} s). That is fine: the limit is only for clips chosen automatically.',
   'clips.trim.sfx_outside': 'A sound effect lies after the end of the clip.',
   'clips.trim.source': 'The Twitch clip ends at {max} s; it can only be shortened.',
   'clips.trim.render': 'Render again',
@@ -568,7 +569,8 @@ export const en = {
   'settings.pipeline.clip_min_seconds': 'Shortest clip',
   'settings.pipeline.clip_min_seconds.help': 'Minimum length of a clip.',
   'settings.pipeline.clip_max_seconds': 'Longest clip',
-  'settings.pipeline.clip_max_seconds.help': 'Maximum length of a clip.',
+  'settings.pipeline.clip_max_seconds.help':
+    'Maximum length of a clip chosen automatically. A clip can be made longer by hand in the editor.',
   'settings.pipeline.candidate_count': 'Candidates',
   'settings.pipeline.candidate_count.help': 'How many moments are pre-selected from chat activity.',
   'settings.pipeline.candidate_window_seconds': 'Candidate window',
@@ -1198,7 +1200,8 @@ export const de: Messages = {
   'clips.trim.length': 'Länge {s} s',
   'clips.trim.order': 'Das Ende muss nach dem Start liegen.',
   'clips.trim.short': 'Kürzer als die minimale Cliplänge ({min} s).',
-  'clips.trim.long': 'Länger als die maximale Cliplänge ({max} s).',
+  'clips.trim.long':
+    'Länger als die maximale Cliplänge ({max} s). Das ist in Ordnung: die Grenze gilt nur für automatisch gewählte Clips.',
   'clips.trim.sfx_outside': 'Ein Soundeffekt liegt nach dem Ende des Clips.',
   'clips.trim.source': 'Der Twitch-Clip endet bei {max} s; er kann nur gekürzt werden.',
   'clips.trim.render': 'Neu rendern',
@@ -1400,7 +1403,8 @@ export const de: Messages = {
   'settings.pipeline.clip_min_seconds': 'Kürzester Clip',
   'settings.pipeline.clip_min_seconds.help': 'Mindestlänge eines Clips.',
   'settings.pipeline.clip_max_seconds': 'Längster Clip',
-  'settings.pipeline.clip_max_seconds.help': 'Höchstlänge eines Clips.',
+  'settings.pipeline.clip_max_seconds.help':
+    'Höchstlänge eines automatisch gewählten Clips. Im Editor kann ein Clip von Hand länger gemacht werden.',
   'settings.pipeline.candidate_count': 'Kandidaten',
   'settings.pipeline.candidate_count.help':
     'Wie viele Momente anhand der Chat-Aktivität vorausgewählt werden.',

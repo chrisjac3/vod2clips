@@ -352,10 +352,11 @@ describe('clips gallery', () => {
     await user.click(within(trim).getByRole('button', { name: 'End in the VOD 1 s later' }));
     expect(within(trim).getByText('Length 36 s')).toBeInTheDocument();
     await user.click(within(trim).getByRole('button', { name: 'End in the VOD 5 s later' }));
+    // Longer than the automatic limit is only a note (#227)
     expect(
-      await within(trim).findByText('Longer than the maximum clip length (40 s).'),
+      await within(trim).findByText(/^Longer than the maximum clip length \(40 s\)\./),
     ).toBeVisible();
-    expect(again).toBeDisabled();
+    expect(again).toBeEnabled();
     await user.click(within(trim).getByRole('button', { name: 'End in the VOD 5 s earlier' }));
 
     await user.click(again);
@@ -508,7 +509,7 @@ describe('clips gallery', () => {
     expect(end).toHaveAttribute('aria-valuenow', '3765.5');
     expect(within(trim).getByText('Length 40.5 s')).toBeInTheDocument();
     expect(
-      await within(trim).findByText('Longer than the maximum clip length (40 s).'),
+      await within(trim).findByText(/^Longer than the maximum clip length \(40 s\)\./),
     ).toBeVisible();
 
     // A handle cannot pass the other one.

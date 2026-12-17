@@ -152,10 +152,13 @@
     // A Twitch clip may be shorter than the minimum length from the start
     if (limits?.min && sourceEnd === undefined && length < limits.min)
       return t('clips.trim.short', { min: limits.min });
-    if (limits?.max && length > limits.max) return t('clips.trim.long', { max: limits.max });
     if (effects.some((s) => s.at >= length)) return t('clips.trim.sfx_outside');
     return '';
   });
+  /** Longer than the automatic selection's limit is allowed by hand (#227): only a note. */
+  const note = $derived(
+    limits?.max && length > limits.max ? t('clips.trim.long', { max: limits.max }) : '',
+  );
   // Closing the editor stops a track that is playing
   $effect(() => () => listen.stop());
 
@@ -280,6 +283,8 @@
   <p class="text-fg-muted text-xs tabular-nums">{t('clips.trim.length', { s: length })}</p>
   {#if problem}
     <p role="alert" class="text-danger text-xs">{problem}</p>
+  {:else if note}
+    <p class="text-fg-muted text-xs">{note}</p>
   {/if}
 
   <label class="flex flex-col gap-1 text-xs">
