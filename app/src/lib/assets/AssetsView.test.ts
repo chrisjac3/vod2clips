@@ -222,6 +222,31 @@ describe('assets view', () => {
     });
   });
 
+  it('collapses a folder and keeps it collapsed across tabs (#217)', async () => {
+    const user = userEvent.setup();
+    render(App);
+    const remove = await screen.findByRole('button', { name: 'Remove the folder Chill' });
+    const group = remove.closest('li') as HTMLElement;
+    const header = within(group).getByRole('button', { name: /^Chill/ });
+    expect(header).toHaveAttribute('aria-expanded', 'true');
+    await user.click(header);
+    expect(header).toHaveAttribute('aria-expanded', 'false');
+    expect(within(group).queryByText('deep/rain.mp3')).not.toBeInTheDocument();
+    // The count and "Remove folder" stay; loose files are still shown
+    expect(within(group).getByText('2 files')).toBeInTheDocument();
+    expect(remove).toBeVisible();
+    expect(screen.getByText('upbeat.mp3')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('tab', { name: /Overlay/ }));
+    await user.click(screen.getByRole('tab', { name: /Music/ }));
+    const again = await screen.findByRole('button', { name: /^Chill/ });
+    expect(again).toHaveAttribute('aria-expanded', 'false');
+    again.focus();
+    await user.keyboard('{Enter}');
+    expect(again).toHaveAttribute('aria-expanded', 'true');
+    expect(await screen.findByText('deep/rain.mp3')).toBeInTheDocument();
+  });
+
   it('warns before removing a folder with the overlay in use (#161)', async () => {
     const user = userEvent.setup();
     files = [file('overlay', 'Stream/Overlay.png'), file('overlay', 'Other.png')];
