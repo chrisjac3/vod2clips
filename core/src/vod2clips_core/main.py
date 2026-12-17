@@ -137,7 +137,7 @@ def process_vod(
     msgs = analyze.load_chat(chat_file)
     if sections:
         em.stage("audio", "skip")
-        samples = loud = chat = None
+        samples = loud = fine = chat = None
         if select_only:
             log.info("VOD %s was deleted: reviewing the stored selection", vod_id)
         else:
@@ -149,6 +149,12 @@ def process_vod(
             samples = analyze.load_wav(wav)
             duration = len(samples) / analyze.SR
             loud = analyze.loudness_per_second(samples)
+            # Finer loudness for the jump cuts (#259)
+            fine = (
+                analyze.loudness_per_second(samples, cuts.FRAME_RATE)
+                if cuts.settings(cfg)["enabled"]
+                else None
+            )
             chat = analyze.chat_per_second(msgs, len(loud))
             score = analyze.score_timeline(loud, chat, len(msgs))
             cands = analyze.pick_candidates(score, cfg["candidate_count"], cfg["candidate_window_seconds"])
@@ -222,7 +228,7 @@ def process_vod(
         # (maybe edited) clip
         peaks = analyze.peak_seconds(loud, chat, len(msgs))
         for c in clips:
-            c["cut_seconds"] = cuts.duration(_plan_cuts(c, c.get("words") or words, loud, peaks, cfg))
+            c["cut_seconds"] = cuts.duration(_plan_cuts(c, c.get("words") or words, fine, peaks, cfg))
         write_json(sel_file, clips)
     if select_only:
         log.info("Selection of VOD %s ready for review: %d clips", vod_id, len(clips))
@@ -277,7 +283,7 @@ def process_vod(
         if from_sections:
             source, c_loud, c_peaks, rc0, clip_words = _section(vod_id, d, i, c, clip_words, msgs, cfg)
         else:
-            source, c_loud, c_peaks, rc0 = video, loud, peaks, c
+            source, c_loud, c_peaks, rc0 = video, fine, peaks, c
         src, rc, rwords, pieces = _apply_cuts(source, rc0, clip_words, c_loud, c_peaks, work, cfg)
         segments = render.render_clip(src, rc, rwords, clean, work, cfg, progress=clip_progress)
         if render.add_music(clean, rc, music_dir / name, cfg):
@@ -417,7 +423,7 @@ def shift(c: dict, words: list[dict], offset: int) -> tuple[dict, list[dict]]:
 
 
 def _section(vod_id: str, d: Path, i: int, c: dict, words: list[dict], msgs, cfg: dict):
-    """Source, loudness, peaks, clip and words of one clip from a section download (#128).
+    """Source, loudness for the cuts, peaks, clip and words of one clip from a section download (#128).
 
     Loudness and peaks only see the section, so peak protection may differ slightly from a render
     from the whole VOD.
@@ -428,24 +434,28 @@ def _section(vod_id: str, d: Path, i: int, c: dict, words: list[dict], msgs, cfg
     sec_dir.mkdir(exist_ok=True)
     video = sec_dir / f"{i:02d}_{offset}_{end}.mp4"
     twitch.download_section(vod_id, video, offset, end, cfg["quality"], cfg["download_threads"])
-    loud = peaks = None
+    fine = peaks = None
     if cuts.settings(cfg)["enabled"]:
         wav = video.with_suffix(".wav")
         analyze.extract_audio(video, wav)
-        loud = analyze.loudness_per_second(analyze.load_wav(wav))
+        samples = analyze.load_wav(wav)
+        loud = analyze.loudness_per_second(samples)
+        fine = analyze.loudness_per_second(samples, cuts.FRAME_RATE)
         chat = analyze.chat_per_second(msgs, offset + len(loud))[offset:]
         peaks = analyze.peak_seconds(loud, chat, len(msgs))
     rc, rwords = shift(c, words, offset)
-    return video, loud, peaks or set(), rc, rwords
+    return video, fine, peaks or set(), rc, rwords
 
 
-def _plan_cuts(c: dict, words: list[dict], loud, peaks: set[int], cfg: dict) -> list[tuple[float, float]]:
+def _plan_cuts(c: dict, words: list[dict], fine, peaks: set[int], cfg: dict) -> list[tuple[float, float]]:
     """The kept pieces of a clip in VOD time, trimmed to ``clip_max_seconds`` (#124).
 
-    A clip whose times were set by hand (``times_by_user``, #227) keeps its length: it only loses
-    its pauses.
+    ``fine`` is the loudness with ``cuts.FRAME_RATE`` values per second (#259), or ``None``. A clip
+    whose times were set by hand (``times_by_user``, #227) keeps its length: it only loses its pauses.
     """
-    pieces = cuts.keep_pieces(words, c["start"], c["end"], cfg, loud=loud, protect=peaks)
+    pieces = cuts.keep_pieces(
+        words, c["start"], c["end"], cfg, loud=fine, protect=peaks, rate=cuts.FRAME_RATE
+    )
     if cuts.duration(pieces) < cfg["clip_min_seconds"]:
         log.info("Cuts would leave %.1f s, below clip_min_seconds: clip kept uncut", cuts.duration(pieces))
         pieces = [(c["start"], c["end"])]
@@ -455,7 +465,7 @@ def _plan_cuts(c: dict, words: list[dict], loud, peaks: set[int], cfg: dict) -> 
     return cuts.fit(pieces, cfg["clip_max_seconds"], words)
 
 
-def _apply_cuts(video: Path, c: dict, words: list[dict], loud, peaks: set[int], work: Path, cfg: dict):
+def _apply_cuts(video: Path, c: dict, words: list[dict], fine, peaks: set[int], work: Path, cfg: dict):
     """Source, clip, words and kept pieces for the render (#124).
 
     Without cuts: the VOD, the clip (perhaps trimmed) and ``None``. With cuts: the joined pieces as an
@@ -463,7 +473,7 @@ def _apply_cuts(video: Path, c: dict, words: list[dict], loud, peaks: set[int], 
     """
     if not cuts.settings(cfg)["enabled"]:
         return video, c, words, None
-    pieces = _plan_cuts(c, words, loud, peaks, cfg)
+    pieces = _plan_cuts(c, words, fine, peaks, cfg)
     if len(pieces) < 2:
         s, e = pieces[0]
         sfx = [x for x in c.get("sfx_paths") or [] if x["at"] < e - s]

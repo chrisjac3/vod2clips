@@ -113,6 +113,7 @@ def process_clip(slug: str, cfg: dict, title: str = "") -> Path:
         analyze.extract_audio(video, wav)
         samples = analyze.load_wav(wav)
         loud = analyze.loudness_per_second(samples)
+        fine = analyze.loudness_per_second(samples, cuts.FRAME_RATE)
     length = duration(video)
 
     tr_file = d / "transcript.json"
@@ -168,7 +169,7 @@ def process_clip(slug: str, cfg: dict, title: str = "") -> Path:
     ccfg = {**cfg, "clip_min_seconds": min(cfg["clip_min_seconds"], length / 2)}
     peaks = analyze.peak_seconds(loud, None, 0) if cuts.settings(cfg)["enabled"] else set()
     # Subtitle words edited in the app replace the transcript's (#237)
-    src, rc, rwords, pieces = _apply_cuts(video, clip, clip.get("words") or words, loud, peaks, work, ccfg)
+    src, rc, rwords, pieces = _apply_cuts(video, clip, clip.get("words") or words, fine, peaks, work, ccfg)
     rendered = render.render_clip(
         src, rc, rwords, clean, work, cfg, progress=lambda pct: em.progress("render", pct)
     )
