@@ -4,14 +4,74 @@ Without a position the image is centred and its line sits on the seam between ca
 as the original pipeline's full-frame 1080x1920 overlay does. With ``x`` and ``y`` (the centre in
 the 1080x1920 frame) it stays at that place, and ``width`` scales it. It shows in the split
 layout only, or in every layout with ``layouts: "all"``.
+
+With ``source: "name"`` the logo is the channel name, drawn in one of ``NAME_STYLES`` with the
+hook's font; there is no image file then.
 """
 
+import hashlib
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
 from . import paths
-from .render import H, W
+from .render import H, W, title_font_file
+
+# Drawing of the name styles; the settings preview draws them the same way (`settings/logo.ts`).
+NAME_STYLES = ("outline", "box", "handle")
+NAME_SIZE = 80
+NAME_STROKE = 8
+NAME_PAD = (32, 14)
+NAME_SHADOW = 5
+
+
+def channel_name(cfg: dict) -> str:
+    """The name to draw: the display name for the prompt, else the channel's login name."""
+    shown = str((cfg.get("prompt") or {}).get("channel_name") or "").strip()
+    return shown or str(cfg.get("channel") or "").strip()
+
+
+def draw_name(name: str, style: str, font_file: Path | None):
+    """The channel name as a transparent RGBA image in a style of ``NAME_STYLES``."""
+    from PIL import Image, ImageDraw, ImageFont
+
+    font = ImageFont.truetype(str(font_file), NAME_SIZE) if font_file else ImageFont.load_default(NAME_SIZE)
+    text = f"@{name}" if style == "handle" else name
+    probe = ImageDraw.Draw(Image.new("RGBA", (1, 1)))
+    stroke = NAME_STROKE if style == "outline" else 0
+    left, top, right, bottom = probe.textbbox((0, 0), text, font=font, stroke_width=stroke)
+    pad_x, pad_y = NAME_PAD if style == "box" else (0, 0)
+    shadow = NAME_SHADOW if style == "handle" else 0
+    w, h = right - left + 2 * pad_x + shadow, bottom - top + 2 * pad_y + shadow
+    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    at = (pad_x - left, pad_y - top)
+    if style == "box":
+        d.rounded_rectangle((0, 0, w - 1, h - 1), radius=h // 2, fill=(0, 0, 0, 180))
+    if shadow:
+        d.text((at[0] + shadow, at[1] + shadow), text, font=font, fill=(0, 0, 0, 150))
+    d.text(at, text, font=font, fill=(255, 255, 255, 255), stroke_width=stroke, stroke_fill=(0, 0, 0, 255))
+    return img
+
+
+def name_png(cfg: dict) -> Path | None:
+    """The name logo as a PNG in the data folder, drawn once per name, style and font."""
+    ocfg = cfg.get("overlay", {})
+    name = channel_name(cfg)
+    style = ocfg.get("name_style", "outline")
+    if not name or style not in NAME_STYLES:
+        return None
+    try:
+        import PIL  # noqa: F401
+    except ImportError:
+        return None
+    font_file = title_font_file(cfg.get("title_overlay", {}))
+    key = hashlib.sha1(f"{name}\0{style}\0{font_file}".encode()).hexdigest()[:12]
+    path = paths.current().data / "logo" / f"name-{style}-{key}.png"
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        draw_name(name, style, font_file).save(path)
+    return path
 
 
 @lru_cache(maxsize=4)
@@ -77,10 +137,13 @@ class Logo:
 def load(cfg: dict) -> Logo | None:
     """The logo the settings ask for, or ``None`` when it is off or its file is missing or empty."""
     ocfg = cfg.get("overlay", {})
-    if not ocfg.get("enabled", True) or not ocfg.get("file"):
+    if not ocfg.get("enabled", True):
         return None
-    path = paths.current().asset(ocfg["file"])
-    if not path.exists():
+    if ocfg.get("source", "image") == "name":
+        path = name_png(cfg)
+    else:
+        path = paths.current().asset(ocfg["file"]) if ocfg.get("file") else None
+    if path is None or not path.exists():
         return None
     info = image_info(str(path))
     if info is None:

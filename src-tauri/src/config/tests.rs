@@ -23,18 +23,25 @@ fn original_config_round_trips_without_losing_anything() {
         .unwrap()
         .remove("skip_if_music");
     assert_eq!(skip, Some(json!(true)));
-    // The logo's layouts (#221), split only as in the original
-    let layouts = out["pipeline"]["overlay"]
-        .as_object_mut()
-        .unwrap()
-        .remove("layouts");
-    assert_eq!(layouts, Some(json!("split")));
+    // The logo's new keys (#221): an image, in the split layout only, as in the original
+    let logo = out["pipeline"]["overlay"].as_object_mut().unwrap();
+    let added = ["layouts", "source", "name_style"].map(|k| logo.remove(k));
+    assert_eq!(
+        added,
+        [
+            Some(json!("split")),
+            Some(json!("image")),
+            Some(json!("outline"))
+        ]
+    );
     let orig = original();
     for (key, value) in orig.as_object().unwrap() {
         assert_eq!(&out["pipeline"][key], value, "pipeline.{key}");
     }
     out["pipeline"]["audio"]["skip_if_music"] = json!(true);
     out["pipeline"]["overlay"]["layouts"] = json!("split");
+    out["pipeline"]["overlay"]["source"] = json!("image");
+    out["pipeline"]["overlay"]["name_style"] = json!("outline");
     // Only keys the original lacks are added (channel style for the prompt, #8; audio-only
     // download, #160, on also for configs without the key).
     let added: Vec<_> = out["pipeline"]
@@ -439,6 +446,13 @@ fn a_logo_is_placed_with_both_coordinates_inside_the_frame() {
         other => panic!("expected invalid settings, got {other:?}"),
     };
     assert_eq!(paths(json!({ "x": 10.0 })), ["pipeline.overlay.y"]);
+    // The channel name needs no file; an image does
+    assert!(logo(json!({ "source": "name", "file": "", "name_style": "box" })).is_ok());
+    assert_eq!(paths(json!({ "file": "" })), ["pipeline.overlay.file"]);
+    assert_eq!(
+        paths(json!({ "source": "text", "name_style": "neon" })),
+        ["pipeline.overlay.source", "pipeline.overlay.name_style"]
+    );
     assert_eq!(
         paths(json!({ "x": -1.0, "y": 2000.0, "width": 8, "layouts": "blur" })),
         [

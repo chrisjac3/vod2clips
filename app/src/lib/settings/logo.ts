@@ -141,3 +141,59 @@ export async function loadInfo(url: string): Promise<LogoInfo | null> {
     return null;
   }
 }
+
+// The channel name as a logo (`vod2clips_core.logo.draw_name`): white text with an outline, on a
+// half-transparent dark box, or as `@name` with a shadow.
+export const NAME_STYLES = ['outline', 'box', 'handle'] as const;
+const NAME = { size: 80, stroke: 8, pad: [32, 14], shadow: 5 } as const;
+
+/** The name to draw: the display name for the prompt, else the channel's login name. */
+export function channelName(channel: unknown, display: unknown): string {
+  return String(display ?? '').trim() || String(channel ?? '').trim();
+}
+
+/** The name logo as a PNG `data:` URL with its size and rows; null where canvas is missing. */
+export function drawName(
+  name: string,
+  style: string,
+  family: string | null,
+): { src: string; info: LogoInfo } | null {
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  if (!ctx || !name) return null;
+  const font = `${NAME.size}px ${family ? `'${family}', ` : ''}Impact, sans-serif`;
+  const text = style === 'handle' ? `@${name}` : name;
+  ctx.font = font;
+  const m = ctx.measureText(text);
+  const stroke = style === 'outline' ? NAME.stroke : 0;
+  const [padX, padY] = style === 'box' ? NAME.pad : [0, 0];
+  const shadow = style === 'handle' ? NAME.shadow : 0;
+  const textW = Math.ceil(m.actualBoundingBoxLeft + m.actualBoundingBoxRight) + 2 * stroke;
+  const textH = Math.ceil(m.actualBoundingBoxAscent + m.actualBoundingBoxDescent) + 2 * stroke;
+  [canvas.width, canvas.height] = [textW + 2 * padX + shadow, textH + 2 * padY + shadow];
+  const [w, h] = [canvas.width, canvas.height];
+  if (style === 'box') {
+    ctx.fillStyle = 'rgb(0 0 0 / 0.706)';
+    ctx.beginPath();
+    ctx.roundRect(0, 0, w, h, Math.floor(h / 2));
+    ctx.fill();
+  }
+  ctx.font = font;
+  ctx.textBaseline = 'alphabetic';
+  const x = padX + stroke + m.actualBoundingBoxLeft;
+  const y = padY + stroke + m.actualBoundingBoxAscent;
+  if (shadow) {
+    ctx.fillStyle = 'rgb(0 0 0 / 0.59)';
+    ctx.fillText(text, x + shadow, y + shadow);
+  }
+  if (stroke) {
+    ctx.lineWidth = 2 * stroke;
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#000';
+    ctx.strokeText(text, x, y);
+  }
+  ctx.fillStyle = '#fff';
+  ctx.fillText(text, x, y);
+  const info = analyse(ctx.getImageData(0, 0, w, h).data, w, h);
+  return info ? { src: canvas.toDataURL('image/png'), info } : null;
+}

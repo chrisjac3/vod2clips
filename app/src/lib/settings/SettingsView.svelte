@@ -34,7 +34,7 @@
   import { previewFonts } from '../fonts.svelte';
   import FontPicker from './FontPicker.svelte';
   import HookPreview from './HookPreview.svelte';
-  import { loadInfo, type LogoInfo } from './logo';
+  import { channelName, drawName, loadInfo, type LogoInfo } from './logo';
   import LogoPreview from './LogoPreview.svelte';
   import {
     FRAME_WIDTH,
@@ -144,9 +144,14 @@
   );
   let logoSrc = $state<string | null>(null);
   let logoInfo = $state<LogoInfo | null>(null);
+  const nameLogo = $derived.by(() => {
+    if (logo['source'] !== 'name') return null;
+    const name = channelName(value('pipeline.channel'), value('pipeline.prompt.channel_name'));
+    return drawName(name, String(logo['name_style'] ?? 'outline'), previewFonts.css(hookFont));
+  });
   $effect(() => {
     const file = String(logo['file'] ?? '');
-    if (!draft) return;
+    if (!draft || logo['source'] === 'name') return;
     let stale = false;
     assetsApi
       .list()
@@ -674,8 +679,8 @@
           {#if group.id === 'overlay' && logo['enabled'] !== false}
             <div class="mt-4 flex items-start gap-6">
               <LogoPreview
-                src={logoSrc}
-                info={logoInfo}
+                src={nameLogo ? nameLogo.src : logoSrc}
+                info={nameLogo ? nameLogo.info : logoInfo}
                 settings={{
                   x: logo['x'] as number | undefined,
                   y: logo['y'] as number | undefined,
@@ -689,7 +694,15 @@
                 onchange={placeLogo}
               />
               <div class="text-fg-muted flex max-w-xs min-w-0 flex-col gap-2 text-xs">
-                <p>{t(logoSrc ? 'settings.logo_preview.hint' : 'settings.logo_preview.none')}</p>
+                <p>
+                  {t(
+                    nameLogo || (logo['source'] !== 'name' && logoSrc)
+                      ? 'settings.logo_preview.hint'
+                      : logo['source'] === 'name'
+                        ? 'settings.logo_preview.no_name'
+                        : 'settings.logo_preview.none',
+                  )}
+                </p>
                 {#if logo['x'] != null}
                   <button type="button" class="btn-secondary self-start" onclick={logoToSeam}>
                     {t('settings.logo_preview.to_seam')}

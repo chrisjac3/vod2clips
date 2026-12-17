@@ -618,8 +618,14 @@ fn check_video(p: &Pipeline, c: &mut Checker) {
 /// The logo (#221; `overlay` in the file).
 fn check_logo(p: &Pipeline, c: &mut Checker) {
     let logo = &p.overlay;
+    c.one_of(&logo.source, &["image", "name"], "overlay.source");
+    c.one_of(
+        &logo.name_style,
+        &["outline", "box", "handle"],
+        "overlay.name_style",
+    );
     c.check(
-        !logo.enabled || !logo.file.trim().is_empty(),
+        !logo.enabled || logo.source != "image" || !logo.file.trim().is_empty(),
         "overlay.file",
         "must name an image when the logo is enabled",
     );
