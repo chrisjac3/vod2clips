@@ -497,6 +497,8 @@
                 label={t('settings.preview.label')}
                 offLabel={t('settings.preview.off')}
                 background={frame}
+                bind:y={() => Number(subtitles['y'] ?? 1150), (v) => set('pipeline.subtitles.y', v)}
+                moveLabel={t('settings.preview.height')}
               />
               <div class="text-fg-muted flex max-w-xs flex-col gap-2 text-xs">
                 <p>{t('settings.preview.hint')}</p>
