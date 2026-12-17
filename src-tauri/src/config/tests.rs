@@ -23,11 +23,18 @@ fn original_config_round_trips_without_losing_anything() {
         .unwrap()
         .remove("skip_if_music");
     assert_eq!(skip, Some(json!(true)));
+    // The logo's layouts (#221), split only as in the original
+    let layouts = out["pipeline"]["overlay"]
+        .as_object_mut()
+        .unwrap()
+        .remove("layouts");
+    assert_eq!(layouts, Some(json!("split")));
     let orig = original();
     for (key, value) in orig.as_object().unwrap() {
         assert_eq!(&out["pipeline"][key], value, "pipeline.{key}");
     }
     out["pipeline"]["audio"]["skip_if_music"] = json!(true);
+    out["pipeline"]["overlay"]["layouts"] = json!("split");
     // Only keys the original lacks are added (channel style for the prompt, #8; audio-only
     // download, #160, on also for configs without the key).
     let added: Vec<_> = out["pipeline"]
@@ -412,4 +419,33 @@ fn trigger_phrases_are_on_and_checked() {
     config.pipeline.triggers.enabled = false;
     config.pipeline.triggers.lead_seconds = 35;
     assert_eq!(validate(&config), []);
+}
+
+#[test]
+fn a_logo_is_placed_with_both_coordinates_inside_the_frame() {
+    let logo =
+        |value: Value| parse(json!({ "schema_version": 1, "pipeline": { "overlay": value } }));
+    let config = logo(json!({ "file": "overlay/Logo.png" })).unwrap();
+    assert_eq!(config.pipeline.overlay.layouts, "split");
+    let out = serde_json::to_value(&config).unwrap();
+    assert!(
+        out["pipeline"]["overlay"].get("x").is_none(),
+        "no position is stored"
+    );
+    let placed = json!({ "file": "a.png", "x": 900.0, "y": 200.0, "width": 200, "layouts": "all" });
+    assert!(logo(placed).is_ok());
+    let paths = |value: Value| match logo(value) {
+        Err(ConfigError::Invalid(errors)) => errors.into_iter().map(|e| e.path).collect::<Vec<_>>(),
+        other => panic!("expected invalid settings, got {other:?}"),
+    };
+    assert_eq!(paths(json!({ "x": 10.0 })), ["pipeline.overlay.y"]);
+    assert_eq!(
+        paths(json!({ "x": -1.0, "y": 2000.0, "width": 8, "layouts": "blur" })),
+        [
+            "pipeline.overlay.layouts",
+            "pipeline.overlay.x",
+            "pipeline.overlay.y",
+            "pipeline.overlay.width"
+        ]
+    );
 }

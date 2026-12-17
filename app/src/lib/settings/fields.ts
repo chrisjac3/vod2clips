@@ -207,7 +207,11 @@ export const CATEGORIES: Category[] = [
       },
       {
         id: 'overlay',
-        fields: [p('overlay.enabled', bool), when(p('overlay.file', text), on('overlay.enabled'))],
+        fields: [
+          p('overlay.enabled', bool),
+          when(p('overlay.file', text), on('overlay.enabled')),
+          when(p('overlay.layouts', select('split', 'all')), on('overlay.enabled')),
+        ],
       },
     ],
   },

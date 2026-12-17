@@ -60,7 +60,11 @@ beforeEach(() => {
     file('music', 'upbeat.mp3'),
     file('sfx', 'whoosh.wav'),
     file('overlay', 'Overlay.png'),
-    file('overlay', 'small.png', 'the overlay must be 1080×1920 pixels, this one is 540×960'),
+    file(
+      'overlay',
+      'small.png',
+      'each side of the logo must be 16 to 4096 pixels, this one is 8×8',
+    ),
     file('font', 'Anton.ttf'),
   ];
   track('assets_list', () => ({
@@ -85,7 +89,7 @@ describe('assets view', () => {
     render(App);
     expect(await screen.findByText('lofi.mp3')).toHaveAttribute('title', 'Chill/lofi.mp3');
     expect(screen.getByRole('tab', { name: /Music 3/ })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('tab', { name: /Overlay 2/ })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /Logo 2/ })).toBeInTheDocument();
     expect(screen.getByLabelText('Play upbeat.mp3')).toHaveAttribute(
       'src',
       `asset://localhost/${encodeURIComponent('D:/data/assets/music/upbeat.mp3')}`,
@@ -108,13 +112,13 @@ describe('assets view', () => {
     expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
   });
 
-  it('shows the overlay in use and why another one cannot be used', async () => {
+  it('shows the logo in use and why another one cannot be used', async () => {
     const user = userEvent.setup();
     render(App);
-    await user.click(await screen.findByRole('tab', { name: /Overlay/ }));
+    await user.click(await screen.findByRole('tab', { name: /Logo/ }));
     const panel = screen.getByRole('tabpanel');
     expect(within(panel).getByText('In use')).toBeInTheDocument();
-    expect(within(panel).getByText(/must be 1080×1920 pixels/)).toBeInTheDocument();
+    expect(within(panel).getByText(/must be 16 to 4096 pixels/)).toBeInTheDocument();
     expect(panel.querySelectorAll('img')).toHaveLength(2);
     await user.click(screen.getByRole('tab', { name: /Fonts/ }));
     expect(screen.getByText('Used for the hook')).toBeInTheDocument();
@@ -134,8 +138,8 @@ describe('assets view', () => {
       return null;
     });
     render(App);
-    await user.click(await screen.findByRole('tab', { name: /Overlay/ }));
-    expect(screen.getByText(/No overlay is in use/)).toBeInTheDocument();
+    await user.click(await screen.findByRole('tab', { name: /Logo/ }));
+    expect(screen.getByText(/No logo is in use/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Use small.png' })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Use Stream/B.png' }));
@@ -143,7 +147,7 @@ describe('assets view', () => {
     expect(calls.find((c) => c.cmd === 'assets_use_overlay')?.args).toEqual({
       name: 'Stream/B.png',
     });
-    expect(screen.queryByText(/No overlay is in use/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/No logo is in use/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Use Stream/B.png' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Use A.png' })).toBeInTheDocument();
   });
@@ -237,7 +241,7 @@ describe('assets view', () => {
     expect(remove).toBeVisible();
     expect(screen.getByText('upbeat.mp3')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('tab', { name: /Overlay/ }));
+    await user.click(screen.getByRole('tab', { name: /Logo/ }));
     await user.click(screen.getByRole('tab', { name: /Music/ }));
     const again = await screen.findByRole('button', { name: /^Chill/ });
     expect(again).toHaveAttribute('aria-expanded', 'false');
@@ -256,10 +260,10 @@ describe('assets view', () => {
       files,
     }));
     render(App);
-    await user.click(await screen.findByRole('tab', { name: /Overlay/ }));
-    expect(screen.queryByText('This folder contains the overlay in use.')).not.toBeInTheDocument();
+    await user.click(await screen.findByRole('tab', { name: /Logo/ }));
+    expect(screen.queryByText('This folder contains the logo in use.')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Remove the folder Stream' }));
-    expect(screen.getByText('This folder contains the overlay in use.')).toBeInTheDocument();
+    expect(screen.getByText('This folder contains the logo in use.')).toBeInTheDocument();
   });
 
   it('shows an error from the backend', async () => {
@@ -276,7 +280,7 @@ describe('assets view', () => {
     const user = userEvent.setup();
     files = [];
     render(App);
-    await user.click(await screen.findByRole('tab', { name: /Overlay/ }));
-    expect(await screen.findByText('No overlay yet.')).toBeInTheDocument();
+    await user.click(await screen.findByRole('tab', { name: /Logo/ }));
+    expect(await screen.findByText('No logo yet.')).toBeInTheDocument();
   });
 });
