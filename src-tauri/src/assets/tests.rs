@@ -29,7 +29,7 @@ fn write(path: &Path, data: &[u8]) -> PathBuf {
 }
 
 #[test]
-fn overlays_must_be_full_frame_pngs_with_alpha() {
+fn logos_are_pngs_of_any_sensible_size_with_alpha() {
     let tmp = tempfile::tempdir().unwrap();
     let ok = |data: Vec<u8>| check(Kind::Overlay, &write(&tmp.path().join("o.png"), &data));
     assert_eq!(ok(png(1080, 1920, 6, &[])), None);
@@ -45,7 +45,10 @@ fn overlays_must_be_full_frame_pngs_with_alpha() {
             .unwrap()
             .contains("transparency")
     );
-    assert!(ok(png(1920, 1080, 6, &[])).unwrap().contains("1920×1080"));
+    assert_eq!(ok(png(400, 120, 6, &[])), None);
+    assert_eq!(ok(png(1920, 1080, 6, &[])), None);
+    assert!(ok(png(8, 1920, 6, &[])).unwrap().contains("8×1920"));
+    assert!(ok(png(1080, 5000, 6, &[])).unwrap().contains("1080×5000"));
     assert!(ok(b"GIF89a....".to_vec()).unwrap().contains("not a PNG"));
     let jpg = write(&tmp.path().join("o.jpg"), b"x");
     assert!(check(Kind::Overlay, &jpg).unwrap().contains("allowed: png"));
@@ -61,7 +64,7 @@ fn the_only_overlay_is_used_when_the_configured_file_is_missing() {
 
     // Added with "Add folder": one level deeper than the setting says (#220)
     write(&assets.join("overlay/overlay/Overlay.png"), &good);
-    write(&assets.join("overlay/small.png"), &png(540, 960, 6, &[]));
+    write(&assets.join("overlay/opaque.png"), &png(540, 960, 2, &[]));
     let nested = Some("overlay/overlay/Overlay.png".to_owned());
     assert_eq!(active("overlay/Overlay.png"), nested);
     assert_eq!(active(""), nested);
@@ -137,10 +140,7 @@ fn listing_shows_problems_and_removing_stays_inside() {
         &assets.join("overlay/Overlay.png"),
         &png(1080, 1920, 6, &[]),
     );
-    write(
-        &assets.join("overlay/old/small.png"),
-        &png(540, 960, 6, &[]),
-    );
+    write(&assets.join("overlay/old/small.png"), &png(8, 8, 6, &[]));
     write(&assets.join("overlay/readme.txt"), b"x");
     let secret = write(&tmp.path().join("secret.png"), b"x");
 

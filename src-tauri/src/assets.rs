@@ -1,4 +1,4 @@
-//! The assets folder: music, sound effects, the split-layout overlay and fonts. Files are always
+//! The assets folder: music, sound effects, the logo (`overlay`, #221) and fonts. Files are always
 //! copied in, never moved, and checked before they are added.
 
 use std::io::Read as _;
@@ -41,8 +41,8 @@ impl Kind {
     }
 }
 
-/// Overlay size: the full vertical frame.
-pub const OVERLAY_SIZE: (u32, u32) = (1080, 1920);
+/// Smallest and largest side of a logo image in pixels (#221: any size in between).
+pub const LOGO_SIDE: (u32, u32) = (16, 4096);
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct AssetFile {
@@ -199,7 +199,7 @@ fn family_in_name_table(data: &[u8]) -> Option<String> {
     mac
 }
 
-/// A PNG of exactly 1080×1920 with an alpha channel (RGBA, grey + alpha, or a `tRNS` chunk).
+/// A PNG of any sensible size with an alpha channel (RGBA, grey + alpha, or a `tRNS` chunk).
 fn check_overlay(path: &Path) -> Result<(), String> {
     const SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
     let data = std::fs::read(path).map_err(|e| e.to_string())?;
@@ -213,10 +213,10 @@ fn check_overlay(path: &Path) -> Result<(), String> {
     let (Some(width), Some(height), Some(&color)) = (be(16), be(20), data.get(25)) else {
         return Err("not a PNG image".into());
     };
-    if (width, height) != OVERLAY_SIZE {
+    let (min, max) = LOGO_SIDE;
+    if !(min..=max).contains(&width) || !(min..=max).contains(&height) {
         return Err(format!(
-            "the overlay must be {}×{} pixels, this one is {width}×{height}",
-            OVERLAY_SIZE.0, OVERLAY_SIZE.1
+            "each side of the logo must be {min} to {max} pixels, this one is {width}×{height}"
         ));
     }
     // Colour types 4 and 6 carry alpha; others only with a transparency chunk before the data.
@@ -236,7 +236,7 @@ fn check_overlay(path: &Path) -> Result<(), String> {
     if alpha {
         Ok(())
     } else {
-        Err("the overlay needs transparency (a PNG with an alpha channel)".into())
+        Err("the logo needs transparency (a PNG with an alpha channel)".into())
     }
 }
 

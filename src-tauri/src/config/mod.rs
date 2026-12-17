@@ -343,6 +343,7 @@ pub fn validate(config: &Config) -> Vec<FieldError> {
     check_source(&config.pipeline, &mut c);
     check_selection(&config.pipeline, &mut c);
     check_video(&config.pipeline, &mut c);
+    check_logo(&config.pipeline, &mut c);
     check_cuts(&config.pipeline, &mut c);
     check_triggers(&config.pipeline, &mut c);
     check_camera(&config.pipeline, &mut c);
@@ -612,10 +613,33 @@ fn check_video(p: &Pipeline, c: &mut Checker) {
         "must not be empty",
     );
     c.one_of(&t.position, &["above", "below"], "title_overlay.position");
+}
+
+/// The logo (#221; `overlay` in the file).
+fn check_logo(p: &Pipeline, c: &mut Checker) {
+    let logo = &p.overlay;
     c.check(
-        !p.overlay.enabled || !p.overlay.file.trim().is_empty(),
+        !logo.enabled || !logo.file.trim().is_empty(),
         "overlay.file",
-        "must name an image when the overlay is enabled",
+        "must name an image when the logo is enabled",
+    );
+    c.one_of(&logo.layouts, &["split", "all"], "overlay.layouts");
+    c.check(
+        logo.x.is_some() == logo.y.is_some(),
+        "overlay.y",
+        "x and y are set together",
+    );
+    for (key, value, max) in [("x", logo.x, 1080.0), ("y", logo.y, 1920.0)] {
+        c.check(
+            value.is_none_or(|v| (0.0..=max).contains(&v)),
+            &format!("overlay.{key}"),
+            format!("must be between 0 and {max}"),
+        );
+    }
+    c.check(
+        logo.width.is_none_or(|w| (16..=2160).contains(&w)),
+        "overlay.width",
+        "must be between 16 and 2160",
     );
 }
 

@@ -306,8 +306,18 @@ impl Default for Denoise {
 #[serde(default)]
 pub struct Overlay {
     pub enabled: bool,
-    /// Image shown in the split layout, relative to the assets folder.
+    /// The logo (#221): a PNG with transparency, relative to the assets folder.
     pub file: String,
+    /// Centre of the logo in the 1080×1920 frame; without both it sits on the seam.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub x: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub y: Option<f64>,
+    /// Width it is drawn at; without it the image's own width (at most 1080).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub width: Option<u32>,
+    /// `split`: only where camera and game are visible together; `all`: in every layout.
+    pub layouts: String,
     #[serde(flatten)]
     pub extra: Extra,
 }
@@ -317,6 +327,10 @@ impl Default for Overlay {
         Self {
             enabled: true,
             file: "overlay/Overlay.png".into(),
+            x: None,
+            y: None,
+            width: None,
+            layouts: "split".into(),
             extra: Extra::new(),
         }
     }
