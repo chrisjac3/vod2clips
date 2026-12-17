@@ -147,3 +147,11 @@ def test_rendered_subtitles_stay_inside_the_frame(cfg, tmp_paths, tmp_path):
     lit = [x for y in range(render.H) for x in range(render.W) if pixels[y * render.W + x] > 128]
     assert lit, "the word is drawn"
     assert min(lit) > 0 and max(lit) < render.W - 1, "nothing touches the edge of the frame"
+
+
+def test_a_clip_may_have_its_own_music_loudness():
+    cfg = {"audio": {"music_lufs": -30}}
+    assert render.music_lufs({}, cfg) == -30
+    assert render.music_lufs({"music_lufs": None}, cfg) == -30
+    assert render.music_lufs({"music_lufs": -20}, cfg) == -20
+    assert render.music_lufs({}, {}) == -30

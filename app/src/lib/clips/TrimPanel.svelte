@@ -64,6 +64,8 @@
   let chunk = $state(0);
   /** The music as chosen here (#223); starts as stored. */
   let music = $state({ name: '', none: false });
+  /** The clip's own music loudness (#260); null takes the setting. */
+  let musicLufs = $state<number | null>(null);
   let tracks = $state<string[]>([]);
   let effectNames = $state<string[]>([]);
   let paths = $state<Record<string, string>>({});
@@ -93,6 +95,7 @@
       stored = (await reviewApi.load(clip.vod_id))[clip.index - 1] ?? null;
       useWords(stored?.words ?? []);
       music = { name: stored?.music ?? '', none: !!stored?.no_music };
+      musicLufs = stored?.music_lufs ?? null;
       effects = $state.snapshot(stored?.sfx ?? []);
     } catch {
       stored = null; // the text fields stay hidden; the times can still be changed
@@ -115,8 +118,14 @@
   const shownChunk = $derived(Math.min(chunk, Math.max(0, chunks.length - 1)));
   /** Index of the first word of the shown chunk. */
   const firstWord = $derived(chunks.slice(0, shownChunk).reduce((n, c) => n + c.length, 0));
+  const defaultLufs = $derived(
+    Number(((pipeline['audio'] ?? {}) as Record<string, unknown>)['music_lufs'] ?? -30),
+  );
   const musicChanged = $derived(
-    !!stored && (music.name !== (stored.music ?? '') || music.none !== !!stored.no_music),
+    !!stored &&
+      (music.name !== (stored.music ?? '') ||
+        music.none !== !!stored.no_music ||
+        musicLufs !== (stored.music_lufs ?? null)),
   );
   const sfxChanged = $derived(
     !!stored && JSON.stringify(effects) !== JSON.stringify(stored.sfx ?? []),
@@ -136,7 +145,9 @@
       sfxChanged,
   );
   /** The edits as text, to tell whether they are the ones already queued. */
-  const edits = $derived(JSON.stringify([start, end, hook.trim(), words, music, effects]));
+  const edits = $derived(
+    JSON.stringify([start, end, hook.trim(), words, music, musicLufs, effects]),
+  );
   let queued = $state('');
   $effect(() => {
     dirty = changed && edits !== queued;
@@ -211,6 +222,7 @@
       if (musicChanged) {
         c.music = music.name;
         c.no_music = music.none;
+        c.music_lufs = musicLufs;
       }
       if (sfxChanged) c.sfx = $state.snapshot(effects);
       await reviewApi.save(clip.vod_id, clips);
@@ -294,6 +306,33 @@
       {paths}
       onchange={(name, none) => (music = { name, none })}
     />
+    {#if !music.none}
+      <div class="flex flex-col gap-1 text-xs">
+        <span class="text-fg-muted" aria-hidden="true">{t('clips.edit.music_volume')}</span>
+        <span class="flex items-center gap-2">
+          <input
+            type="range"
+            aria-label={t('clips.edit.music_volume')}
+            class="w-48"
+            min="-45"
+            max="-15"
+            step="1"
+            value={musicLufs ?? defaultLufs}
+            oninput={(e) => (musicLufs = Number(e.currentTarget.value))}
+          />
+          <span class="text-fg-muted tabular-nums">
+            {musicLufs ?? defaultLufs} LUFS{musicLufs === null
+              ? ` (${t('clips.edit.music_volume_default')})`
+              : ''}
+          </span>
+          {#if musicLufs !== null}
+            <button type="button" class="btn-secondary px-2" onclick={() => (musicLufs = null)}>
+              {t('clips.edit.music_volume_reset')}
+            </button>
+          {/if}
+        </span>
+      </div>
+    {/if}
     <SfxList {effects} names={effectNames} {paths} onchange={() => (effects = [...effects])} />
     <label class="flex flex-col gap-1 text-xs">
       <span class="text-fg-muted">{t('clips.edit.subtitles')}</span>

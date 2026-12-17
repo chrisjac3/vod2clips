@@ -559,6 +559,12 @@ def render_clip(
     return segments
 
 
+def music_lufs(clip: dict, cfg: dict) -> int:
+    """Loudness of the music: the clip's own value (#260), else ``audio.music_lufs``."""
+    own = clip.get("music_lufs")
+    return int(own) if own is not None else int(cfg.get("audio", {}).get("music_lufs", -30))
+
+
 def add_music(clean: Path, clip: dict, out: Path, cfg: dict) -> bool:
     """Puts music and sound effects under the finished clip. The video is copied, not re-encoded.
 
@@ -580,7 +586,7 @@ def add_music(clean: Path, clip: dict, out: Path, cfg: dict) -> bool:
         # Each track is first brought to the same loudness so "subtle" does not depend on its mastering
         af.append(
             f"[{idx}:a:0]{FMT},atrim=0:{dur:.2f},"
-            f"loudnorm=I={acfg.get('music_lufs', -30)}:TP=-8:LRA=11,{FMT},"
+            f"loudnorm=I={music_lufs(clip, cfg)}:TP=-8:LRA=11,{FMT},"
             f"afade=t=in:d=0.4,afade=t=out:st={fade:.2f}:d=1.5[mraw]"
         )
         if acfg.get("ducking", True):

@@ -13,6 +13,9 @@ use serde_json::{Map, Value, json};
 
 /// Longest clip the review accepts, in seconds.
 pub const MAX_CLIP_SECONDS: f64 = 600.0;
+/// Range of a clip's own music loudness, as for `audio.music_lufs`.
+const MUSIC_LUFS_MIN: i32 = -60;
+const MUSIC_LUFS_MAX: i32 = -6;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Word {
@@ -48,6 +51,9 @@ pub struct ReviewClip {
     /// Without it an empty `music` means "automatic".
     #[serde(default)]
     pub no_music: bool,
+    /// Loudness of the music in this clip (#260); `None` takes `audio.music_lufs`.
+    #[serde(default)]
+    pub music_lufs: Option<i32>,
     pub sfx: Vec<Sfx>,
     /// The subtitle words in the clip.
     pub words: Vec<Word>,
@@ -123,6 +129,13 @@ fn validate(c: &ReviewClip) -> Result<(), String> {
     if c.end - c.start > MAX_CLIP_SECONDS {
         return Err(format!("longer than {MAX_CLIP_SECONDS} s"));
     }
+    if c.music_lufs
+        .is_some_and(|l| !(MUSIC_LUFS_MIN..=MUSIC_LUFS_MAX).contains(&l))
+    {
+        return Err(format!(
+            "the music loudness must be between {MUSIC_LUFS_MIN} and {MUSIC_LUFS_MAX} LUFS"
+        ));
+    }
     if c.sfx
         .iter()
         .any(|s| !s.at.is_finite() || s.at < 0.0 || s.at >= c.end - c.start)
@@ -150,6 +163,10 @@ fn apply(obj: &mut Map<String, Value>, c: &ReviewClip, transcript: &[Word]) {
         obj.insert("music".into(), json!(c.music));
         obj.remove("no_music");
     }
+    match c.music_lufs {
+        Some(l) => obj.insert("music_lufs".into(), json!(l)),
+        None => obj.remove("music_lufs"),
+    };
     let sfx: Vec<Value> = c
         .sfx
         .iter()
@@ -206,6 +223,10 @@ fn from_json(c: &Value, transcript: &[Word]) -> Result<ReviewClip, String> {
         reason: text("reason"),
         music: text("music"),
         no_music: c.get("no_music").and_then(Value::as_bool) == Some(true),
+        music_lufs: c
+            .get("music_lufs")
+            .and_then(Value::as_i64)
+            .and_then(|l| i32::try_from(l).ok()),
         sfx,
         words_edited: own.is_some(),
         words: own.unwrap_or_else(|| words_in(transcript, start, end)),

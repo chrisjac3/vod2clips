@@ -208,7 +208,7 @@ def export_clip(
                 "-t",
                 f"{dur:.2f}",
                 "-af",
-                f"loudnorm=I={acfg.get('music_lufs', -30)}:TP=-8:LRA=11,"
+                f"loudnorm=I={render.music_lufs(clip, cfg)}:TP=-8:LRA=11,"
                 f"afade=t=in:d=0.4,afade=t=out:st={fade:.2f}:d=1.5",
                 "-ar",
                 "48000",

@@ -160,6 +160,28 @@ describe('clips gallery', () => {
     expect(saved[0]).toMatchObject([{ music: '', no_music: true }]);
   });
 
+  it('sets the music volume of one clip (#260)', async () => {
+    const user = userEvent.setup();
+    const saved: unknown[] = [];
+    commands.set('settings_load', () => ({ config: { pipeline: { audio: { music_lufs: -30 } } } }));
+    commands.set('assets_list', () => ({ dir: '', active_overlay: '', files: [] }));
+    commands.set('review_load', () => [
+      { start: 3725, end: 3755, hook: 'Hook 1', music: 'calm.mp3', words: [], sfx: [] },
+    ]);
+    commands.set('review_save', (args) => saved.push(args?.['clips']));
+    commands.set('jobs_render_clips', () => null);
+    render(App);
+    await user.click(await screen.findByRole('button', { name: 'Edit “Clip title 1”' }));
+    const slider = await screen.findByLabelText('Music volume');
+    expect(slider).toHaveValue('-30');
+    expect(screen.getByText('-30 LUFS (default)')).toBeVisible();
+    await fireEvent.input(slider, { target: { value: '-22' } });
+    expect(screen.getByText('-22 LUFS')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Render again' }));
+    expect(await screen.findByText(/^Queued\./)).toBeVisible();
+    expect(saved[0]).toMatchObject([{ music: 'calm.mp3', music_lufs: -22 }]);
+  });
+
   it('edits the sound effects and plays a track before choosing it (#223)', async () => {
     const user = userEvent.setup();
     const saved: unknown[] = [];
