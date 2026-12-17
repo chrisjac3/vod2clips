@@ -1,6 +1,8 @@
 // Dragging an element of a preview up and down (#225): hook or subtitles, in px of the 1920 px
 // high frame. Arrow keys move 10 px, with Shift 50 px; the element stays inside its limits.
 
+import { capturePointer } from '../pointer';
+
 export type Drag = {
   frame: HTMLElement | undefined;
   down: (e: PointerEvent) => void;
@@ -27,7 +29,7 @@ export function createDrag(
     down(e) {
       e.preventDefault();
       grab = at(e.clientY) - value();
-      (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+      capturePointer(e.currentTarget as HTMLElement, e.pointerId);
       (e.currentTarget as HTMLElement).focus();
     },
     move(e) {

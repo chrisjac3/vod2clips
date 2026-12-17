@@ -2,6 +2,7 @@
   // The logo on a 9:16 frame (#221), placed as the core does (`logo.ts`). Drag it to move it,
   // drag the corner to resize it; arrow keys move it, + and − resize it. It snaps to the middle,
   // the seam and a margin from the edges.
+  import { capturePointer } from '../pointer';
   import {
     clampCentre,
     clampWidth,
@@ -72,7 +73,7 @@
     const p = point(e);
     const { cx, cy } = centre();
     grab = { mode, dx: p.x - cx, dy: p.y - cy, startX: p.x, w: at.w };
-    (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+    capturePointer(e.currentTarget as HTMLElement, e.pointerId);
     (e.currentTarget as HTMLElement).focus();
   }
 
