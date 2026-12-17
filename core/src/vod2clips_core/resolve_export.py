@@ -14,6 +14,7 @@ import shutil
 from pathlib import Path
 
 from . import fonts, paths, platform, premiere_export, render
+from . import logo as logo_mod
 from .util import ffmpeg, ffprobe, log, run
 
 # Own file name, so the original pipeline's "TikTok Clips importieren.lua" is never overwritten.
@@ -108,8 +109,8 @@ def _hook_items(clip: dict, segments: list[dict], cfg: dict) -> list[dict]:
     if not text:
         return []
     tcfg = cfg.get("title_overlay", {})
-    brand = render._brand(cfg)
-    line, top, bottom = brand[1] if brand else (0, 0, 0)
+    logo = logo_mod.load(cfg)
+    below = tcfg.get("position", "above") == "below"
     gap, half_h = tcfg.get("gap", 18), tcfg.get("size", 80) * 0.75
     moved = render.hook_y(clip)
     items = []
@@ -118,15 +119,8 @@ def _hook_items(clip: dict, segments: list[dict], cfg: dict) -> list[dict]:
             items.append({"start": s["start"], "end": s["end"], "text": text, "y": 1 - moved / render.H})
             continue
         seam = render.seam_y(s["layout"], cfg)
-        offset = (
-            (line - top if tcfg.get("position", "above") != "below" else bottom - line)
-            if brand and s["layout"] == "split"
-            else 0
-        )
-        if tcfg.get("position", "above") == "below":
-            center = seam + offset + gap + half_h
-        else:
-            center = seam - offset - gap - half_h
+        edge = logo.hook_edge(s["layout"], seam, gap, below) if logo else seam
+        center = edge + gap + half_h if below else edge - gap - half_h
         # Fusion coordinates: 0 = bottom, 1 = top
         items.append({"start": s["start"], "end": s["end"], "text": text, "y": 1 - center / render.H})
     return items

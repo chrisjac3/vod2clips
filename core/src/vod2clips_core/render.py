@@ -5,9 +5,13 @@ import shutil
 from collections.abc import Callable
 from functools import lru_cache
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from . import fonts, paths, platform
 from .util import ffmpeg, log, run, run_ffmpeg
+
+if TYPE_CHECKING:
+    from .logo import Logo
 
 W, H = 1080, 1920
 
@@ -220,35 +224,6 @@ def seam_y(layout: str, cfg: dict) -> int:
     return cfg.get("split_cam_height", 620)
 
 
-@lru_cache(maxsize=2)
-def brand_band(path: str) -> tuple[int, int, int] | None:
-    """(line, top, bottom) of the overlay content in the 1080x1920 frame. The line is the row
-    left of the lettering that is filled the most."""
-    try:
-        import numpy as np
-        from PIL import Image
-    except ImportError:
-        return None
-    alpha = np.asarray(Image.open(path).convert("RGBA"))[:, :, 3]
-    rows = np.where(alpha.max(axis=1) > 0)[0]
-    if len(rows) == 0:
-        return None
-    left = (alpha[:, : alpha.shape[1] // 3] > 128).sum(axis=1)
-    line = int(np.argmax(left)) if left.max() > 0 else int((rows[0] + rows[-1]) // 2)
-    return line, int(rows[0]), int(rows[-1])
-
-
-def _brand(cfg: dict) -> tuple[Path, tuple[int, int, int]] | None:
-    ocfg = cfg.get("overlay", {})
-    if not ocfg.get("enabled", True) or not ocfg.get("file"):
-        return None
-    path = paths.current().asset(ocfg["file"])
-    if not path.exists():
-        return None
-    band = brand_band(str(path))
-    return (path, band) if band else None
-
-
 def warn_missing_files(cfg: dict) -> None:
     """Say once per run which configured images or videos the clips will go without (#220)."""
     ocfg = cfg.get("overlay", {})
@@ -401,11 +376,11 @@ def build_video_filter(
     segments: list[dict],
     cfg: dict,
     title_input: int | None = None,
-    brand_input: int | None = None,
-    brand_band_: tuple | None = None,
+    logo_input: int | None = None,
+    logo: "Logo | None" = None,
     hook_center: int | None = None,
 ) -> str:
-    """One filter graph: layout per segment, name overlay on the seam, title next to it, subtitles."""
+    """One filter graph: layout per segment, the logo (#221), the title next to it, subtitles."""
     n = len(segments)
     if n == 1:
         s = segments[0]
@@ -418,45 +393,49 @@ def build_video_filter(
         parts.append("".join(f"[s{k}]" for k in range(n)) + f"concat=n={n}:v=1:a=0[base]")
     cur = "base"
 
-    def overlay_per_segment(inp: int, prefix: str, y_expr, only=None) -> None:
+    def overlay_per_segment(src: str, prefix: str, y_expr, only=None, x_expr="(W-w)/2") -> None:
         nonlocal cur
         segs = [(k, s) for k, s in enumerate(segments) if only is None or only(s)]
         if not segs:
             return
         if len(segs) > 1:
-            parts.append(f"[{inp}:v]split={len(segs)}" + "".join(f"[{prefix}i{k}]" for k, _ in segs))
+            parts.append(f"[{src}]split={len(segs)}" + "".join(f"[{prefix}i{k}]" for k, _ in segs))
         for k, s in segs:
-            src = f"[{prefix}i{k}]" if len(segs) > 1 else f"[{inp}:v]"
+            label = f"[{prefix}i{k}]" if len(segs) > 1 else f"[{src}]"
             parts.append(
-                f"[{cur}]{src}overlay=x=(W-w)/2:y={y_expr(s)}:"
+                f"[{cur}]{label}overlay=x={x_expr}:y={y_expr(s)}:"
                 f"enable='between(t,{s['start']:.3f},{s['end']:.3f})'[{prefix}{k}]"
             )
             cur = f"{prefix}{k}"
 
-    # Name overlay only where camera and game/screen are visible together
-    with_brand = (lambda s: s["layout"] == "split") if brand_input is not None else (lambda s: False)
-    line, top, bottom = brand_band_ or (0, 0, 0)
-    if brand_input is not None:
-        # The overlay is a full 1080x1920 image: shift it so its line sits on the seam
-        overlay_per_segment(brand_input, "br", lambda s: seam_y(s["layout"], cfg) - line, with_brand)
+    def seam(s: dict) -> int:
+        return seam_y(s["layout"], cfg)
+
+    with_logo = logo is not None and logo_input is not None
+    if with_logo:
+        src = f"{logo_input}:v"
+        if logo.scaled:
+            parts.append(f"[{src}]scale={logo.w}:{logo.h}[lgs]")
+            src = "lgs"
+        overlay_per_segment(
+            src, "br", lambda s: logo.y(seam(s)), lambda s: logo.shown(s["layout"]), logo.x_expr
+        )
+    tin = f"{title_input}:v"
     if title_input is not None and hook_center is not None:
         # Moved by hand (#225): the same height in every layout
-        overlay_per_segment(title_input, "tt", lambda s: f"{hook_center}-h/2")
+        overlay_per_segment(tin, "tt", lambda s: f"{hook_center}-h/2")
     elif title_input is not None:
         tcfg = cfg.get("title_overlay", {})
         gap = tcfg.get("gap", 18)
-        if tcfg.get("position", "above") == "below":
-            overlay_per_segment(
-                title_input,
-                "tt",
-                lambda s: seam_y(s["layout"], cfg) + gap + ((bottom - line) if with_brand(s) else 0),
-            )
+        below = tcfg.get("position", "above") == "below"
+
+        def edge(s: dict) -> int:
+            return logo.hook_edge(s["layout"], seam(s), gap, below) if with_logo else seam(s)
+
+        if below:
+            overlay_per_segment(tin, "tt", lambda s: edge(s) + gap)
         else:
-            overlay_per_segment(
-                title_input,
-                "tt",
-                lambda s: f"{seam_y(s['layout'], cfg) - gap - ((line - top) if with_brand(s) else 0)}-h",
-            )
+            overlay_per_segment(tin, "tt", lambda s: f"{edge(s) - gap}-h")
     parts.append(f"[{cur}]subtitles=subs.ass[v]")
     return ";".join(parts)
 
@@ -514,17 +493,19 @@ def render_clip(
 
     inputs = ["-ss", f"{start:.2f}", "-to", f"{end:.2f}", "-i", video.resolve()]
     idx = 1
-    title_in = brand_in = None
+    title_in = logo_in = None
     if use_png:
         inputs += ["-i", png.resolve()]
         title_in, idx = idx, idx + 1
-    brand = _brand(cfg)
-    if brand:
-        inputs += ["-i", brand[0].resolve()]
-        brand_in, idx = idx, idx + 1
-    vf = build_video_filter(
-        segments, cfg, title_in, brand_in, brand[1] if brand else None, hook_center=hook_y(clip)
-    ).replace("subtitles=subs.ass", "subtitles=subs.ass:fontsdir=fonts")
+    from . import logo as logo_mod
+
+    logo = logo_mod.load(cfg)
+    if logo:
+        inputs += ["-i", logo.path.resolve()]
+        logo_in, idx = idx, idx + 1
+    vf = build_video_filter(segments, cfg, title_in, logo_in, logo, hook_center=hook_y(clip)).replace(
+        "subtitles=subs.ass", "subtitles=subs.ass:fontsdir=fonts"
+    )
 
     loud = "loudnorm=I=-14:TP=-1.5:LRA=11" if cfg.get("loudnorm", True) else "anull"
     graph = vf + f";[0:a:0]{FMT}{denoise_filter(cfg, workdir)},{loud},alimiter=limit=0.95[aclip]"
