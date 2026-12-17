@@ -11,7 +11,7 @@
     type AssetKind,
     type AssetsView,
   } from '../api';
-  import { FolderOpen } from '@lucide/svelte';
+  import { ChevronRight, FolderOpen } from '@lucide/svelte';
 
   import Loading from '../components/Loading.svelte';
   import { t } from '../i18n/index.svelte';
@@ -26,6 +26,8 @@
   let dragging = $state(false);
   /** The file whose remove button was pressed once and now asks to confirm. */
   let confirming = $state<string | null>(null);
+  /** Collapsed folders (#217), by kind and name; kept across tabs and reloads of the list. */
+  let collapsed = $state<Record<string, boolean>>({});
 
   const files = $derived(view?.files.filter((f) => f.kind === kind) ?? []);
   const count = (k: AssetKind) => view?.files.filter((f) => f.kind === k).length ?? 0;
@@ -277,16 +279,35 @@
         {/each}
         {#each groups.folders as folder (folder.name)}
           {@const asking = confirming === `folder:${folder.name}`}
+          {@const key = `${kind}:${folder.name}`}
+          {@const listId = `assets-folder-${kind}-${groups.folders.indexOf(folder)}`}
           <li class="py-2.5">
             <div class="flex items-center gap-3">
-              <FolderOpen size={16} class="text-fg-muted shrink-0" aria-hidden="true" />
               <div class="min-w-0 flex-1">
-                <p class="text-fg truncate text-sm font-medium" title={folder.name}>
-                  {folder.name}
-                </p>
-                <p class="text-fg-muted text-xs">
-                  {t('assets.folder_files', { n: folder.files.length })}
-                </p>
+                <button
+                  type="button"
+                  class="hover:bg-surface flex w-full min-w-0 items-center gap-2 rounded text-left"
+                  aria-expanded={!collapsed[key]}
+                  aria-controls={listId}
+                  onclick={() => (collapsed[key] = !collapsed[key])}
+                >
+                  <ChevronRight
+                    size={14}
+                    class="text-fg-muted shrink-0 transition-transform {collapsed[key]
+                      ? ''
+                      : 'rotate-90'}"
+                    aria-hidden="true"
+                  />
+                  <FolderOpen size={16} class="text-fg-muted shrink-0" aria-hidden="true" />
+                  <span class="min-w-0">
+                    <span class="text-fg block truncate text-sm font-medium" title={folder.name}>
+                      {folder.name}
+                    </span>
+                    <span class="text-fg-muted block text-xs">
+                      {t('assets.folder_files', { n: folder.files.length })}
+                    </span>
+                  </span>
+                </button>
                 {#if asking && folder.active}
                   <p class="text-warning text-xs">
                     {t(kind === 'font' ? 'assets.folder_in_use_hook' : 'assets.folder_in_use')}
@@ -307,11 +328,13 @@
                 {asking ? t('assets.remove_confirm') : t('assets.remove_folder')}
               </button>
             </div>
-            <ul class="divide-line border-line mt-2 ml-2 divide-y border-l pl-4">
-              {#each folder.files as file (file.path)}
-                {@render fileRow(file, file.name.slice(folder.name.length + 1))}
-              {/each}
-            </ul>
+            {#if !collapsed[key]}
+              <ul id={listId} class="divide-line border-line mt-2 ml-2 divide-y border-l pl-4">
+                {#each folder.files as file (file.path)}
+                  {@render fileRow(file, file.name.slice(folder.name.length + 1))}
+                {/each}
+              </ul>
+            {/if}
           </li>
         {/each}
       </ul>
