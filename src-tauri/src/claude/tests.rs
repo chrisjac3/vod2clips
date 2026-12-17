@@ -27,12 +27,7 @@ fn fake_claude(dir: &Path, version: &str, auth_json: &str, auth_exit: i32) -> Pa
         ),
     );
     let path = dir.join(name);
-    std::fs::write(&path, script).unwrap();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
-    }
+    crate::test_util::write_script(&path, &script);
     path
 }
 
