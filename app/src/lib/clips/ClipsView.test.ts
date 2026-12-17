@@ -182,6 +182,45 @@ describe('clips gallery', () => {
     expect(saved[0]).toMatchObject([{ music: 'calm.mp3', music_lufs: -22 }]);
   });
 
+  it('cuts a range out of a clip on the timeline (#261)', async () => {
+    const user = userEvent.setup();
+    const saved: unknown[] = [];
+    commands.set('settings_load', () => ({ config: { pipeline: {} } }));
+    commands.set('assets_list', () => ({ dir: '', active_overlay: '', files: [] }));
+    commands.set('review_load', () => [
+      { start: 3725, end: 3755, hook: 'Hook 1', music: '', words: [], sfx: [] },
+    ]);
+    commands.set('review_save', (args) => saved.push(args?.['clips']));
+    commands.set('jobs_render_clips', () => null);
+    render(App);
+    await user.click(await screen.findByRole('button', { name: 'Edit “Clip title 1”' }));
+    const trim = screen.getByRole('region', { name: 'Edit and render again' });
+    await within(trim).findByLabelText('Music');
+    await user.click(within(trim).getByRole('button', { name: 'Add cut' }));
+    const cutEnd = within(trim).getByRole('slider', { name: 'End of cut 1' });
+    expect(within(trim).getByRole('slider', { name: 'Start of cut 1' })).toHaveAttribute(
+      'aria-valuenow',
+      '3739',
+    );
+    cutEnd.focus();
+    await user.keyboard('{ArrowRight}');
+    expect(cutEnd).toHaveAttribute('aria-valuenow', '3742');
+    expect(within(trim).getByText('Length 30 s, 27 s after the cuts')).toBeInTheDocument();
+
+    // A second cut goes into the largest free part, before the first; deleted with its button
+    await user.click(within(trim).getByRole('button', { name: 'Add cut' }));
+    expect(within(trim).getByRole('slider', { name: 'Start of cut 1' })).toHaveAttribute(
+      'aria-valuenow',
+      '3731',
+    );
+    await user.click(within(trim).getByRole('button', { name: 'Delete cut 1' }));
+    expect(within(trim).queryByRole('slider', { name: 'Start of cut 2' })).toBeNull();
+
+    await user.click(within(trim).getByRole('button', { name: 'Render again' }));
+    expect(await within(trim).findByRole('status')).toHaveTextContent('Queued.');
+    expect(saved[0]).toMatchObject([{ removed: [[3739, 3742]] }]);
+  });
+
   it('edits the sound effects and plays a track before choosing it (#223)', async () => {
     const user = userEvent.setup();
     const saved: unknown[] = [];

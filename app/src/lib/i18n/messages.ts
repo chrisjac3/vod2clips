@@ -371,6 +371,11 @@ export const en = {
   'clips.trim.earlier': '{what} {s} s earlier',
   'clips.trim.later': '{what} {s} s later',
   'clips.trim.length': 'Length {s} s',
+  'clips.trim.length_cut': 'Length {s} s, {cut} s after the cuts',
+  'clips.cut.add': 'Add cut',
+  'clips.cut.start': 'Start of cut {n}',
+  'clips.cut.end': 'End of cut {n}',
+  'clips.cut.delete': 'Delete cut {n}',
   'clips.trim.order': 'The end must come after the start.',
   'clips.trim.short': 'Shorter than the minimum clip length ({min} s).',
   'clips.trim.long':
@@ -1204,6 +1209,11 @@ export const de: Messages = {
   'clips.trim.earlier': '{what} {s} s früher',
   'clips.trim.later': '{what} {s} s später',
   'clips.trim.length': 'Länge {s} s',
+  'clips.trim.length_cut': 'Länge {s} s, {cut} s nach den Schnitten',
+  'clips.cut.add': 'Schnitt hinzufügen',
+  'clips.cut.start': 'Anfang von Schnitt {n}',
+  'clips.cut.end': 'Ende von Schnitt {n}',
+  'clips.cut.delete': 'Schnitt {n} löschen',
   'clips.trim.order': 'Das Ende muss nach dem Start liegen.',
   'clips.trim.short': 'Kürzer als die minimale Cliplänge ({min} s).',
   'clips.trim.long':
