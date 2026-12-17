@@ -105,6 +105,21 @@ def test_hook_pictures_sit_where_the_overlay_does(cfg, tmp_paths, tmp_path, monk
     assert len({i["file"] for i in items}) == len({render.seam_y(s["layout"], cfg) for s in segments})
 
 
+def test_a_hook_moved_by_hand_has_one_picture_at_its_height(cfg, tmp_paths, tmp_path, monkeypatch):
+    """#225: the same height in every layout, centred on ``hook_y``."""
+
+    def title(text, cfg, path):
+        Image.new("RGBA", (300, 100), (255, 255, 255, 255)).save(path)
+        return True
+
+    monkeypatch.setattr(render, "make_title_png", title)
+    segments = [{"start": 0.0, "end": 4.0, "layout": "split"}, {"start": 4.0, "end": 8.0, "layout": "blur"}]
+    items = premiere_export.hook_pictures({"hook": "X", "hook_y": 400}, segments, cfg, tmp_path)
+    assert len(items) == 2 and items[0]["file"] == items[1]["file"]
+    frame = Image.open(items[0]["file"])
+    assert frame.getpixel((540, 350))[3] == 255 and frame.getpixel((540, 349))[3] == 0
+
+
 def test_no_hook_pictures_without_a_hook_or_with_the_hook_off(cfg, tmp_path):
     segments = [{"start": 0.0, "end": 4.0, "layout": "blur"}]
     assert premiere_export.hook_pictures({"hook": ""}, segments, cfg, tmp_path) == []

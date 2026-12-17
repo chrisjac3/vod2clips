@@ -57,3 +57,11 @@ def test_piece_offsets_are_relative_and_keep_the_endcard():
     pieces = [(100.0, 104.5), (107.0, 112.0)]
     assert resolve_export.piece_offsets(pieces, 12.0) == [[0.0, 4.5], [7.0, 12.0]]
     assert resolve_export.piece_offsets(pieces, 15.0) == [[0.0, 4.5], [7.0, 12.0], [12.0, 15.0]]
+
+
+def test_heights_moved_by_hand_go_to_resolve(tmp_paths, cfg):
+    """#225: the clip's own hook and subtitle heights, in Fusion coordinates."""
+    segs = [{"start": 0.0, "end": 4.0, "layout": "split"}, {"start": 4.0, "end": 8.0, "layout": "blur"}]
+    items = resolve_export._hook_items({"hook": "Hi", "hook_y": 480}, segs, cfg)
+    assert [i["y"] for i in items] == [0.75, 0.75]
+    assert resolve_export._style(cfg, {"subtitle_y": 960})["subs"]["y"] == 0.5

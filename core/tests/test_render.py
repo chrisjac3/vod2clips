@@ -155,3 +155,23 @@ def test_a_clip_may_have_its_own_music_loudness():
     assert render.music_lufs({"music_lufs": None}, cfg) == -30
     assert render.music_lufs({"music_lufs": -20}, cfg) == -20
     assert render.music_lufs({}, {}) == -30
+
+
+def test_hook_and_subtitles_moved_by_hand_keep_their_height(cfg, tmp_paths):
+    """#225: a clip's own heights win over the seam and ``subtitles.y`` in every layout."""
+    clip = {**CLIP, "hook_y": 300, "subtitle_y": 1500}
+    dialogues = render.build_ass(WORDS, clip, SEGS, cfg).splitlines()
+    titles = [d for d in dialogues if ",Title," in d]
+    assert len(titles) == 2 and all("\\pos(540,300)" in d for d in titles)
+    assert all("\\pos(540,1500)" in d for d in dialogues if ",Sub," in d)
+    # Scaled like subtitles.y for a video that is not 9:16
+    wide = render.build_ass(WORDS, clip, [], cfg, ass_title=False, height=960)
+    assert all("\\pos(540,750)" in d for d in wide.splitlines() if ",Sub," in d)
+
+    vf = render.build_video_filter(
+        SEGS, cfg, title_input=1, brand_input=2, brand_band_=(100, 80, 140), hook_center=300
+    )
+    titles = [p for p in vf.split(";") if re.search(r"\[tt\d+\]$", p)]
+    assert len(titles) == 2 and all("y=300-h/2" in p for p in titles)
+    # Without own heights nothing changes
+    assert render.subtitle_y(CLIP, cfg) == cfg["subtitles"]["y"] and render.hook_y(CLIP) is None

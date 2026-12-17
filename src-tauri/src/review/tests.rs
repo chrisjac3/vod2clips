@@ -327,3 +327,28 @@ fn ranges_cut_by_hand_are_kept_inside_the_clip_and_joined() {
     clips[0].removed = vec![[s + 4.0, s + 3.0]];
     assert!(save(dir.path(), &clips).unwrap_err().contains("cut range"));
 }
+
+#[test]
+fn heights_moved_by_hand_are_kept_and_reset() {
+    let dir = vod_dir();
+    let mut clips = load(dir.path()).unwrap();
+    assert_eq!((clips[0].hook_y, clips[0].subtitle_y), (None, None));
+    clips[0].hook_y = Some(300);
+    clips[0].subtitle_y = Some(1500);
+    save(dir.path(), &clips).unwrap();
+    let again = stored(dir.path());
+    assert_eq!(
+        (&again[0]["hook_y"], &again[0]["subtitle_y"]),
+        (&json!(300), &json!(1500))
+    );
+    let mut clips = load(dir.path()).unwrap();
+    assert_eq!(
+        (clips[0].hook_y, clips[0].subtitle_y),
+        (Some(300), Some(1500))
+    );
+    clips[0].hook_y = None; // reset
+    save(dir.path(), &clips).unwrap();
+    assert!(stored(dir.path())[0].get("hook_y").is_none());
+    clips[0].subtitle_y = Some(2000);
+    assert!(save(dir.path(), &clips).unwrap_err().contains("height"));
+}

@@ -439,6 +439,10 @@ export type ReviewClip = {
   discarded?: boolean;
   /** Ranges cut out by hand (#261), `[start, end]` in VOD seconds. */
   removed?: [number, number][];
+  /** Centre of the hook moved by hand (#225), in px of the 1920 px frame; null follows the seam. */
+  hook_y?: number | null;
+  /** Centre of the subtitles moved by hand (#225); null takes `subtitles.y`. */
+  subtitle_y?: number | null;
 };
 
 export const reviewApi = {
