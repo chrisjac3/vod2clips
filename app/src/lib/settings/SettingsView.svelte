@@ -576,7 +576,9 @@
             </div>
           </section>
         {:else}
-          <p class="text-fg-muted text-sm">{t('settings.search.none', { query: query.trim() })}</p>
+          <p role="status" class="text-fg-muted text-sm">
+            {t('settings.search.none', { query: query.trim() })}
+          </p>
         {/each}
       {/if}
       {#each pageGroups as group (group.id)}
