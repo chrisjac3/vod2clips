@@ -93,11 +93,10 @@ const whisper = (recommended: string): FieldType => ({
   about: 'settings.whisper',
 });
 
-const subtitle = (path: string, type: FieldType) =>
-  when(p(`subtitles.${path}`, type), on('subtitles.enabled'));
-const hook = (path: string, type: FieldType) =>
-  when(p(`title_overlay.${path}`, type), on('title_overlay.enabled'));
-const music = (path: string, type: FieldType) => when(p(`audio.${path}`, type), on('audio.music'));
+// Every field names its key with the `p` helper: a Rust test reads them to check every key.
+const subtitlesOn = on('subtitles.enabled');
+const hookOn = on('title_overlay.enabled');
+const musicOn = on('audio.music');
 const provider = 'pipeline.ai.provider';
 const layout = 'pipeline.layout';
 
@@ -182,28 +181,28 @@ export const CATEGORIES: Category[] = [
         id: 'subtitles',
         fields: [
           p('subtitles.enabled', bool),
-          subtitle('font', { type: 'font' }),
-          subtitle('size', int(20, 400, 'px')),
-          subtitle('words_per_chunk', int(1, 8)),
-          subtitle('uppercase', bool),
-          subtitle('y', int(0, 1919, 'px')),
-          subtitle('color', color),
-          subtitle('highlight_color', color),
-          subtitle('outline', int(0, 30, 'px')),
+          when(p('subtitles.font', { type: 'font' }), subtitlesOn),
+          when(p('subtitles.size', int(20, 400, 'px')), subtitlesOn),
+          when(p('subtitles.words_per_chunk', int(1, 8)), subtitlesOn),
+          when(p('subtitles.uppercase', bool), subtitlesOn),
+          when(p('subtitles.y', int(0, 1919, 'px')), subtitlesOn),
+          when(p('subtitles.color', color), subtitlesOn),
+          when(p('subtitles.highlight_color', color), subtitlesOn),
+          when(p('subtitles.outline', int(0, 30, 'px')), subtitlesOn),
         ],
       },
       {
         id: 'title',
         fields: [
           p('title_overlay.enabled', bool),
-          hook('style', select('box', 'outline')),
-          hook('font', { type: 'font', auto: true }),
-          hook('size', int(20, 400, 'px')),
-          hook('position', select('above', 'below')),
-          hook('gap', int(0, undefined, 'px')),
-          adv(hook('radius', int(0, undefined, 'px'))),
-          adv(hook('pad_x', int(0, undefined, 'px'))),
-          adv(hook('pad_y', int(0, undefined, 'px'))),
+          when(p('title_overlay.style', select('box', 'outline')), hookOn),
+          when(p('title_overlay.font', { type: 'font', auto: true }), hookOn),
+          when(p('title_overlay.size', int(20, 400, 'px')), hookOn),
+          when(p('title_overlay.position', select('above', 'below')), hookOn),
+          when(p('title_overlay.gap', int(0, undefined, 'px')), hookOn),
+          adv(when(p('title_overlay.radius', int(0, undefined, 'px')), hookOn)),
+          adv(when(p('title_overlay.pad_x', int(0, undefined, 'px')), hookOn)),
+          adv(when(p('title_overlay.pad_y', int(0, undefined, 'px')), hookOn)),
         ],
       },
       {
@@ -219,10 +218,10 @@ export const CATEGORIES: Category[] = [
         id: 'audio',
         fields: [
           p('audio.music', bool),
-          music('music_always', bool),
-          music('skip_if_music', bool),
-          music('music_lufs', int(-60, -6, 'LUFS')),
-          music('ducking', bool),
+          when(p('audio.music_always', bool), musicOn),
+          when(p('audio.skip_if_music', bool), musicOn),
+          when(p('audio.music_lufs', int(-60, -6, 'LUFS')), musicOn),
+          when(p('audio.ducking', bool), musicOn),
           p('audio.sfx', bool),
           when(p('audio.sfx_volume', float(0, 2, 0.05)), on('audio.sfx')),
           when(p('audio.max_sfx', int(0, 10)), on('audio.sfx')),
