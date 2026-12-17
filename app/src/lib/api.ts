@@ -437,6 +437,8 @@ export type ReviewClip = {
   source_seconds?: number | null;
   /** Discarded in the review (#169): kept in the selection, not rendered. */
   discarded?: boolean;
+  /** Ranges cut out by hand (#261), `[start, end]` in VOD seconds. */
+  removed?: [number, number][];
 };
 
 export const reviewApi = {

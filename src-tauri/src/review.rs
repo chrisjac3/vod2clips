@@ -68,6 +68,9 @@ pub struct ReviewClip {
     /// Not rendered (#169): kept in the selection so it can be taken back.
     #[serde(default)]
     pub discarded: bool,
+    /// Ranges cut out by hand (#261), `[start, end]` in VOD seconds.
+    #[serde(default)]
+    pub removed: Vec<[f64; 2]>,
     /// Length of the Twitch clip the clip comes from (#237); read only. The end cannot go past it.
     #[serde(default)]
     pub source_seconds: Option<f64>,
@@ -136,6 +139,12 @@ fn validate(c: &ReviewClip) -> Result<(), String> {
             "the music loudness must be between {MUSIC_LUFS_MIN} and {MUSIC_LUFS_MAX} LUFS"
         ));
     }
+    if c.removed
+        .iter()
+        .any(|[a, b]| !a.is_finite() || !b.is_finite() || b <= a)
+    {
+        return Err("a cut range must end after it starts".into());
+    }
     if c.sfx
         .iter()
         .any(|s| !s.at.is_finite() || s.at < 0.0 || s.at >= c.end - c.start)
@@ -175,6 +184,12 @@ fn apply(obj: &mut Map<String, Value>, c: &ReviewClip, transcript: &[Word]) {
         .map(|s| json!({ "file": s.file, "at": round2(s.at) }))
         .collect();
     obj.insert("sfx_paths".into(), Value::Array(sfx));
+    let removed = removed_in(&c.removed, c.start, c.end);
+    if removed.is_empty() {
+        obj.remove("removed");
+    } else {
+        obj.insert("removed".into(), json!(removed));
+    }
     if c.discarded {
         obj.insert("discarded".into(), Value::Bool(true));
     } else {
@@ -234,6 +249,10 @@ fn from_json(c: &Value, transcript: &[Word]) -> Result<ReviewClip, String> {
         words: own.unwrap_or_else(|| words_in(transcript, start, end)),
         cut_seconds: num("cut_seconds"),
         discarded: c.get("discarded").and_then(Value::as_bool) == Some(true),
+        removed: c
+            .get("removed")
+            .and_then(|r| serde_json::from_value(r.clone()).ok())
+            .unwrap_or_default(),
         source_seconds: num("source_seconds"),
     })
 }
@@ -265,6 +284,27 @@ fn transcript_words(dir: &Path) -> Result<Vec<Word>, String> {
 }
 
 /// The words the core puts into a clip's subtitles (same rule as `render.build_ass`).
+/// Shortest range cut out by hand that is kept, in seconds.
+const MIN_REMOVED_SECONDS: f64 = 0.2;
+
+/// The ranges cut out by hand, inside the clip, sorted and joined where they overlap.
+fn removed_in(ranges: &[[f64; 2]], start: f64, end: f64) -> Vec<[f64; 2]> {
+    let mut inside: Vec<[f64; 2]> = ranges
+        .iter()
+        .map(|[a, b]| [round2(a.max(start)), round2(b.min(end))])
+        .filter(|[a, b]| b - a >= MIN_REMOVED_SECONDS)
+        .collect();
+    inside.sort_by(|x, y| x[0].total_cmp(&y[0]));
+    let mut out: Vec<[f64; 2]> = Vec::new();
+    for [a, b] in inside {
+        match out.last_mut() {
+            Some(last) if a <= last[1] => last[1] = last[1].max(b),
+            _ => out.push([a, b]),
+        }
+    }
+    out
+}
+
 fn in_clip(w: &Word, start: f64, end: f64) -> bool {
     w.end > start && w.start < end && !w.word.trim().is_empty()
 }
