@@ -97,13 +97,15 @@ def load_wav(wav: Path) -> np.ndarray:
     return np.memmap(wav, dtype=np.int16, mode="r", offset=off, shape=(n,))
 
 
-def loudness_per_second(samples: np.ndarray) -> np.ndarray:
-    secs = len(samples) // SR
-    out = np.empty(secs, dtype=np.float32)
-    step = 600
-    for s in range(0, secs, step):
-        e = min(secs, s + step)
-        block = np.asarray(samples[s * SR : e * SR], dtype=np.float32).reshape(e - s, SR)
+def loudness_per_second(samples: np.ndarray, rate: int = 1) -> np.ndarray:
+    """Loudness in dB, ``rate`` values per second (jump cuts use 10, see ``cuts.FRAME_RATE``)."""
+    size = SR // rate
+    frames = len(samples) // size
+    out = np.empty(frames, dtype=np.float32)
+    step = 600 * rate
+    for s in range(0, frames, step):
+        e = min(frames, s + step)
+        block = np.asarray(samples[s * size : e * size], dtype=np.float32).reshape(e - s, size)
         rms = np.sqrt(np.mean(block**2, axis=1)) + 1.0
         out[s:e] = 20 * np.log10(rms)
     return out

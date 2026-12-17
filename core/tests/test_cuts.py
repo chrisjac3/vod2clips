@@ -134,3 +134,64 @@ def test_times_set_by_hand_keep_their_length_after_cuts():
     assert cuts.duration(_plan_cuts(clip, words, None, set(), cfg)) <= 45
     # Extended by hand in the editor (#227): only pauses would be cut, never the limit
     assert _plan_cuts({**clip, "times_by_user": True}, words, None, set(), cfg) == [(0.0, 70.0)]
+
+
+def test_a_short_pause_is_cut_with_frame_loudness():
+    # Speech 10-12.3 and 13.5-15; the 1.2 s pause shares its seconds with speech, so whole seconds
+    # never look quiet (#259). Ten values per second do.
+    words = [w(10.0, 12.3), w(13.5, 15.0)]
+    rate = cuts.FRAME_RATE
+    loud = np.full(20 * rate, 30.0, dtype=np.float32)
+    loud[100:123] = loud[135:150] = 70.0
+    # A second's loudness is its RMS, so the speech in it dominates
+    per_second = 10 * np.log10((10 ** (loud / 10)).reshape(20, rate).mean(axis=1))
+    assert cuts.keep_pieces(words, 10.0, 15.0, ON, loud=per_second) == [(10.0, 15.0)]
+    assert cuts.keep_pieces(words, 10.0, 15.0, ON, loud=loud, rate=rate) == [(10.0, 12.4), (13.4, 15.0)]
+
+
+def test_silence_inside_a_stretched_word_end_is_cut():
+    # The transcript lets "x" run on to 14.0, but the audio is silent from 12.0 (#259)
+    words = [w(10.0, 14.0), w(14.0, 16.0)]
+    rate = cuts.FRAME_RATE
+    loud = np.full(20 * rate, 70.0, dtype=np.float32)
+    loud[120:140] = 30.0
+    assert cuts.keep_pieces(words, 10.0, 16.0, ON) == [(10.0, 16.0)]
+    assert cuts.keep_pieces(words, 10.0, 16.0, ON, loud=loud, rate=rate) == [(10.0, 12.1), (13.9, 16.0)]
+    # A quiet stretch never takes the start of a word with it
+    assert cuts.keep_pieces([w(10.0, 12.0), w(13.0, 16.0)], 10.0, 16.0, ON, loud=loud, rate=rate) == [
+        (10.0, 12.1),
+        (12.9, 16.0),
+    ]
+
+
+def test_frame_loudness_of_a_lavfi_clip_finds_the_pause(tmp_path, tmp_paths):
+    from vod2clips_core import analyze
+
+    # Tone 0-2 s, silence 2-3.5 s, tone 3.5-5 s; the first word runs on into the silence
+    wav = tmp_path / "a.wav"
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-y",
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=300:duration=5,volume='if(between(t,2,3.5),0,1)':eval=frame",
+            "-ac",
+            "1",
+            "-ar",
+            str(analyze.SR),
+            "-c:a",
+            "pcm_s16le",
+            str(wav),
+        ],
+        check=True,
+    )
+    fine = analyze.loudness_per_second(analyze.load_wav(wav), cuts.FRAME_RATE)
+    assert len(fine) == 5 * cuts.FRAME_RATE
+    words = [w(0.0, 3.0), w(3.5, 5.0)]
+    pieces = cuts.keep_pieces(words, 0.0, 5.0, ON, loud=fine, rate=cuts.FRAME_RATE)
+    assert len(pieces) == 2
+    assert pieces[0][1] == pytest.approx(2.1, abs=0.15) and pieces[1][0] == pytest.approx(3.4, abs=0.15)

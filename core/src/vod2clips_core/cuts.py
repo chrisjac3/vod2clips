@@ -25,6 +25,9 @@ RAW_WINDOW_FACTOR = 1.5
 MIN_PIECE_SECONDS = 0.4
 # A pause only counts as dead air when it is this much quieter than the clip's speech.
 QUIET_DB = 6.0
+# Loudness values per second for the cuts (#259): whole seconds are too coarse, since a short
+# pause shares its seconds with the speech around it and then never looks quiet.
+FRAME_RATE = 10
 
 Piece = tuple[float, float]
 
@@ -56,18 +59,54 @@ def pauses(words: Sequence[dict], start: float, end: float) -> list[Piece]:
     return gaps
 
 
-def _seconds(a: float, b: float, n: int) -> range:
-    return range(max(0, int(a)), min(n, max(int(a) + 1, math.ceil(b))))
+def _frames(a: float, b: float, n: int, rate: int) -> range:
+    """Indices of the loudness values that cover ``[a, b]``."""
+    return range(max(0, int(a * rate)), min(n, max(int(a * rate) + 1, math.ceil(b * rate))))
 
 
-def _speech_level(words: Sequence[dict], start: float, end: float, loud: np.ndarray) -> float | None:
-    secs = {
+def _speech_level(
+    words: Sequence[dict], start: float, end: float, loud: np.ndarray, rate: int
+) -> float | None:
+    idx = {
         i
         for w in words
         if w["end"] > start and w["start"] < end
-        for i in _seconds(w["start"], w["end"], len(loud))
+        for i in _frames(w["start"], w["end"], len(loud), rate)
     }
-    return float(np.median(loud[sorted(secs)])) if secs else None
+    return float(np.median(loud[sorted(idx)])) if idx else None
+
+
+def _quiet_runs(
+    loud: np.ndarray, rate: int, start: float, end: float, limit: float, words: Sequence[dict]
+) -> list[Piece]:
+    """Stretches of ``[start, end]`` quieter than ``limit``, up to the next word start.
+
+    Whisper often lets a word end run on into the silence after it; the audio still shows the
+    pause. A run ends where a word starts, so no word loses its beginning; the gaps after that
+    word come from the transcript.
+    """
+    runs: list[Piece] = []
+    i0, i1 = max(0, int(start * rate)), min(len(loud), math.ceil(end * rate))
+    a = None
+    for i in range(i0, i1 + 1):
+        quiet = i < i1 and loud[i] <= limit
+        if quiet and a is None:
+            a = i
+        elif not quiet and a is not None:
+            runs.append((max(start, a / rate), min(end, i / rate)))
+            a = None
+    starts = sorted(w["start"] for w in words if start < w["start"] < end)
+    return [(ra, min([t for t in starts if ra < t < rb], default=rb)) for ra, rb in runs]
+
+
+def _union(spans: Iterable[Piece]) -> list[Piece]:
+    out: list[Piece] = []
+    for a, b in sorted(spans):
+        if out and a <= out[-1][1]:
+            out[-1] = (out[-1][0], max(out[-1][1], b))
+        else:
+            out.append((a, b))
+    return out
 
 
 def keep_pieces(
@@ -77,30 +116,41 @@ def keep_pieces(
     cfg: dict,
     loud: np.ndarray | None = None,
     protect: Iterable[int] = (),
+    rate: int = 1,
 ) -> list[Piece]:
     """The pieces of ``[start, end]`` to keep.
 
-    A gap between words is cut when it lasts at least ``cuts.min_pause_seconds`` and, if ``loud``
-    (dB per second, see ``analyze.loudness_per_second``) is given, its seconds are on average
-    :data:`QUIET_DB` quieter than the clip's speech. Gaps touching a second in ``protect`` (e.g.
-    loudness or chat peaks) are kept. ``cuts.padding_seconds`` stays on the speech side of each cut,
-    except at the clip's own start and end.
+    A pause is cut when it lasts at least ``cuts.min_pause_seconds``. Without ``loud`` the pauses
+    are the gaps between transcript words. With ``loud`` (dB, ``rate`` values per second, see
+    ``analyze.loudness_per_second``) a gap must also be :data:`QUIET_DB` quieter than the clip's
+    speech (median), and quiet stretches inside a word's tail count as pauses too (#259). Pauses
+    touching a second in ``protect`` (e.g. loudness or chat peaks) are kept.
+    ``cuts.padding_seconds`` stays on the speech side of each cut, except at the clip's own start
+    and end.
     """
     st = settings(cfg)
     if not st["enabled"] or end <= start:
         return [(start, end)]
     min_pause, pad = float(st["min_pause_seconds"]), float(st["padding_seconds"])
     protected = set(protect)
-    ref = _speech_level(words, start, end, loud) if loud is not None and len(loud) else None
+    has_loud = loud is not None and len(loud) > 0
+    ref = _speech_level(words, start, end, loud, rate) if has_loud else None
 
-    cuts: list[Piece] = []
+    found: list[Piece] = []
     for a, b in pauses(words, start, end):
         if b - a < min_pause:
             continue
-        secs = _seconds(a, b, len(loud)) if loud is not None else range(0)
-        if protected.intersection(range(int(a), math.ceil(b))):
-            continue
-        if ref is not None and len(secs) and float(np.mean(loud[list(secs)])) > ref - QUIET_DB:
+        if ref is not None:
+            idx = list(_frames(a, b, len(loud), rate))
+            if idx and float(np.median(loud[idx])) > ref - QUIET_DB:
+                continue
+        found.append((a, b))
+    if ref is not None:
+        found += _quiet_runs(loud, rate, start, end, ref - QUIET_DB, words)
+
+    cuts: list[Piece] = []
+    for a, b in _union(found):
+        if b - a < min_pause or protected.intersection(range(int(a), math.ceil(b))):
             continue
         ca = a if a <= start else a + pad
         cb = b if b >= end else b - pad
