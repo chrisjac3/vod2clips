@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { RotateCcw, Search } from '@lucide/svelte';
   import { onDestroy, onMount } from 'svelte';
 
   import {
@@ -104,6 +105,7 @@
 
   function choose(id: string) {
     category = id;
+    query = '';
     document.getElementById('main')?.scrollTo?.({ top: 0 });
   }
 
@@ -225,17 +227,51 @@
     local = without(local, path);
   }
 
+  /** A field's default; undefined while the backend's defaults are not loaded. */
+  function defaultOf(f: Field): unknown {
+    if (f.path.startsWith('app.')) return APP_DEFAULTS[f.path] ?? '';
+    return defaults ? getPath({ pipeline: defaults }, f.path) : undefined;
+  }
+
+  /**
+   * The value differs from the default (#218). An unset value is the default, and fields
+   * without a known default never differ.
+   */
+  function changed(f: Field): boolean {
+    const [current, fallback] = [value(f.path), defaultOf(f)];
+    if (current === undefined || fallback === undefined) return false;
+    return JSON.stringify(current) !== JSON.stringify(fallback);
+  }
+
+  function resetOne(f: Field) {
+    set(f.path, structuredClone(defaultOf(f)));
+    forget(f.path);
+  }
+
   function resetGroup(group: Group) {
     if (!defaults) return;
-    for (const f of group.fields) {
-      const fallback = f.path.startsWith('app.')
-        ? (APP_DEFAULTS[f.path] ?? '')
-        : getPath({ pipeline: defaults }, f.path);
-      set(f.path, structuredClone(fallback));
-      forget(f.path);
-    }
+    for (const f of group.fields) resetOne(f);
     notice = t('settings.reset_done', { group: t(`settings.group.${group.id}`) });
   }
+
+  /** Search over labels, explanations and group names, in the current language (#218). */
+  let query = $state('');
+  const needle = $derived(query.trim().toLocaleLowerCase());
+  const found = $derived(
+    needle
+      ? GROUPS.map((group) => ({
+          group,
+          fields: group.fields.filter((f) =>
+            [t(`settings.${f.path}`), t(`settings.${f.path}.help`), t(`settings.group.${group.id}`)]
+              .join('\n')
+              .toLocaleLowerCase()
+              .includes(needle),
+          ),
+        })).filter((hit) => hit.fields.length > 0)
+      : [],
+  );
+  /** The groups on screen: the category's, none while searching. */
+  const pageGroups = $derived(needle ? [] : (current?.groups ?? []));
 
   async function pickFolder(f: Field) {
     try {
@@ -301,6 +337,20 @@
   });
 </script>
 
+{#snippet resetButton(f: Field)}
+  {#if changed(f)}
+    <button
+      type="button"
+      class="text-accent hover:text-fg mt-0.5 shrink-0 rounded p-0.5"
+      title={t('settings.changed')}
+      aria-label={t('settings.reset_one', { field: t(`settings.${f.path}`) })}
+      onclick={() => resetOne(f)}
+    >
+      <RotateCcw size={14} aria-hidden="true" />
+    </button>
+  {/if}
+{/snippet}
+
 {#snippet field(f: Field)}
   {@const problem = local[f.path]
     ? t(local[f.path]?.key ?? '', local[f.path]?.values ?? {})
@@ -308,7 +358,12 @@
   {@const describedBy = `${id(f.path)}-help${f.type === 'select' && f.about ? ` ${id(f.path)}-about` : ''}${problem ? ` ${id(f.path)}-err` : ''}`}
   <div class="grid grid-cols-[minmax(0,16rem)_minmax(0,1fr)] items-start gap-x-6 gap-y-1 py-3">
     {#if f.type === 'bool'}
-      <span class="text-fg pt-0.5 text-sm" id="{id(f.path)}-label">{t(`settings.${f.path}`)}</span>
+      <div class="flex items-start gap-1.5">
+        <span class="text-fg pt-0.5 text-sm" id="{id(f.path)}-label">
+          {t(`settings.${f.path}`)}
+        </span>
+        {@render resetButton(f)}
+      </div>
       <label class="flex items-center gap-2 text-sm">
         <input
           type="checkbox"
@@ -324,7 +379,10 @@
         </span>
       </label>
     {:else}
-      <label class="text-fg pt-2 text-sm" for={id(f.path)}>{t(`settings.${f.path}`)}</label>
+      <div class="flex items-start gap-1.5 pt-1.5">
+        <label class="text-fg text-sm" for={id(f.path)}>{t(`settings.${f.path}`)}</label>
+        {@render resetButton(f)}
+      </div>
       <div class="flex items-center gap-2">
         {#if f.type === 'int' || f.type === 'float'}
           <input
@@ -456,6 +514,16 @@
 {#if draft}
   <div class="flex gap-8 pb-8">
     <nav aria-label={t('settings.groups')} class="sticky top-0 w-44 shrink-0 self-start">
+      <label class="input mb-3 flex items-center gap-1.5 px-2">
+        <Search size={14} class="text-fg-muted shrink-0" aria-hidden="true" />
+        <input
+          type="search"
+          class="w-full min-w-0 bg-transparent text-sm outline-none"
+          placeholder={t('settings.search')}
+          aria-label={t('settings.search')}
+          bind:value={query}
+        />
+      </label>
       <ul class="flex flex-col gap-0.5 text-sm">
         {#each CATEGORIES as c (c.id)}
           {@const count = problemCount(c.groups.flatMap((g) => g.fields))}
@@ -463,10 +531,10 @@
             <button
               type="button"
               class="hover:text-fg hover:bg-surface-2 flex w-full justify-between rounded px-2 py-1 text-left {c.id ===
-              category
+                category && !needle
                 ? 'bg-surface-2 text-fg font-medium'
                 : 'text-fg-muted'}"
-              aria-current={c.id === category ? 'page' : undefined}
+              aria-current={c.id === category && !needle ? 'page' : undefined}
               onclick={() => choose(c.id)}
             >
               {t(`settings.category.${c.id}`)}
@@ -492,7 +560,26 @@
           {/each}
         </ul>
       {/if}
-      {#each current?.groups ?? [] as group (group.id)}
+      {#if needle}
+        {#each found as hit (hit.group.id)}
+          <section aria-labelledby="group-{hit.group.id}">
+            <h2
+              id="group-{hit.group.id}"
+              class="border-line text-fg border-b pb-2 text-base font-medium"
+            >
+              {t(`settings.group.${hit.group.id}`)}
+            </h2>
+            <div class="divide-line divide-y">
+              {#each hit.fields as f (f.path)}
+                {@render field(f)}
+              {/each}
+            </div>
+          </section>
+        {:else}
+          <p class="text-fg-muted text-sm">{t('settings.search.none', { query: query.trim() })}</p>
+        {/each}
+      {/if}
+      {#each pageGroups as group (group.id)}
         {@const basic = group.fields.filter((f) => !f.advanced && visible(f))}
         {@const expert = group.fields.filter((f) => f.advanced && visible(f))}
         <section aria-labelledby="group-{group.id}">

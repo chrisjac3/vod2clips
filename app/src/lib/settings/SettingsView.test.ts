@@ -1,11 +1,13 @@
-import { render, screen, waitFor, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import App from '../../App.svelte';
-import { i18n } from '../i18n/index.svelte';
+import { i18n, t } from '../i18n/index.svelte';
+import { type MessageKey } from '../i18n/messages';
 import { nav } from '../nav.svelte';
 import { wizard } from '../wizard/state.svelte';
+import { GROUPS } from './fields';
 
 const commands = new Map<string, (args?: Record<string, unknown>) => unknown>();
 
@@ -156,6 +158,38 @@ describe('settings view', () => {
     await user.click(screen.getByRole('checkbox', { name: 'Cut out pauses' })); // any change
     await waitFor(() => expect(advanced).toHaveAttribute('open'));
     expect(screen.getByText('must be at least 1')).toBeInTheDocument();
+  });
+
+  it('finds every setting by its name, in any category (#218)', async () => {
+    const user = userEvent.setup();
+    render(App);
+    const search = await screen.findByRole('searchbox', { name: 'Search settings' });
+    await screen.findByRole('button', { name: 'Save' });
+    for (const f of GROUPS.flatMap((g) => g.fields)) {
+      await fireEvent.input(search, { target: { value: t(`settings.${f.path}` as MessageKey) } });
+      expect(document.getElementById(`set-${f.path.replaceAll('.', '-')}`), f.path).not.toBeNull();
+    }
+    await user.clear(search);
+    await user.type(search, 'pause');
+    expect(screen.getByLabelText('Minimum pause')).toBeInTheDocument(); // hidden on its page
+    expect(screen.queryByLabelText('Twitch channel')).not.toBeInTheDocument();
+    await user.type(search, 'xyz');
+    expect(screen.getByText('No setting matches “pausexyz”.')).toBeInTheDocument();
+    await openCategory(user, 'Clips');
+    expect(search).toHaveValue('');
+    expect(screen.getByLabelText('Longest clip')).toBeInTheDocument();
+  });
+
+  it('marks changed values and resets one of them (#218)', async () => {
+    const user = userEvent.setup();
+    render(App);
+    await openCategory(user, 'Clips');
+    expect(screen.queryByRole('button', { name: 'Reset Shortest clip to the default' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Reset Longest clip to the default' }));
+    expect(screen.getByLabelText('Longest clip')).toHaveValue(45);
+    expect(screen.queryByRole('button', { name: 'Reset Longest clip to the default' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(savedPipeline()['clip_max_seconds']).toBe(45);
   });
 
   it('shows dependent values only while their switch is on (#218)', async () => {
