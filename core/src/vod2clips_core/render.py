@@ -228,7 +228,9 @@ def warn_missing_files(cfg: dict) -> None:
     """Say once per run which configured images or videos the clips will go without (#220)."""
     ocfg = cfg.get("overlay", {})
     wanted = {
-        "Overlay": ocfg.get("file") if ocfg.get("enabled", True) else None,
+        "Overlay": ocfg.get("file")
+        if ocfg.get("enabled", True) and ocfg.get("source", "image") == "image"
+        else None,
         "Endcard": cfg.get("endcard"),
     }
     for what, file in wanted.items():

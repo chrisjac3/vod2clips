@@ -306,8 +306,12 @@ impl Default for Denoise {
 #[serde(default)]
 pub struct Overlay {
     pub enabled: bool,
+    /// `image`: the file below; `name`: the channel name drawn in `name_style`.
+    pub source: String,
     /// The logo (#221): a PNG with transparency, relative to the assets folder.
     pub file: String,
+    /// `outline`, `box` or `handle` (`@name`).
+    pub name_style: String,
     /// Centre of the logo in the 1080×1920 frame; without both it sits on the seam.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub x: Option<f64>,
@@ -326,7 +330,9 @@ impl Default for Overlay {
     fn default() -> Self {
         Self {
             enabled: true,
+            source: "image".into(),
             file: "overlay/Overlay.png".into(),
+            name_style: "outline".into(),
             x: None,
             y: None,
             width: None,

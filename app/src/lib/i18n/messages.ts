@@ -816,6 +816,17 @@ export const en = {
   'settings.pipeline.overlay.file': 'Image',
   'settings.pipeline.overlay.file.help':
     'Path relative to the assets folder, e.g. overlay/Overlay.png.',
+  'settings.pipeline.overlay.source': 'Source',
+  'settings.pipeline.overlay.source.help':
+    'Your own image from Assets → Logo, or your channel name drawn in a style.',
+  'settings.pipeline.overlay.source.option.image': 'Own image',
+  'settings.pipeline.overlay.source.option.name': 'Channel name',
+  'settings.pipeline.overlay.name_style': 'Name style',
+  'settings.pipeline.overlay.name_style.help':
+    'How the name is drawn, in the hook font. The name is “Name in the prompt” (AI), else the Twitch channel.',
+  'settings.pipeline.overlay.name_style.option.outline': 'White with outline',
+  'settings.pipeline.overlay.name_style.option.box': 'White on a dark box',
+  'settings.pipeline.overlay.name_style.option.handle': '@name with shadow',
   'settings.pipeline.overlay.layouts': 'Show in',
   'settings.pipeline.overlay.layouts.help':
     'Only where camera and game are visible together, or in every layout (blur, crop, full camera).',
@@ -847,6 +858,7 @@ export const en = {
     'Drag the logo to place it and its corner to resize it. It snaps to the middle, the line between camera and game, and the edges. Once placed, it stays there in every layout.',
   'settings.logo_preview.none': 'No logo yet: add a PNG with transparency in Assets → Logo.',
   'settings.logo_preview.to_seam': 'Back to the line',
+  'settings.logo_preview.no_name': 'No name yet: set the Twitch channel or “Name in the prompt”.',
   'settings.preview.label': 'Subtitle preview',
   'settings.preview.sample': 'That was so close, we barely made it',
   'settings.preview.off': 'Subtitles are off',
@@ -1690,6 +1702,17 @@ export const de: Messages = {
   'settings.pipeline.overlay.file': 'Bild',
   'settings.pipeline.overlay.file.help':
     'Pfad relativ zum Assets-Ordner, z. B. overlay/Overlay.png.',
+  'settings.pipeline.overlay.source': 'Quelle',
+  'settings.pipeline.overlay.source.help':
+    'Dein eigenes Bild unter Assets → Logo oder dein Kanalname in einem Stil.',
+  'settings.pipeline.overlay.source.option.image': 'Eigenes Bild',
+  'settings.pipeline.overlay.source.option.name': 'Kanalname',
+  'settings.pipeline.overlay.name_style': 'Stil des Namens',
+  'settings.pipeline.overlay.name_style.help':
+    'Wie der Name gezeichnet wird, in der Hook-Schrift. Der Name ist „Name im Prompt“ (KI), sonst der Twitch-Kanal.',
+  'settings.pipeline.overlay.name_style.option.outline': 'Weiß mit Kontur',
+  'settings.pipeline.overlay.name_style.option.box': 'Weiß auf dunkler Box',
+  'settings.pipeline.overlay.name_style.option.handle': '@Name mit Schatten',
   'settings.pipeline.overlay.layouts': 'Zeigen',
   'settings.pipeline.overlay.layouts.help':
     'Nur wo Kamera und Spiel zusammen zu sehen sind, oder in jedem Layout (Blur, Ausschnitt, volle Kamera).',
@@ -1723,6 +1746,8 @@ export const de: Messages = {
   'settings.logo_preview.none':
     'Noch kein Logo: Füge unter Assets → Logo ein PNG mit Transparenz hinzu.',
   'settings.logo_preview.to_seam': 'Zurück auf die Linie',
+  'settings.logo_preview.no_name':
+    'Noch kein Name: Trag den Twitch-Kanal oder „Name im Prompt“ ein.',
   'settings.preview.label': 'Untertitel-Vorschau',
   'settings.preview.sample': 'Das war wirklich knapp, gerade eben noch geschafft',
   'settings.preview.off': 'Untertitel sind aus',

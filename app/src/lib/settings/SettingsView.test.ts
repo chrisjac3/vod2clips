@@ -318,6 +318,26 @@ describe('settings view', () => {
     ]);
   });
 
+  it('draws the channel name instead of an image when chosen (#221)', async () => {
+    const user = userEvent.setup();
+    render(App);
+    await openCategory(user, 'Look');
+    const source = await screen.findByLabelText('Source', {
+      selector: '#set-pipeline-overlay-source',
+    });
+    expect(document.getElementById('set-pipeline-overlay-file')).not.toBeNull();
+    expect(document.getElementById('set-pipeline-overlay-name_style')).toBeNull();
+    await user.selectOptions(source, 'name');
+    expect(document.getElementById('set-pipeline-overlay-file')).toBeNull();
+    await user.selectOptions(
+      screen.getByLabelText('Name style', { selector: '#set-pipeline-overlay-name_style' }),
+      'handle',
+    );
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    const overlay = savedPipeline()['overlay'] as Record<string, unknown>;
+    expect([overlay['source'], overlay['name_style']]).toEqual(['name', 'handle']);
+  });
+
   it('sets the default subtitle height by moving the preview (#225)', async () => {
     const user = userEvent.setup();
     render(App);

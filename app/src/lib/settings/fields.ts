@@ -96,6 +96,7 @@ const whisper = (recommended: string): FieldType => ({
 // Every field names its key with the `p` helper: a Rust test reads them to check every key.
 const subtitlesOn = on('subtitles.enabled');
 const hookOn = on('title_overlay.enabled');
+const logoOn = on('overlay.enabled');
 const musicOn = on('audio.music');
 const provider = 'pipeline.ai.provider';
 const layout = 'pipeline.layout';
@@ -209,7 +210,15 @@ export const CATEGORIES: Category[] = [
         id: 'overlay',
         fields: [
           p('overlay.enabled', bool),
-          when(p('overlay.file', text), on('overlay.enabled')),
+          when(p('overlay.source', select('image', 'name')), on('overlay.enabled')),
+          when(
+            p('overlay.file', text),
+            (get) => logoOn(get) && oneOf('pipeline.overlay.source', 'image')(get),
+          ),
+          when(
+            p('overlay.name_style', select('outline', 'box', 'handle')),
+            (get) => logoOn(get) && get('pipeline.overlay.source') === 'name',
+          ),
           when(p('overlay.layouts', select('split', 'all')), on('overlay.enabled')),
         ],
       },

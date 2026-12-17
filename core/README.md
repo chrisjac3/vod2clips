@@ -64,6 +64,8 @@ pipeline (its line on the seam, split layout only).
 | `overlay.file` | path | `overlay/Overlay.png` | PNG with transparency, any size. Without a position it is centred on the seam |
 | `overlay.x`, `overlay.y` | number | none | Centre of the logo in the 1080x1920 frame; both are needed |
 | `overlay.width` | number | the image's, at most 1080 | Width it is drawn at, keeping its aspect ratio |
+| `overlay.source` | `image` or `name` | `image` | The file, or the channel name (`prompt.channel_name`, else `channel`) drawn in the hook font |
+| `overlay.name_style` | `outline`, `box` or `handle` | `outline` | White with an outline, white on a half-transparent dark box, or `@name` with a shadow; drawn once into `data/logo/` |
 | `overlay.layouts` | `split` or `all` | `split` | Draw it only where camera and game are visible together, or in every layout |
 
 The hook keeps `title_overlay.gap` from the logo's visible edge when the logo reaches the seam.

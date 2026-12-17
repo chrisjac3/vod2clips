@@ -88,3 +88,31 @@ def test_no_logo_when_off_missing_or_empty(cfg, tmp_paths):
     logo_mod.image_info.cache_clear()
     assert logo_mod.load(_with(cfg, enabled=False)) is None
     assert logo_mod.load(_with(cfg)) is not None
+
+
+def test_the_channel_name_is_drawn_in_every_style(cfg, tmp_paths):
+    cfg = {**cfg, "channel": "examplechannel", "prompt": {"channel_name": "ExampleChannel"}}
+    sizes = {}
+    for style in logo_mod.NAME_STYLES:
+        c = {**cfg, "overlay": {"enabled": True, "source": "name", "name_style": style}}
+        logo = logo_mod.load(c)
+        assert logo is not None and logo.path.parent == tmp_paths.data / "logo"
+        img = Image.open(logo.path)
+        sizes[style] = img.size
+        assert img.mode == "RGBA"
+        if style == "box":  # a half-transparent black box behind the name
+            assert img.getpixel((img.width // 2, 0)) == (0, 0, 0, 180)
+        assert logo_mod.load(c).path == logo.path  # drawn once
+        # Centred on the seam like a small image
+        seam = render.seam_y("split", cfg)
+        assert logo.y(seam) + (logo.top + logo.bottom) // 2 == seam
+    assert sizes["handle"][0] > sizes["outline"][0]  # "@" in front
+    assert sizes["box"][1] > sizes["outline"][1]  # padding
+
+
+def test_no_name_logo_without_a_name_or_with_an_unknown_style(cfg, tmp_paths):
+    base = {"enabled": True, "source": "name"}
+    assert logo_mod.load({**cfg, "channel": "", "prompt": {}, "overlay": base}) is None
+    odd = {**cfg, "channel": "x", "overlay": {**base, "name_style": "neon"}}
+    assert logo_mod.load(odd) is None
+    assert logo_mod.channel_name({"channel": " login ", "prompt": {"channel_name": ""}}) == "login"
