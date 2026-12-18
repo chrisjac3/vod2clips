@@ -99,6 +99,12 @@ impl Platform for MacOs {
         }
     }
 
+    fn resolve_scripts_dir(&self) -> Option<PathBuf> {
+        std::env::home_dir().map(|h| {
+            h.join("Library/Application Support/Blackmagic Design/DaVinci Resolve/Fusion/Scripts/Utility")
+        })
+    }
+
     fn videos_dir(&self) -> Option<PathBuf> {
         std::env::home_dir().map(|h| h.join("Movies"))
     }

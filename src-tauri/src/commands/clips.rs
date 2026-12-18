@@ -235,6 +235,43 @@ fn offer_to_resolve(output: &Path, package: &Path, vod_id: &str) -> std::io::Res
     )
 }
 
+/// The import script the core installs into Resolve (`resolve_export.SCRIPT_TEMPLATE`).
+const RESOLVE_SCRIPT: &str = "VOD2Clips Import.lua";
+/// The line of the import script that names the output folder.
+const OUTPUT_ROOT_LINE: &str = "local OUTPUT_ROOT = ";
+
+/// Point the installed import script at `output`. The core writes the output folder of the run
+/// into it, so after the folder changed in the settings the script would look in the old one
+/// until the next run. Returns whether the script was changed; a missing script is left alone.
+fn point_script_at(script: &Path, output: &Path) -> std::io::Result<bool> {
+    let text = match std::fs::read_to_string(script) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(e) => return Err(e),
+    };
+    let wanted = format!(
+        "{OUTPUT_ROOT_LINE}{}",
+        lua_string(&output.to_string_lossy())
+    );
+    let mut changed = false;
+    let lines: Vec<String> = text
+        .split('\n')
+        .map(|line| {
+            let (body, cr) = line.strip_suffix('\r').map_or((line, ""), |b| (b, "\r"));
+            if body.starts_with(OUTPUT_ROOT_LINE) && body != wanted {
+                changed = true;
+                format!("{wanted}{cr}")
+            } else {
+                line.to_owned()
+            }
+        })
+        .collect();
+    if changed {
+        std::fs::write(script, lines.join("\n"))?;
+    }
+    Ok(changed)
+}
+
 /// Open a clip's package (`resolve_dir`) in an editor. Premiere gets the timeline. Resolve allows
 /// no import from outside in its free version, so it is started with the clip ready for the
 /// import script, which the user starts there.
@@ -259,6 +296,14 @@ pub async fn clip_open_in(
         Editor::Resolve => {
             offer_to_resolve(&output, &package, &vod_id)
                 .map_err(|e| format!("could not prepare the import: {e}"))?;
+            if let Some(dir) = platform.resolve_scripts_dir() {
+                match point_script_at(&dir.join(RESOLVE_SCRIPT), &output) {
+                    Ok(true) => tracing::info!("Resolve import script now uses the output folder"),
+                    Ok(false) => {}
+                    // The script then asks for the clip's index.lua; opening Resolve still helps.
+                    Err(e) => tracing::warn!("could not update the Resolve import script: {e}"),
+                }
+            }
             app.opener().open_path(program, None::<&str>)
         }
         Editor::Premiere => app

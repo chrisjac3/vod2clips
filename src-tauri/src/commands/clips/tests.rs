@@ -134,3 +134,36 @@ fn resolve_is_offered_only_the_chosen_clip() {
         format!("return [===[{}]===]\n", path(&package.join("index.lua")))
     );
 }
+
+#[test]
+fn the_import_script_is_pointed_at_the_current_output_folder() {
+    let tmp = tempfile::tempdir().unwrap();
+    let script = tmp.path().join(RESOLVE_SCRIPT);
+    assert!(!point_script_at(&script, Path::new(r"D:\new")).unwrap());
+
+    std::fs::write(
+        &script,
+        "-- header\r\nlocal OUTPUT_ROOT = [==[D:\\old]==]\r\nlocal TEMPLATE_BIN = [==[x]==]\r\n",
+    )
+    .unwrap();
+    assert!(point_script_at(&script, Path::new(r"D:\new]]")).unwrap());
+    assert_eq!(
+        std::fs::read_to_string(&script).unwrap(),
+        "-- header\r\nlocal OUTPUT_ROOT = [==[D:\\new]]]==]\r\nlocal TEMPLATE_BIN = [==[x]==]\r\n"
+    );
+    assert!(!point_script_at(&script, Path::new(r"D:\new]]")).unwrap());
+}
+
+#[test]
+fn the_script_name_and_its_output_line_match_the_core_template() {
+    let template = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../core/src/vod2clips_core/resolve")
+        .join(RESOLVE_SCRIPT);
+    let text = std::fs::read_to_string(template).unwrap();
+    assert_eq!(
+        text.lines()
+            .filter(|l| l.starts_with("local OUTPUT_ROOT = "))
+            .count(),
+        1
+    );
+}

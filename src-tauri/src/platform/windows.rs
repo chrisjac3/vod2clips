@@ -206,6 +206,13 @@ impl Platform for Windows {
         }
     }
 
+    fn resolve_scripts_dir(&self) -> Option<PathBuf> {
+        std::env::var_os("APPDATA").map(|dir| {
+            PathBuf::from(dir)
+                .join(r"Blackmagic Design\DaVinci Resolve\Support\Fusion\Scripts\Utility")
+        })
+    }
+
     fn local_data_dir(&self) -> Option<PathBuf> {
         std::env::var_os("LOCALAPPDATA").map(|dir| PathBuf::from(dir).join(crate::APP_NAME))
     }
