@@ -18,6 +18,7 @@ mod logs;
 mod references;
 mod setup;
 mod support;
+mod tiktok;
 mod update;
 mod wizard;
 pub use jobs::*;
@@ -25,6 +26,7 @@ pub use logs::*;
 pub use references::*;
 pub use setup::*;
 pub use support::*;
+pub use tiktok::*;
 pub use update::*;
 pub use wizard::*;
 

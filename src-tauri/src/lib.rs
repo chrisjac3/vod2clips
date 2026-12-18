@@ -8,6 +8,7 @@ mod commands;
 pub mod config;
 pub mod db;
 pub mod jobs;
+pub mod keychain;
 pub mod local_ai;
 pub mod logs;
 mod notify;
@@ -21,6 +22,7 @@ pub mod schedule;
 pub mod sidecar;
 #[cfg(test)]
 mod test_util;
+pub mod tiktok;
 pub mod tools;
 mod tray;
 pub mod twitch;
@@ -88,6 +90,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(commands::TwitchState::new())
+        .manage(commands::TikTokState::new())
         .manage(commands::RuntimeLock::default())
         .manage(commands::ToolsLock::default())
         .manage(commands::DbState::default())
@@ -111,6 +114,11 @@ pub fn run() {
             commands::twitch_login_wait,
             commands::twitch_status,
             commands::twitch_logout,
+            commands::tiktok_status,
+            commands::tiktok_set_app,
+            commands::tiktok_remove_app,
+            commands::tiktok_login,
+            commands::tiktok_logout,
             commands::runtime_status,
             commands::runtime_install,
             commands::tools_status,
