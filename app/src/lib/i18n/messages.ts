@@ -537,13 +537,16 @@ export const en = {
   'tiktok.change': 'Change app',
   'tiktok.remove': 'Remove app',
   'tiktok.send': 'Send to TikTok as draft',
-  'tiktok.send.sent': 'Sent to TikTok',
+  'tiktok.send.again': 'Send to TikTok again',
+  'tiktok.send.confirm':
+    'This clip is already in your TikTok drafts. Send it again? TikTok allows at most 5 unposted drafts in 24 hours.',
+  'tiktok.send.confirm_yes': 'Send again',
+  'tiktok.sent.processing': 'Sent to TikTok on {when}; TikTok is still processing it.',
+  'tiktok.sent.in_inbox': 'Sent to TikTok on {when}; in your TikTok inbox.',
+  'tiktok.sent.posted': 'Sent to TikTok on {when} and posted.',
+  'tiktok.sent.failed': 'Sent to TikTok on {when}; TikTok could not process it.',
   'tiktok.send.uploading': 'Uploading to TikTok … {pct} %',
   'tiktok.send.processing': 'TikTok is checking the clip …',
-  'tiktok.send.done':
-    'In your TikTok inbox. Open the TikTok app to finish the post; the caption is in the clipboard.',
-  'tiktok.send.pending':
-    'TikTok is still processing the clip. It will appear in your TikTok inbox; no need to send it again.',
   'tiktok.send.failed': 'TikTok could not process the clip: {reason}',
   'settings.group.paths': 'Folders',
   'settings.group.paths.help': "Where clips and the app's data go.",
@@ -1454,13 +1457,16 @@ export const de: Messages = {
   'tiktok.change': 'App ändern',
   'tiktok.remove': 'App entfernen',
   'tiktok.send': 'Als Entwurf an TikTok senden',
-  'tiktok.send.sent': 'An TikTok gesendet',
+  'tiktok.send.again': 'Erneut an TikTok senden',
+  'tiktok.send.confirm':
+    'Dieser Clip liegt schon in deinen TikTok-Entwürfen. Noch einmal senden? TikTok erlaubt höchstens 5 nicht veröffentlichte Entwürfe in 24 Stunden.',
+  'tiktok.send.confirm_yes': 'Erneut senden',
+  'tiktok.sent.processing': 'Am {when} an TikTok gesendet; TikTok verarbeitet ihn noch.',
+  'tiktok.sent.in_inbox': 'Am {when} an TikTok gesendet; liegt in deinem TikTok-Posteingang.',
+  'tiktok.sent.posted': 'Am {when} an TikTok gesendet und veröffentlicht.',
+  'tiktok.sent.failed': 'Am {when} an TikTok gesendet; TikTok konnte ihn nicht verarbeiten.',
   'tiktok.send.uploading': 'Lade zu TikTok hoch … {pct} %',
   'tiktok.send.processing': 'TikTok prüft den Clip …',
-  'tiktok.send.done':
-    'Liegt in deinem TikTok-Posteingang. Schließe den Beitrag in der TikTok-App ab; die Beschreibung ist in der Zwischenablage.',
-  'tiktok.send.pending':
-    'TikTok verarbeitet den Clip noch. Er erscheint in deinem TikTok-Posteingang; du musst ihn nicht noch einmal senden.',
   'tiktok.send.failed': 'TikTok konnte den Clip nicht verarbeiten: {reason}',
   'settings.group.paths': 'Ordner',
   'settings.group.paths.help': 'Wohin Clips und die Daten der App kommen.',

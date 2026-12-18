@@ -2,6 +2,7 @@
 //! migrations via `PRAGMA user_version`. Times are stored as UTC milliseconds since the epoch.
 
 mod clips;
+mod tiktok_drafts;
 mod twitch_clips;
 mod usage;
 mod usage_import;
@@ -12,6 +13,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 
 pub use clips::{Clip, ClipSource, OWN_VIDEO_PREFIX};
+pub use tiktok_drafts::{DraftState, TikTokDraft};
 pub use twitch_clips::{TWITCH_CLIP_PREFIX, TwitchClip, TwitchClipInfo, twitch_clip_slug};
 pub use usage::{TimeRange, UsageRow, UsageTotals};
 pub use usage_import::{ImportReport, UsageSummary};
@@ -104,10 +106,20 @@ const MIGRATIONS: &[&str] = &[
         updated_at  INTEGER NOT NULL
     );
     CREATE INDEX twitch_clips_channel_created ON twitch_clips (channel, created_at DESC);",
+    // 4 → 5: clip files sent to the TikTok inbox as drafts (#127), so they are not sent twice
+    // by accident. One row per file: the latest draft.
+    "CREATE TABLE tiktok_drafts (
+        file        TEXT PRIMARY KEY,
+        publish_id  TEXT NOT NULL,
+        state       TEXT NOT NULL DEFAULT 'processing'
+                    CHECK (state IN ('processing', 'in_inbox', 'posted', 'failed')),
+        sent_at     INTEGER NOT NULL
+    );
+    CREATE INDEX tiktok_drafts_publish_id ON tiktok_drafts (publish_id);",
 ];
 
 /// Current schema version.
-pub const SCHEMA_VERSION: u32 = 4;
+pub const SCHEMA_VERSION: u32 = 5;
 
 #[derive(Debug, thiserror::Error)]
 pub enum DbError {

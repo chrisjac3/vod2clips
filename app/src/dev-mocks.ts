@@ -452,6 +452,8 @@ export function installDevMocks() {
         return 'v_inbox_file~v2.demo';
       case 'tiktok_draft_status':
         return { state: 'in_inbox' };
+      case 'tiktok_draft':
+        return null;
       case 'twitch_login_start':
         return {
           user_code: 'WDJB-MJHT',

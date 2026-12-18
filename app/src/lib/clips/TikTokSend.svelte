@@ -1,10 +1,12 @@
 <script lang="ts">
   // Send the clip on screen to the user's TikTok inbox as a draft (#127). The caption goes to
-  // the clipboard, since a draft carries none; the post is finished in the TikTok app.
-  import { onMount } from 'svelte';
+  // the clipboard, since a draft carries none; the post is finished in the TikTok app. A file
+  // that was sent before says so, and sending it again needs a second click: TikTok counts
+  // unposted drafts (at most 5 in 24 hours).
+  import { onMount, untrack } from 'svelte';
 
-  import { errorText, onTikTokUpload, setupApi, tiktokApi } from '../api';
-  import { t } from '../i18n/index.svelte';
+  import { errorText, onTikTokUpload, setupApi, tiktokApi, type TikTokDraft } from '../api';
+  import { i18n, t } from '../i18n/index.svelte';
 
   let { file, caption }: { file: string | null; caption: string } = $props();
 
@@ -14,9 +16,12 @@
   const POLLS = 100;
 
   let ready = $state<boolean | null>(null);
-  let phase = $state<'idle' | 'uploading' | 'processing' | 'done' | 'pending' | 'failed'>('idle');
+  let phase = $state<'idle' | 'uploading' | 'processing' | 'failed'>('idle');
   let percent = $state(0);
   let error = $state('');
+  /** The latest draft of the file on screen, if it was sent before. */
+  let draft = $state<TikTokDraft | null>(null);
+  let confirming = $state(false);
 
   onMount(() => {
     setupApi
@@ -25,6 +30,31 @@
       .catch(() => (ready = false));
   });
 
+  // The version on screen changed (with or without music): show what is known of that file.
+  $effect(() => {
+    const path = file;
+    untrack(() => {
+      draft = null;
+      confirming = false;
+      if (phase === 'failed') phase = 'idle';
+    });
+    if (path) void load(path);
+  });
+
+  async function load(path: string) {
+    try {
+      let known = await tiktokApi.draft(path);
+      if (known?.state === 'processing') {
+        // Ask TikTok once whether the draft has arrived since; the backend stores the answer.
+        await tiktokApi.draftStatus(known.publish_id).catch(() => {});
+        known = await tiktokApi.draft(path);
+      }
+      if (file === path) draft = known;
+    } catch {
+      // Without the record the button still works; the second click is just not asked for.
+    }
+  }
+
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
   async function send() {
@@ -32,6 +62,7 @@
     const path = file;
     error = '';
     percent = 0;
+    confirming = false;
     phase = 'uploading';
     let unlisten: (() => void) | undefined;
     try {
@@ -40,21 +71,34 @@
       });
       await navigator.clipboard.writeText(caption).catch(() => {});
       const id = await tiktokApi.uploadDraft(path);
+      // The other version may be on screen by now; only the sent file's record is shown.
+      let sent: TikTokDraft = {
+        file: path,
+        publish_id: id,
+        state: 'processing',
+        sent_at: Date.now(),
+      };
+      const show = (next: TikTokDraft) => {
+        sent = next;
+        if (file === path) draft = next;
+      };
+      show(sent);
       phase = 'processing';
       for (let i = 0; i < POLLS; i++) {
         const status = await tiktokApi.draftStatus(id);
         if (status.state === 'failed') {
           error = t('tiktok.send.failed', { reason: status.reason });
+          show({ ...sent, state: 'failed' });
           phase = 'failed';
           return;
         }
         if (status.state !== 'processing') {
-          phase = 'done';
-          return;
+          show({ ...sent, state: status.state });
+          break;
         }
         await sleep(POLL_MS);
       }
-      phase = 'pending';
+      phase = 'idle';
     } catch (e) {
       error = errorText(e);
       phase = 'failed';
@@ -64,33 +108,50 @@
   }
 
   const busy = $derived(phase === 'uploading' || phase === 'processing');
+  const when = (ms: number) =>
+    new Date(ms).toLocaleString(i18n.locale, { dateStyle: 'medium', timeStyle: 'short' });
 </script>
 
 {#if ready}
-  <button
-    type="button"
-    class="btn-secondary"
-    disabled={!file || busy || phase === 'done' || phase === 'pending'}
-    onclick={send}
-  >
-    {phase === 'done' || phase === 'pending' ? t('tiktok.send.sent') : t('tiktok.send')}
-  </button>
+  {#if draft && !busy}
+    <button
+      type="button"
+      class="btn-secondary"
+      disabled={!file || confirming}
+      onclick={() => (confirming = true)}
+    >
+      {t('tiktok.send.again')}
+    </button>
+  {:else}
+    <button type="button" class="btn-secondary" disabled={!file || busy} onclick={send}>
+      {t('tiktok.send')}
+    </button>
+  {/if}
 {/if}
-{#if phase !== 'idle'}
-  <p
-    role={phase === 'failed' ? 'alert' : 'status'}
-    class="basis-full text-xs {phase === 'failed' ? 'text-danger' : 'text-fg-muted'}"
-  >
-    {#if phase === 'uploading'}
-      {t('tiktok.send.uploading', { pct: percent })}
-    {:else if phase === 'processing'}
-      {t('tiktok.send.processing')}
-    {:else if phase === 'done'}
-      {t('tiktok.send.done')}
-    {:else if phase === 'pending'}
-      {t('tiktok.send.pending')}
-    {:else}
-      {error}
-    {/if}
+{#if busy}
+  <p role="status" class="text-fg-muted basis-full text-xs">
+    {phase === 'uploading'
+      ? t('tiktok.send.uploading', { pct: percent })
+      : t('tiktok.send.processing')}
   </p>
+{:else if draft}
+  <p role="status" class="text-fg-muted basis-full text-xs">
+    {t(`tiktok.sent.${draft.state}`, { when: when(draft.sent_at) })}
+  </p>
+{/if}
+{#if confirming}
+  <div class="border-warning basis-full rounded border px-3 py-2 text-xs">
+    <p class="text-fg">{t('tiktok.send.confirm')}</p>
+    <div class="mt-2 flex gap-2">
+      <button type="button" class="btn-primary" onclick={send}>
+        {t('tiktok.send.confirm_yes')}
+      </button>
+      <button type="button" class="btn-secondary" onclick={() => (confirming = false)}>
+        {t('tiktok.cancel')}
+      </button>
+    </div>
+  </div>
+{/if}
+{#if phase === 'failed'}
+  <p role="alert" class="text-danger basis-full text-xs">{error}</p>
 {/if}

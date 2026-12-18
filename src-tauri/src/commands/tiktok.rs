@@ -5,6 +5,8 @@ use std::path::PathBuf;
 use serde::Serialize;
 use tauri::Emitter;
 
+use super::DbState;
+use crate::db::{DraftState, TikTokDraft};
 use crate::tiktok;
 
 /// TikTok login state shared by the commands.
@@ -92,11 +94,13 @@ struct UploadProgress {
 }
 
 /// Send a finished clip (an MP4 in the output folder) to the user's TikTok inbox as a draft.
-/// Returns the `publish_id` once TikTok has the file; [`tiktok_draft_status`] follows it.
+/// Returns the `publish_id` once TikTok has the file; [`tiktok_draft_status`] follows it. The
+/// file is recorded as sent ([`tiktok_draft`]).
 #[tauri::command]
 pub async fn tiktok_upload_draft(
     app: tauri::AppHandle,
     state: tauri::State<'_, TikTokState>,
+    db: tauri::State<'_, DbState>,
     path: PathBuf,
 ) -> Result<String, String> {
     let dir = super::clips::output_dir(crate::platform::current().as_ref())?;
@@ -106,7 +110,7 @@ pub async fn tiktok_upload_draft(
     if !mp4 || !path.is_file() || !super::clips::inside(&dir, &path) {
         return Err("only clips from the output folder can be sent to TikTok".to_owned());
     }
-    state
+    let publish_id = state
         .auth
         .upload_draft(&path, |sent, total| {
             let update = UploadProgress {
@@ -117,18 +121,59 @@ pub async fn tiktok_upload_draft(
             let _ = app.emit("tiktok://upload", update);
         })
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    // TikTok has the draft: a failed record must not make the user send it again.
+    let file = path.to_string_lossy();
+    if let Err(e) = db.with_app(|db| {
+        db.tiktok_draft_sent(&file, &publish_id, now_ms())
+            .map_err(|e| e.to_string())
+    }) {
+        tracing::warn!("could not record the TikTok draft: {e}");
+    }
+    Ok(publish_id)
+}
+
+/// The latest draft sent of `path`, if any.
+#[tauri::command]
+pub async fn tiktok_draft(
+    db: tauri::State<'_, DbState>,
+    path: PathBuf,
+) -> Result<Option<TikTokDraft>, String> {
+    let file = path.to_string_lossy();
+    db.with_app(|db| db.tiktok_draft(&file).map_err(|e| e.to_string()))
+}
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .and_then(|d| i64::try_from(d.as_millis()).ok())
+        .unwrap_or_default()
 }
 
 /// Where a draft stands at TikTok: processing, in the inbox, posted, or failed.
 #[tauri::command]
 pub async fn tiktok_draft_status(
     state: tauri::State<'_, TikTokState>,
+    db: tauri::State<'_, DbState>,
     publish_id: String,
 ) -> Result<tiktok::DraftStatus, String> {
-    state
+    let status = state
         .auth
         .draft_status(&publish_id)
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    let stored = match status {
+        tiktok::DraftStatus::Processing => DraftState::Processing,
+        tiktok::DraftStatus::InInbox => DraftState::InInbox,
+        tiktok::DraftStatus::Posted => DraftState::Posted,
+        tiktok::DraftStatus::Failed { .. } => DraftState::Failed,
+    };
+    if let Err(e) = db.with_app(|db| {
+        db.set_tiktok_draft_state(&publish_id, stored)
+            .map_err(|e| e.to_string())
+    }) {
+        tracing::warn!("could not record the TikTok draft state: {e}");
+    }
+    Ok(status)
 }
