@@ -44,6 +44,7 @@
   } from './preview-clip';
   import PreviewClipPicker from './PreviewClipPicker.svelte';
   import SubtitlePreview from './SubtitlePreview.svelte';
+  import TikTokCard from './TikTokCard.svelte';
 
   /** Keys built from field paths; the test checks that every one exists. */
   const t = (key: string, vars: Record<string, string | number> = {}) =>
@@ -636,15 +637,20 @@
             <h2 id="group-{group.id}" tabindex="-1" class="text-fg text-base font-medium">
               {t(`settings.group.${group.id}`)}
             </h2>
-            <button
-              type="button"
-              class="text-fg-muted hover:text-fg text-xs underline-offset-2 hover:underline"
-              onclick={() => resetGroup(group)}
-            >
-              {t('settings.reset', { group: t(`settings.group.${group.id}`) })}
-            </button>
+            {#if group.fields.length}
+              <button
+                type="button"
+                class="text-fg-muted hover:text-fg text-xs underline-offset-2 hover:underline"
+                onclick={() => resetGroup(group)}
+              >
+                {t('settings.reset', { group: t(`settings.group.${group.id}`) })}
+              </button>
+            {/if}
           </div>
           <p class="text-fg-muted mt-2 text-sm">{t(`settings.group.${group.id}.help`)}</p>
+          {#if group.id === 'tiktok'}
+            <TikTokCard />
+          {/if}
           {#if group.id === 'subtitles'}
             <div class="mt-4 flex items-start gap-6">
               <SubtitlePreview

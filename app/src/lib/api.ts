@@ -94,6 +94,9 @@ export type SaveError =
 
 export type TwitchUser = { login: string; user_id: string };
 export type TwitchPrompt = { user_code: string; verification_uri: string; expires_in_s: number };
+export type TikTokUser = { open_id: string; display_name: string };
+/** The user's own TikTok app (its client key, not secret) and the login (#127). */
+export type TikTokStatus = { client_key: string | null; user: TikTokUser | null };
 
 /** Who picks the clips (`pipeline.ai.provider`, #130). */
 export const AI_PROVIDERS = ['claude', 'codex', 'local'] as const;
@@ -121,6 +124,13 @@ export const setupApi = {
   twitchLoginStart: () => invoke<TwitchPrompt>('twitch_login_start'),
   twitchLoginWait: () => invoke<TwitchUser>('twitch_login_wait'),
   twitchOpenActivation: (url: string) => invoke<null>('twitch_open_activation', { url }),
+  tiktokStatus: () => invoke<TikTokStatus>('tiktok_status'),
+  tiktokSetApp: (clientKey: string, clientSecret: string) =>
+    invoke<null>('tiktok_set_app', { clientKey, clientSecret }),
+  tiktokRemoveApp: () => invoke<null>('tiktok_remove_app'),
+  /** Opens TikTok's login in the browser and resolves once the user is back (at most 5 min). */
+  tiktokLogin: () => invoke<TikTokUser>('tiktok_login'),
+  tiktokLogout: () => invoke<null>('tiktok_logout'),
   claudeStatus: () => invoke<ClaudeStatus>('claude_status'),
   claudeLogin: () => invoke<ClaudeStatus>('claude_login'),
   codexStatus: () => invoke<ClaudeStatus>('codex_status'),
