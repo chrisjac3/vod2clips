@@ -296,6 +296,24 @@ export function onTrayProcess(cb: () => void): Promise<UnlistenFn> {
   return listen('tray://process', () => cb());
 }
 
+/** Where a draft stands at TikTok (#127). */
+export type DraftStatus =
+  | { state: 'processing' }
+  | { state: 'in_inbox' }
+  | { state: 'posted' }
+  | { state: 'failed'; reason: string };
+export type UploadProgress = { path: string; sent: number; total: number };
+
+export const tiktokApi = {
+  /** Sends a clip from the output folder; resolves with the publish id once TikTok has it. */
+  uploadDraft: (path: string) => invoke<string>('tiktok_upload_draft', { path }),
+  draftStatus: (publishId: string) => invoke<DraftStatus>('tiktok_draft_status', { publishId }),
+};
+
+export function onTikTokUpload(cb: (p: UploadProgress) => void): Promise<UnlistenFn> {
+  return listen<UploadProgress>('tiktok://upload', (e) => cb(e.payload));
+}
+
 export function onJobsState(cb: (s: JobsSnapshot) => void): Promise<UnlistenFn> {
   return listen<JobsSnapshot>('jobs://state', (e) => cb(e.payload));
 }

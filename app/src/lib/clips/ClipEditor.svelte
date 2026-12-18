@@ -7,6 +7,7 @@
 
   import { clipsApi, errorText, type ClipItem, type Editor } from '../api';
   import { t } from '../i18n/index.svelte';
+  import TikTokSend from './TikTokSend.svelte';
   import TrimPanel from './TrimPanel.svelte';
 
   let {
@@ -184,6 +185,7 @@
           <button type="button" class="btn-secondary" onclick={copyCaption}>
             {t('clips.copy_caption')}
           </button>
+          <TikTokSend file={playing} caption={clip.caption} />
           {#if playing}
             <button type="button" class="btn-secondary" onclick={() => reveal(playing)}>
               {t('clips.reveal')}

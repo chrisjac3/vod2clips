@@ -536,6 +536,15 @@ export const en = {
   'tiktok.logout': 'Log out',
   'tiktok.change': 'Change app',
   'tiktok.remove': 'Remove app',
+  'tiktok.send': 'Send to TikTok as draft',
+  'tiktok.send.sent': 'Sent to TikTok',
+  'tiktok.send.uploading': 'Uploading to TikTok … {pct} %',
+  'tiktok.send.processing': 'TikTok is checking the clip …',
+  'tiktok.send.done':
+    'In your TikTok inbox. Open the TikTok app to finish the post; the caption is in the clipboard.',
+  'tiktok.send.pending':
+    'TikTok is still processing the clip. It will appear in your TikTok inbox; no need to send it again.',
+  'tiktok.send.failed': 'TikTok could not process the clip: {reason}',
   'settings.group.paths': 'Folders',
   'settings.group.paths.help': "Where clips and the app's data go.",
   'settings.group.window': 'Window',
@@ -1444,6 +1453,15 @@ export const de: Messages = {
   'tiktok.logout': 'Abmelden',
   'tiktok.change': 'App ändern',
   'tiktok.remove': 'App entfernen',
+  'tiktok.send': 'Als Entwurf an TikTok senden',
+  'tiktok.send.sent': 'An TikTok gesendet',
+  'tiktok.send.uploading': 'Lade zu TikTok hoch … {pct} %',
+  'tiktok.send.processing': 'TikTok prüft den Clip …',
+  'tiktok.send.done':
+    'Liegt in deinem TikTok-Posteingang. Schließe den Beitrag in der TikTok-App ab; die Beschreibung ist in der Zwischenablage.',
+  'tiktok.send.pending':
+    'TikTok verarbeitet den Clip noch. Er erscheint in deinem TikTok-Posteingang; du musst ihn nicht noch einmal senden.',
+  'tiktok.send.failed': 'TikTok konnte den Clip nicht verarbeiten: {reason}',
   'settings.group.paths': 'Ordner',
   'settings.group.paths.help': 'Wohin Clips und die Daten der App kommen.',
   'settings.group.window': 'Fenster',

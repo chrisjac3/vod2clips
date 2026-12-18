@@ -448,6 +448,10 @@ export function installDevMocks() {
         return null;
       case 'tiktok_login':
         return new Promise(() => {});
+      case 'tiktok_upload_draft':
+        return 'v_inbox_file~v2.demo';
+      case 'tiktok_draft_status':
+        return { state: 'in_inbox' };
       case 'twitch_login_start':
         return {
           user_code: 'WDJB-MJHT',
