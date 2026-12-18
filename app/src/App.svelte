@@ -28,6 +28,7 @@
   import { listenToTray, syncTray, trayState } from './lib/tray.svelte';
   import { queue } from './lib/vods/queue.svelte';
   import VodsView from './lib/vods/VodsView.svelte';
+  import { skipOnFreshInstall } from './lib/whats-new/versions';
   import Wizard from './lib/wizard/Wizard.svelte';
   import { wizard } from './lib/wizard/state.svelte';
 
@@ -42,6 +43,8 @@
     settings: { icon: Settings },
     logs: { icon: ScrollText, next: 'dashboard' },
   };
+
+  skipOnFreshInstall(wizard.finished);
 
   // Queue events also reach the status bar when the VODs view is not open.
   $effect(() => {
