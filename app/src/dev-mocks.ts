@@ -440,6 +440,14 @@ export function installDevMocks() {
         return String.raw`D:\Streams\TikTok`;
       case 'twitch_status':
         return null;
+      case 'tiktok_status':
+        return { client_key: null, user: null };
+      case 'tiktok_set_app':
+      case 'tiktok_remove_app':
+      case 'tiktok_logout':
+        return null;
+      case 'tiktok_login':
+        return new Promise(() => {});
       case 'twitch_login_start':
         return {
           user_code: 'WDJB-MJHT',
