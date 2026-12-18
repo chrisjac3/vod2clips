@@ -441,13 +441,17 @@ export function installDevMocks() {
       case 'twitch_status':
         return null;
       case 'tiktok_status':
-        return { client_key: null, user: null };
+        return { client_key: 'demo-client-key', user: { open_id: 'demo', display_name: 'Demo' } };
       case 'tiktok_set_app':
       case 'tiktok_remove_app':
       case 'tiktok_logout':
         return null;
       case 'tiktok_login':
         return new Promise(() => {});
+      case 'tiktok_upload_draft':
+        return 'v_inbox_file~v2.demo';
+      case 'tiktok_draft_status':
+        return { state: 'in_inbox' };
       case 'twitch_login_start':
         return {
           user_code: 'WDJB-MJHT',
