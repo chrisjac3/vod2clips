@@ -188,7 +188,8 @@ impl TikTokAuth {
                 "client key and client secret are both needed".to_owned(),
             ));
         }
-        if self.client_key()?.as_deref() != Some(client_key) {
+        // Unreadable stored keys count as another app, so they can always be replaced.
+        if self.client_key().ok().flatten().as_deref() != Some(client_key) {
             self.tokens.delete().map_err(AuthError::Store)?;
         }
         self.keys
@@ -306,19 +307,38 @@ impl TikTokAuth {
         if self.load_keys()?.is_none() {
             return Ok(None);
         }
-        match self.access_token().await {
-            Ok(access) => self.user_info(&access).await,
-            Err(AuthError::NotLoggedIn) => Ok(None),
-            Err(e) => Err(e),
+        let access = match self.access_token().await {
+            Ok(access) => access,
+            Err(AuthError::NotLoggedIn) => return Ok(None),
+            Err(e) => return Err(e),
+        };
+        if let Some(user) = self.user_info(&access).await? {
+            return Ok(Some(user));
         }
+        // Revoked early: one refresh, which drops the login if TikTok refuses it too.
+        let fresh = {
+            let _guard = self.refresh_lock.lock().await;
+            let Some(tokens) = self.load_tokens()? else {
+                return Ok(None);
+            };
+            match self.refresh(&tokens).await {
+                Ok(fresh) => fresh,
+                Err(AuthError::NotLoggedIn) => return Ok(None),
+                Err(e) => return Err(e),
+            }
+        };
+        self.user_info(&fresh.access).await
     }
 
-    /// Revoke the token at TikTok (best effort) and remove the stored login.
+    /// Revoke the token at TikTok (best effort) and remove the stored login. An unreadable stored
+    /// entry is removed without the revoke, so the user is never stuck with it.
     ///
     /// # Errors
-    /// If the credential store refuses.
+    /// If the credential store refuses the removal.
     pub async fn logout(&self) -> Result<(), AuthError> {
-        if let (Some(keys), Some(tokens)) = (self.load_keys()?, self.load_tokens()?) {
+        let keys = self.load_keys().ok().flatten();
+        let tokens = self.load_tokens().ok().flatten();
+        if let (Some(keys), Some(tokens)) = (keys, tokens) {
             let revoked = self
                 .http
                 .post(format!("{}/v2/oauth/revoke/", self.api))

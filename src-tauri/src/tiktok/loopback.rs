@@ -22,32 +22,49 @@ pub enum Callback {
 }
 
 /// Wait for the redirect with the authorization code; other requests (a favicon, a stray tab)
-/// are answered with 404 and do not end the wait.
+/// are answered with 404 and do not end the wait. Each connection is read in its own task, so an
+/// idle one (browsers open spare connections ahead of time) never holds up the real redirect.
 pub async fn wait(listener: &TcpListener, state: &str) -> Result<Secret, AuthError> {
+    let (tx, mut rx) = tokio::sync::mpsc::channel(1);
     loop {
-        let (mut stream, _) = listener
-            .accept()
-            .await
-            .map_err(|e| AuthError::Network(format!("login listener failed: {e}")))?;
-        // A connection that never sends anything must not block the real redirect.
-        let Ok(Ok(line)) = tokio::time::timeout(READ_TIMEOUT, read_request_line(&mut stream)).await
-        else {
-            continue;
-        };
-        match parse(&line, state) {
-            Callback::Ignore => respond(&mut stream, "404 Not Found", "").await,
-            Callback::Code(code) => {
-                respond(&mut stream, "200 OK", DONE_PAGE).await;
-                return Ok(code);
-            }
-            Callback::Error(e) => {
-                respond(&mut stream, "200 OK", DONE_PAGE).await;
-                return Err(if e == "access_denied" {
-                    AuthError::Denied
-                } else {
-                    AuthError::Rejected(e)
+        tokio::select! {
+            accepted = listener.accept() => {
+                let (stream, _) = accepted
+                    .map_err(|e| AuthError::Network(format!("login listener failed: {e}")))?;
+                let (tx, state) = (tx.clone(), state.to_owned());
+                tokio::spawn(async move {
+                    if let Some(result) = handle(stream, &state).await {
+                        let _ = tx.send(result).await;
+                    }
                 });
             }
+            Some(result) = rx.recv() => return result,
+        }
+    }
+}
+
+/// Answer one connection; `None` if it was not our redirect.
+async fn handle(mut stream: TcpStream, state: &str) -> Option<Result<Secret, AuthError>> {
+    let Ok(Ok(line)) = tokio::time::timeout(READ_TIMEOUT, read_request_line(&mut stream)).await
+    else {
+        return None;
+    };
+    match parse(&line, state) {
+        Callback::Ignore => {
+            respond(&mut stream, "404 Not Found", "").await;
+            None
+        }
+        Callback::Code(code) => {
+            respond(&mut stream, "200 OK", DONE_PAGE).await;
+            Some(Ok(code))
+        }
+        Callback::Error(e) => {
+            respond(&mut stream, "200 OK", DONE_PAGE).await;
+            Some(Err(if e == "access_denied" {
+                AuthError::Denied
+            } else {
+                AuthError::Rejected(e)
+            }))
         }
     }
 }

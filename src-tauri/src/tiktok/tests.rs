@@ -353,19 +353,82 @@ async fn a_server_error_during_refresh_keeps_the_login() {
     assert!(f.tokens.load().unwrap().is_some());
 }
 
+async fn mount_invalid_user(server: &MockServer, access: &str) {
+    Mock::given(method("GET"))
+        .and(path("/v2/user/info/"))
+        .and(header("Authorization", format!("Bearer {access}").as_str()))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "error": { "code": "access_token_invalid", "message": "", "log_id": "x" }
+        })))
+        .mount(server)
+        .await;
+}
+
 #[tokio::test]
-async fn an_invalid_token_means_no_user() {
+async fn a_revoked_token_is_refreshed_once() {
     let server = MockServer::start().await;
     let f = configured(&server);
     f.tokens.save(&stored(ACCESS, REFRESH, i64::MAX)).unwrap();
-    Mock::given(method("GET"))
-        .and(path("/v2/user/info/"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "error": { "code": "access_token_invalid", "message": "", "log_id": "x" }
+    mount_invalid_user(&server, ACCESS).await;
+    mount_user(&server, NEW_ACCESS).await;
+    Mock::given(method("POST"))
+        .and(path("/v2/oauth/token/"))
+        .and(body_string_contains("grant_type=refresh_token"))
+        .respond_with(token_answer(NEW_ACCESS, NEW_REFRESH))
+        .expect(1)
+        .mount(&server)
+        .await;
+    assert_eq!(
+        f.auth.user().await.unwrap().unwrap().display_name,
+        "Example"
+    );
+    assert_eq!(
+        f.tokens.load().unwrap().unwrap().access.expose(),
+        NEW_ACCESS
+    );
+}
+
+#[tokio::test]
+async fn a_revoked_login_is_removed_when_the_refresh_is_refused() {
+    let server = MockServer::start().await;
+    let f = configured(&server);
+    f.tokens.save(&stored(ACCESS, REFRESH, i64::MAX)).unwrap();
+    mount_invalid_user(&server, ACCESS).await;
+    Mock::given(method("POST"))
+        .and(path("/v2/oauth/token/"))
+        .respond_with(ResponseTemplate::new(400).set_body_json(json!({
+            "error": "invalid_grant", "error_description": "Refresh token is invalid.",
+            "log_id": "x"
         })))
         .mount(&server)
         .await;
     assert_eq!(f.auth.user().await.unwrap(), None);
+    assert!(f.tokens.load().unwrap().is_none());
+}
+
+/// A slot whose stored value cannot be read, as after a format change.
+struct Broken;
+
+impl<T> Slot<T> for Broken {
+    fn load(&self) -> Result<Option<T>, String> {
+        Err("the stored TikTok login is unreadable".to_owned())
+    }
+    fn save(&self, _: &T) -> Result<(), String> {
+        Ok(())
+    }
+    fn delete(&self) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn unreadable_entries_can_still_be_removed_and_replaced() {
+    let keys: Arc<dyn Slot<AppKeys>> = Arc::new(Broken);
+    let tokens: Arc<dyn Slot<Tokens>> = Arc::new(Broken);
+    let auth = TikTokAuth::new("http://127.0.0.1:9", AUTH_URL, keys, tokens);
+    auth.logout().await.unwrap();
+    auth.remove_app().await.unwrap();
+    auth.set_app(KEY, SECRET).unwrap();
 }
 
 #[tokio::test]
@@ -409,4 +472,25 @@ fn debug_output_hides_the_secret() {
         client_secret: Secret::new(SECRET),
     };
     assert!(!format!("{keys:?}").contains(SECRET));
+}
+
+#[tokio::test]
+async fn an_idle_connection_does_not_hold_up_the_redirect() {
+    let server = MockServer::start().await;
+    let f = configured(&server);
+    let login = f.auth.start_login().await.unwrap();
+    let q = query_of(&login.url);
+    let (redirect_uri, state) = (q["redirect_uri"].clone(), q["state"].clone());
+    let port = url::Url::parse(&redirect_uri).unwrap().port().unwrap();
+    let browser = tokio::spawn(async move {
+        // A spare connection that never sends a request, as browsers open ahead of time.
+        let _idle = tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .unwrap();
+        redirect(&redirect_uri, &format!("error=access_denied&state={state}")).await;
+    });
+    // Well below the 5 s read timeout of an idle connection.
+    let result = f.auth.finish_login(login, Duration::from_secs(2)).await;
+    browser.await.unwrap();
+    assert_eq!(result.unwrap_err(), AuthError::Denied);
 }
