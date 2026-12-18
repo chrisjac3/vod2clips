@@ -25,6 +25,11 @@ RAW_WINDOW_FACTOR = 1.5
 MIN_PIECE_SECONDS = 0.4
 # A pause only counts as dead air when it is this much quieter than the clip's speech.
 QUIET_DB = 6.0
+# Inside a transcribed word the audio must be this much quieter still: soft syllables and quietly
+# spoken words are not silence.
+WORD_QUIET_DB = 6.0
+# The first part of every transcribed word is never cut, however quiet it is.
+WORD_HEAD_SECONDS = 0.3
 # Loudness values per second for the cuts (#259): whole seconds are too coarse, since a short
 # pause shares its seconds with the speech around it and then never looks quiet.
 FRAME_RATE = 10
@@ -79,24 +84,36 @@ def _speech_level(
 def _quiet_runs(
     loud: np.ndarray, rate: int, start: float, end: float, limit: float, words: Sequence[dict]
 ) -> list[Piece]:
-    """Stretches of ``[start, end]`` quieter than ``limit``, up to the next word start.
+    """Stretches of ``[start, end]`` whose audio is quieter than ``limit``.
 
-    Whisper often lets a word end run on into the silence after it; the audio still shows the
-    pause. A run ends where a word starts, so no word loses its beginning; the gaps after that
-    word come from the transcript.
+    Only the audio decides, so speech the transcript missed is never cut. Whisper often lets a
+    word end run on into the silence after it, so a run may reach into a word, but there the
+    audio must be :data:`WORD_QUIET_DB` quieter still, and the word's first
+    :data:`WORD_HEAD_SECONDS` always stay.
     """
+    n = len(loud)
+    i0, i1 = max(0, int(start * rate)), min(n, math.ceil(end * rate))
+    if i1 <= i0:
+        return []
+    window = loud[i0:i1]
+    quiet = window <= limit
+    for w in words:
+        if w["end"] > start and w["start"] < end:
+            r = _frames(w["start"], w["end"], n, rate)
+            a, b = max(r.start, i0) - i0, max(min(r.stop, i1) - i0, 0)
+            quiet[a:b] &= window[a:b] <= limit - WORD_QUIET_DB
+            r = _frames(w["start"], min(w["end"], w["start"] + WORD_HEAD_SECONDS), n, rate)
+            quiet[max(r.start, i0) - i0 : max(min(r.stop, i1) - i0, 0)] = False
     runs: list[Piece] = []
-    i0, i1 = max(0, int(start * rate)), min(len(loud), math.ceil(end * rate))
     a = None
-    for i in range(i0, i1 + 1):
-        quiet = i < i1 and loud[i] <= limit
-        if quiet and a is None:
-            a = i
-        elif not quiet and a is not None:
-            runs.append((max(start, a / rate), min(end, i / rate)))
+    for k in range(len(quiet) + 1):
+        q = k < len(quiet) and quiet[k]
+        if q and a is None:
+            a = k
+        elif not q and a is not None:
+            runs.append((max(start, (i0 + a) / rate), min(end, (i0 + k) / rate)))
             a = None
-    starts = sorted(w["start"] for w in words if start < w["start"] < end)
-    return [(ra, min([t for t in starts if ra < t < rb], default=rb)) for ra, rb in runs]
+    return runs
 
 
 def _union(spans: Iterable[Piece]) -> list[Piece]:
@@ -122,9 +139,10 @@ def keep_pieces(
 
     A pause is cut when it lasts at least ``cuts.min_pause_seconds``. Without ``loud`` the pauses
     are the gaps between transcript words. With ``loud`` (dB, ``rate`` values per second, see
-    ``analyze.loudness_per_second``) a gap must also be :data:`QUIET_DB` quieter than the clip's
-    speech (median), and quiet stretches inside a word's tail count as pauses too (#259). Pauses
-    touching a second in ``protect`` (e.g. loudness or chat peaks) are kept.
+    ``analyze.loudness_per_second``) the pauses come from the audio alone: stretches
+    :data:`QUIET_DB` quieter than the clip's speech (median), see :func:`_quiet_runs`. They may reach
+    into a word's tail (#259), but speech the transcript missed is never cut. Pauses touching a
+    second in ``protect`` (e.g. loudness or chat peaks) are kept.
     ``cuts.padding_seconds`` stays on the speech side of each cut, except at the clip's own start
     and end.
     """
@@ -136,17 +154,10 @@ def keep_pieces(
     has_loud = loud is not None and len(loud) > 0
     ref = _speech_level(words, start, end, loud, rate) if has_loud else None
 
-    found: list[Piece] = []
-    for a, b in pauses(words, start, end):
-        if b - a < min_pause:
-            continue
-        if ref is not None:
-            idx = list(_frames(a, b, len(loud), rate))
-            if idx and float(np.median(loud[idx])) > ref - QUIET_DB:
-                continue
-        found.append((a, b))
     if ref is not None:
-        found += _quiet_runs(loud, rate, start, end, ref - QUIET_DB, words)
+        found = _quiet_runs(loud, rate, start, end, ref - QUIET_DB, words)
+    else:
+        found = [(a, b) for a, b in pauses(words, start, end) if b - a >= min_pause]
 
     cuts: list[Piece] = []
     for a, b in _union(found):

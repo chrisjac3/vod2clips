@@ -164,6 +164,30 @@ def test_silence_inside_a_stretched_word_end_is_cut():
     ]
 
 
+def test_speech_the_transcript_missed_is_not_cut():
+    # The transcript has a 4 s gap, but someone speaks at 13.5-14.2 (e.g. a word Whisper's VAD
+    # dropped). A gap used to be cut whole when its median was quiet.
+    words = [w(10.0, 12.0), w(16.0, 18.0)]
+    rate = cuts.FRAME_RATE
+    loud = np.full(20 * rate, 30.0, dtype=np.float32)
+    loud[100:120] = loud[135:142] = loud[160:180] = 70.0
+    assert cuts.keep_pieces(words, 10.0, 18.0, ON, loud=loud, rate=rate) == [
+        (10.0, 12.1),
+        (13.4, 14.3),
+        (15.9, 18.0),
+    ]
+
+
+def test_a_quietly_spoken_word_is_not_cut():
+    # "x" at 12.0-12.9 is spoken 10 dB below the clip's speech, right after a loud word
+    words = [w(10.0, 12.0), w(12.0, 12.9), w(14.0, 16.0)]
+    rate = cuts.FRAME_RATE
+    loud = np.full(20 * rate, 30.0, dtype=np.float32)
+    loud[100:120] = loud[140:160] = 70.0
+    loud[120:129] = 60.0
+    assert cuts.keep_pieces(words, 10.0, 16.0, ON, loud=loud, rate=rate) == [(10.0, 13.0), (13.9, 16.0)]
+
+
 @pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not on PATH")
 def test_frame_loudness_of_a_lavfi_clip_finds_the_pause(tmp_path, tmp_paths):
     from vod2clips_core import analyze
