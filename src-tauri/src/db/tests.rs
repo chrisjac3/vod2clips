@@ -554,7 +554,7 @@ fn version_3_databases_get_the_twitch_clips_table() {
         .unwrap();
     }
     let db = Db::open(&path).unwrap();
-    assert_eq!(db.schema_version().unwrap(), 4);
+    assert_eq!(db.schema_version().unwrap(), SCHEMA_VERSION);
     assert!(db.vod("9").unwrap().is_some());
     db.upsert_twitch_clip("c", &twitch_clip_info("Ab-1", 5), 1)
         .unwrap();
@@ -662,4 +662,65 @@ fn an_own_video_is_sorted_in_by_when_it_got_its_subtitles() {
     let order: Vec<_> = clips.iter().map(|c| c.vod_id.as_str()).collect();
     assert_eq!(order, ["2", "file:0123456789abcdef", "1"]);
     assert_eq!(clips[1].source(), ClipSource::OwnVideo);
+}
+
+mod tiktok_drafts {
+    use super::*;
+    use crate::db::{DraftState, TikTokDraft};
+
+    #[test]
+    fn version_4_databases_get_the_drafts_table_and_keep_their_clips() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("state.db");
+        {
+            let conn = rusqlite::Connection::open(&path).unwrap();
+            for sql in &MIGRATIONS[..4] {
+                conn.execute_batch(sql).unwrap();
+            }
+            conn.pragma_update(None, "user_version", 4).unwrap();
+            conn.execute(
+                "INSERT INTO vods (id, channel, updated_at) VALUES ('9', 'c', 0)",
+                [],
+            )
+            .unwrap();
+        }
+        let db = Db::open(&path).unwrap();
+        assert_eq!(db.schema_version().unwrap(), 5);
+        assert!(db.vod("9").unwrap().is_some());
+        db.tiktok_draft_sent("a.mp4", "p1", 1).unwrap();
+    }
+
+    #[test]
+    fn a_sent_file_is_remembered_with_its_latest_draft_and_state() {
+        let db = Db::open_in_memory().unwrap();
+        assert_eq!(db.tiktok_draft("a.mp4").unwrap(), None);
+
+        db.tiktok_draft_sent("a.mp4", "p1", 10).unwrap();
+        db.set_tiktok_draft_state("p1", DraftState::InInbox)
+            .unwrap();
+        db.set_tiktok_draft_state("unknown", DraftState::Failed)
+            .unwrap();
+        assert_eq!(
+            db.tiktok_draft("a.mp4").unwrap(),
+            Some(TikTokDraft {
+                file: "a.mp4".to_owned(),
+                publish_id: "p1".to_owned(),
+                state: DraftState::InInbox,
+                sent_at: 10,
+            })
+        );
+
+        db.tiktok_draft_sent("a.mp4", "p2", 20).unwrap();
+        let again = db.tiktok_draft("a.mp4").unwrap().unwrap();
+        assert_eq!(
+            (again.publish_id.as_str(), again.state, again.sent_at),
+            ("p2", DraftState::Processing, 20)
+        );
+        // The old draft's late answer does not touch the new one.
+        db.set_tiktok_draft_state("p1", DraftState::Failed).unwrap();
+        assert_eq!(
+            db.tiktok_draft("a.mp4").unwrap().unwrap().state,
+            DraftState::Processing
+        );
+    }
 }

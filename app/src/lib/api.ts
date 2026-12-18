@@ -303,11 +303,20 @@ export type DraftStatus =
   | { state: 'posted' }
   | { state: 'failed'; reason: string };
 export type UploadProgress = { path: string; sent: number; total: number };
+/** A clip file sent to TikTok before, as last known (#127). */
+export type TikTokDraft = {
+  file: string;
+  publish_id: string;
+  state: 'processing' | 'in_inbox' | 'posted' | 'failed';
+  sent_at: number;
+};
 
 export const tiktokApi = {
   /** Sends a clip from the output folder; resolves with the publish id once TikTok has it. */
   uploadDraft: (path: string) => invoke<string>('tiktok_upload_draft', { path }),
   draftStatus: (publishId: string) => invoke<DraftStatus>('tiktok_draft_status', { publishId }),
+  /** The latest draft sent of `path`, or null if it was never sent. */
+  draft: (path: string) => invoke<TikTokDraft | null>('tiktok_draft', { path }),
 };
 
 export function onTikTokUpload(cb: (p: UploadProgress) => void): Promise<UnlistenFn> {
