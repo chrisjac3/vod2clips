@@ -630,6 +630,7 @@ mod upload {
         Mock::given(method("POST"))
             .and(path("/v2/post/publish/inbox/video/init/"))
             .respond_with(ResponseTemplate::new(403).set_body_json(json!({
+                "data": {},
                 "error": { "code": "spam_risk_too_many_pending_share", "message": "", "log_id": "x" }
             })))
             .mount(&server)

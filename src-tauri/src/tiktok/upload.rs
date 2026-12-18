@@ -66,8 +66,8 @@ pub enum DraftStatus {
 }
 
 #[derive(Deserialize)]
-struct Envelope<T> {
-    data: Option<T>,
+struct Envelope {
+    data: Option<serde_json::Value>,
     error: Option<ApiError>,
 }
 
@@ -263,14 +263,19 @@ impl TikTokAuth {
     }
 }
 
-/// `data` of a TikTok API answer, with its error codes mapped.
+/// `data` of a TikTok API answer, with its error codes mapped. The error is read before
+/// `data`, which TikTok sends as `{}` next to an error.
 async fn api_data<T: serde::de::DeserializeOwned>(
     resp: reqwest::Response,
 ) -> Result<T, UploadError> {
-    let status = resp.status();
-    let body: Envelope<T> = resp.json().await.map_err(|_| {
-        UploadError::Rejected(format!("unreadable answer (HTTP {})", status.as_u16()))
-    })?;
+    let status = resp.status().as_u16();
+    let Ok(body) = resp.json::<Envelope>().await else {
+        return Err(match status {
+            401 => UploadError::Auth(AuthError::NotLoggedIn),
+            429 => UploadError::RateLimited,
+            _ => UploadError::Rejected(format!("unreadable answer (HTTP {status})")),
+        });
+    };
     match body.error {
         Some(e) if e.code != "ok" => Err(match e.code.as_str() {
             "access_token_invalid" | "scope_not_authorized" => {
@@ -283,6 +288,7 @@ async fn api_data<T: serde::de::DeserializeOwned>(
         }),
         _ => body
             .data
-            .ok_or_else(|| UploadError::Rejected("no data in the answer".to_owned())),
+            .and_then(|data| serde_json::from_value(data).ok())
+            .ok_or_else(|| UploadError::Rejected(format!("unreadable answer (HTTP {status})"))),
     }
 }
