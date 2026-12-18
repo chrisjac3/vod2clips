@@ -15,7 +15,8 @@ export const ENTRIES: Entry[] = [
       'In der Prüfung läuft jeder Clip als Videovorschau.',
       'Die Einstellungen zeigen eine Kategorie nach der anderen, lassen sich durchsuchen und einzelne Werte zurücksetzen. Die Standardhöhe der Untertitel ziehst du direkt in der Vorschau.',
       'Ordner im Assets-Tab lassen sich einklappen.',
-      'Stille Pausen werden zuverlässig herausgeschnitten.',
+      'Stille Pausen werden zuverlässig herausgeschnitten, ohne dabei Wörter abzuschneiden.',
+      '„In DaVinci Resolve öffnen“ findet den Clip auch, nachdem du den Ausgabeordner geändert hast.',
     ],
     en: [
       'Send clips to TikTok as drafts: set up your own TikTok app once in the settings, then a clip lands in your TikTok inbox with one click.',
@@ -25,7 +26,8 @@ export const ENTRIES: Entry[] = [
       'Review shows each clip as a video preview.',
       'Settings show one category at a time, can be searched, and single values can be reset. Drag the default subtitle height right in the preview.',
       'Folders in the Assets tab can be collapsed.',
-      'Silent pauses are cut out reliably.',
+      'Silent pauses are cut out reliably, without cutting off words.',
+      '"Open in DaVinci Resolve" finds the clip even after you changed the output folder.',
     ],
   },
 ];
