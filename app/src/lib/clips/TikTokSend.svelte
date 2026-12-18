@@ -33,10 +33,11 @@
     error = '';
     percent = 0;
     phase = 'uploading';
-    const unlisten = await onTikTokUpload((p) => {
-      if (p.path === path) percent = Math.floor((p.sent / p.total) * 100);
-    });
+    let unlisten: (() => void) | undefined;
     try {
+      unlisten = await onTikTokUpload((p) => {
+        if (p.path === path) percent = Math.floor((p.sent / p.total) * 100);
+      });
       await navigator.clipboard.writeText(caption).catch(() => {});
       const id = await tiktokApi.uploadDraft(path);
       phase = 'processing';
@@ -58,7 +59,7 @@
       error = errorText(e);
       phase = 'failed';
     } finally {
-      unlisten();
+      unlisten?.();
     }
   }
 

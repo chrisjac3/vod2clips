@@ -441,7 +441,7 @@ export function installDevMocks() {
       case 'twitch_status':
         return null;
       case 'tiktok_status':
-        return { client_key: null, user: null };
+        return { client_key: 'demo-client-key', user: { open_id: 'demo', display_name: 'Demo' } };
       case 'tiktok_set_app':
       case 'tiktok_remove_app':
       case 'tiktok_logout':
