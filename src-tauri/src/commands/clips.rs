@@ -45,14 +45,14 @@ fn resolve_dir(clip: &Clip) -> Option<PathBuf> {
 /// The timeline for Premiere in a package (`premiere_export.XML_NAME`).
 const PREMIERE_XML: &str = "clip.xml";
 
-fn output_dir(platform: &dyn Platform) -> Result<PathBuf, String> {
+pub(super) fn output_dir(platform: &dyn Platform) -> Result<PathBuf, String> {
     setup::load(&setup::store(platform)?)?
         .output_dir
         .ok_or_else(|| "no output folder is set".to_owned())
 }
 
 /// Whether `path` lies inside `dir` (both resolved, so `..` and links cannot leave it).
-fn inside(dir: &Path, path: &Path) -> bool {
+pub(super) fn inside(dir: &Path, path: &Path) -> bool {
     match (std::fs::canonicalize(dir), std::fs::canonicalize(path)) {
         (Ok(dir), Ok(path)) => path.starts_with(dir),
         _ => false,

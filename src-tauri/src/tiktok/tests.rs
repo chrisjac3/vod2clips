@@ -494,3 +494,229 @@ async fn an_idle_connection_does_not_hold_up_the_redirect() {
     browser.await.unwrap();
     assert_eq!(result.unwrap_err(), AuthError::Denied);
 }
+
+mod upload {
+    use wiremock::matchers::body_partial_json;
+
+    use super::*;
+
+    fn logged_in(server: &MockServer) -> Fixture {
+        let f = configured(server);
+        f.tokens.save(&stored(ACCESS, REFRESH, i64::MAX)).unwrap();
+        f
+    }
+
+    fn clip(bytes: usize) -> tempfile::NamedTempFile {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        std::fs::write(file.path(), vec![7u8; bytes]).unwrap();
+        file
+    }
+
+    async fn mount_init(server: &MockServer, size: u64, upload_url: &str) {
+        Mock::given(method("POST"))
+            .and(path("/v2/post/publish/inbox/video/init/"))
+            .and(header("Authorization", format!("Bearer {ACCESS}").as_str()))
+            .and(body_partial_json(json!({ "source_info": {
+                "source": "FILE_UPLOAD", "video_size": size, "chunk_size": size, "total_chunk_count": 1
+            }})))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "data": { "publish_id": "v_inbox_file~v2.1", "upload_url": upload_url },
+                "error": { "code": "ok", "message": "", "log_id": "x" }
+            })))
+            .expect(1)
+            .mount(server)
+            .await;
+    }
+
+    #[test]
+    fn chunks_follow_tiktoks_rules() {
+        assert_eq!(chunk_plan(1), (1, 1));
+        assert_eq!(chunk_plan(64_000_000), (64_000_000, 1));
+        let size = 64_000_001;
+        let (chunk, count) = chunk_plan(size);
+        assert_eq!((chunk, count), (10_000_000, 6));
+        let ranges: Vec<_> = (0..count)
+            .map(|i| crate::tiktok::upload::chunk_range_for_test(size, chunk, count, i))
+            .collect();
+        assert_eq!(ranges[0], (0, 9_999_999));
+        assert_eq!(ranges[5], (50_000_000, 64_000_000));
+        assert!(ranges[5].1 - ranges[5].0 < 128_000_000);
+    }
+
+    #[tokio::test]
+    async fn a_clip_is_sent_whole_and_returns_the_publish_id() {
+        let server = MockServer::start().await;
+        let f = logged_in(&server);
+        let file = clip(1000);
+        mount_init(&server, 1000, &format!("{}/upload/?token=u1", server.uri())).await;
+        Mock::given(method("PUT"))
+            .and(path("/upload/"))
+            .and(query_param("token", "u1"))
+            .and(header("Content-Range", "bytes 0-999/1000"))
+            .and(header("Content-Type", "video/mp4"))
+            .respond_with(ResponseTemplate::new(201))
+            .expect(1)
+            .mount(&server)
+            .await;
+        let mut seen = Vec::new();
+        let id = f
+            .auth
+            .upload_draft(file.path(), |sent, total| seen.push((sent, total)))
+            .await
+            .unwrap();
+        assert_eq!(id, "v_inbox_file~v2.1");
+        assert_eq!(seen, vec![(1000, 1000)]);
+    }
+
+    #[tokio::test]
+    async fn an_upload_address_outside_tiktok_is_refused() {
+        let server = MockServer::start().await;
+        let f = logged_in(&server);
+        let file = clip(10);
+        mount_init(&server, 10, "https://upload.example.com/x").await;
+        let err = f
+            .auth
+            .upload_draft(file.path(), |_, _| {})
+            .await
+            .unwrap_err();
+        assert!(matches!(err, UploadError::Rejected(_)), "{err:?}");
+        let puts = server.received_requests().await.unwrap();
+        assert!(puts.iter().all(|r| r.method.as_str() != "PUT"));
+    }
+
+    #[tokio::test]
+    async fn a_chunk_is_sent_again_after_a_server_error() {
+        let server = MockServer::start().await;
+        let f = logged_in(&server);
+        let file = clip(10);
+        mount_init(&server, 10, &format!("{}/upload/", server.uri())).await;
+        Mock::given(method("PUT"))
+            .respond_with(ResponseTemplate::new(503))
+            .up_to_n_times(2)
+            .mount(&server)
+            .await;
+        Mock::given(method("PUT"))
+            .respond_with(ResponseTemplate::new(201))
+            .expect(1)
+            .mount(&server)
+            .await;
+        let id = f.auth.upload_draft(file.path(), |_, _| {}).await;
+        assert_eq!(id.unwrap(), "v_inbox_file~v2.1");
+    }
+
+    #[tokio::test]
+    async fn an_expired_upload_address_says_so() {
+        let server = MockServer::start().await;
+        let f = logged_in(&server);
+        let file = clip(10);
+        mount_init(&server, 10, &format!("{}/upload/", server.uri())).await;
+        Mock::given(method("PUT"))
+            .respond_with(ResponseTemplate::new(403))
+            .mount(&server)
+            .await;
+        let err = f
+            .auth
+            .upload_draft(file.path(), |_, _| {})
+            .await
+            .unwrap_err();
+        assert_eq!(err, UploadError::Expired);
+    }
+
+    #[tokio::test]
+    async fn too_many_open_drafts_are_explained() {
+        let server = MockServer::start().await;
+        let f = logged_in(&server);
+        let file = clip(10);
+        Mock::given(method("POST"))
+            .and(path("/v2/post/publish/inbox/video/init/"))
+            .respond_with(ResponseTemplate::new(403).set_body_json(json!({
+                "error": { "code": "spam_risk_too_many_pending_share", "message": "", "log_id": "x" }
+            })))
+            .mount(&server)
+            .await;
+        let err = f
+            .auth
+            .upload_draft(file.path(), |_, _| {})
+            .await
+            .unwrap_err();
+        assert_eq!(err, UploadError::TooManyDrafts);
+    }
+
+    #[tokio::test]
+    async fn an_empty_file_is_not_sent() {
+        let server = MockServer::start().await;
+        let f = logged_in(&server);
+        let file = clip(0);
+        let err = f
+            .auth
+            .upload_draft(file.path(), |_, _| {})
+            .await
+            .unwrap_err();
+        assert!(matches!(err, UploadError::File(_)));
+        assert!(server.received_requests().await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn without_login_nothing_is_sent() {
+        let server = MockServer::start().await;
+        let f = configured(&server);
+        let file = clip(10);
+        let err = f
+            .auth
+            .upload_draft(file.path(), |_, _| {})
+            .await
+            .unwrap_err();
+        assert_eq!(err, UploadError::Auth(AuthError::NotLoggedIn));
+        assert!(server.received_requests().await.unwrap().is_empty());
+    }
+
+    fn status(value: &str, reason: &str) -> ResponseTemplate {
+        ResponseTemplate::new(200).set_body_json(json!({
+            "data": { "status": value, "fail_reason": reason, "uploaded_bytes": 10 },
+            "error": { "code": "ok", "message": "", "log_id": "x" }
+        }))
+    }
+
+    #[tokio::test]
+    async fn waiting_ends_when_the_draft_is_in_the_inbox() {
+        let server = MockServer::start().await;
+        let f = logged_in(&server);
+        Mock::given(method("POST"))
+            .and(path("/v2/post/publish/status/fetch/"))
+            .and(body_partial_json(json!({ "publish_id": "p1" })))
+            .respond_with(status("PROCESSING_UPLOAD", ""))
+            .up_to_n_times(2)
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/v2/post/publish/status/fetch/"))
+            .respond_with(status("SEND_TO_USER_INBOX", ""))
+            .mount(&server)
+            .await;
+        let done = f.auth.wait_for_inbox("p1", Duration::from_millis(1)).await;
+        assert_eq!(done.unwrap(), DraftStatus::InInbox);
+        assert_eq!(server.received_requests().await.unwrap().len(), 3);
+    }
+
+    #[tokio::test]
+    async fn a_failed_draft_reports_tiktoks_reason() {
+        let server = MockServer::start().await;
+        let f = logged_in(&server);
+        Mock::given(method("POST"))
+            .and(path("/v2/post/publish/status/fetch/"))
+            .respond_with(status("FAILED", "duration_check_failed"))
+            .mount(&server)
+            .await;
+        let err = f.auth.wait_for_inbox("p1", Duration::from_millis(1)).await;
+        assert_eq!(
+            err.unwrap_err(),
+            UploadError::Failed("duration_check_failed".to_owned())
+        );
+        assert_eq!(
+            f.auth.draft_status("p1").await.unwrap(),
+            DraftStatus::Failed {
+                reason: "duration_check_failed".to_owned()
+            }
+        );
+    }
+}
