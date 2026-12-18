@@ -14,7 +14,7 @@ The maintainer wants clips sent to TikTok from the app (#127) and allowed TikTok
 - Login: Login Kit for Desktop with PKCE. TikTok wants the code challenge as hex SHA-256, not base64url. The app listens once on `127.0.0.1:<free port>`, and the user's app registers the redirect URI `http://127.0.0.1:*/callback/`. Only `GET /callback/` with the expected `state` is accepted.
 - Scopes: `user.info.basic` (account name) and `video.upload` (drafts in the user's TikTok inbox). A personal Sandbox app needs no audit for this. Direct Post (`video.publish`) is not used.
 - Refresh tokens rotate, so refreshes run behind a mutex. A refused refresh drops the login and keeps the app keys.
-- Network: only `www.tiktok.com` (authorize page, opened in the browser) and `open.tiktokapis.com` (API), and only after the user has set up an app and started an action.
+- Network: only `www.tiktok.com` (authorize page, opened in the browser) `open.tiktokapis.com` (API) and the upload address the API returns for a draft (checked to be an `https` host under `tiktokapis.com`), and only after the user has set up an app and started an action.
 
 ## Consequences
 - Setting up TikTok takes more steps than the Twitch login, so a step-by-step guide comes with the settings UI.
