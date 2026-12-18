@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { i18n } from '../i18n/index.svelte';
 import TikTokCard from './TikTokCard.svelte';
 
-const calls: { cmd: string; args?: Record<string, unknown> }[] = [];
+const calls: { cmd: string; args?: Record<string, unknown> | undefined }[] = [];
 let status: { client_key: string | null; user: { open_id: string; display_name: string } | null };
 let fail: Record<string, string> = {};
 
