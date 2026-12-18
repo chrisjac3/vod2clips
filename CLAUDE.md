@@ -9,7 +9,7 @@ Desktop app for Windows (macOS as a preview) (Tauri 2 + Rust + Svelte 5) around 
 4. Claude merges its own PRs (squash, delete branch) once CI is green and it has reviewed its own diff; the maintainer may still review or comment, and open comments are addressed before merging. Do not stack PRs unless asked. (Maintainer decision, 2026-12-09.)
 5. Ask first before: downloading a full VOD, calling `claude -p` for real, installing software system-wide or with admin rights, changing repo settings.
 6. AI only via the user's own local programs: the `claude` CLI (default), the `codex` CLI, or a model server on localhost (ADR 0010). No API keys, no tools for the AI. The app never reads, stores or sends credentials of any of them. Login status: `claude auth status --json` (read only `loggedIn`, `authMethod`, `subscriptionType`). No logos or naming of Anthropic/Claude or the other providers.
-7. No telemetry. Network only to Twitch, GitHub Releases and dependency download sources.
+7. No telemetry. Network only to Twitch, GitHub Releases, dependency download sources, and TikTok (`www.tiktok.com`, `open.tiktokapis.com`) once the user has set up their own TikTok app (ADR 0011).
 8. Pipeline behaviour stays the same during the port (facecam + inset fix, overlay only in split layout, rounded hook, music −30 LUFS with ducking, both versions per clip, Resolve export, per-VOD lock, deleting the VOD at the end). Behaviour changes need their own issue.
 
 ## Conventions

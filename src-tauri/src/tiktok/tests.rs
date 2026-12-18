@@ -1,0 +1,496 @@
+use serde_json::json;
+use wiremock::matchers::{body_string_contains, header, method, path, query_param};
+use wiremock::{Mock, MockServer, ResponseTemplate};
+
+use super::loopback::{Callback, parse};
+use super::*;
+use crate::keychain::MemorySlot;
+use crate::test_util::logged;
+
+const KEY: &str = "test-client-key";
+const SECRET: &str = "secret-SSSS9999";
+const ACCESS: &str = "act.AAAA1111";
+const REFRESH: &str = "rft.RRRR2222";
+const NEW_ACCESS: &str = "act.NEW-3333";
+const NEW_REFRESH: &str = "rft.NEW-4444";
+const CODE: &str = "code*with/odd+chars";
+
+struct Fixture {
+    auth: Arc<TikTokAuth>,
+    keys: Arc<MemorySlot<AppKeys>>,
+    tokens: Arc<MemorySlot<Tokens>>,
+}
+
+fn fixture(server: &MockServer) -> Fixture {
+    let keys = Arc::new(MemorySlot::default());
+    let tokens = Arc::new(MemorySlot::default());
+    let dyn_keys: Arc<dyn Slot<AppKeys>> = keys.clone();
+    let dyn_tokens: Arc<dyn Slot<Tokens>> = tokens.clone();
+    let auth = TikTokAuth::new(
+        server.uri(),
+        "https://www.tiktok.com/v2/auth/authorize/",
+        dyn_keys,
+        dyn_tokens,
+    );
+    Fixture {
+        auth: Arc::new(auth),
+        keys,
+        tokens,
+    }
+}
+
+fn configured(server: &MockServer) -> Fixture {
+    let f = fixture(server);
+    f.auth.set_app(KEY, SECRET).unwrap();
+    f
+}
+
+fn token_answer(access: &str, refresh: &str) -> ResponseTemplate {
+    ResponseTemplate::new(200).set_body_json(json!({
+        "access_token": access, "refresh_token": refresh, "open_id": "open-1",
+        "expires_in": 86_400, "refresh_expires_in": 31_536_000,
+        "scope": "user.info.basic,video.upload", "token_type": "Bearer"
+    }))
+}
+
+async fn mount_user(server: &MockServer, access: &str) {
+    Mock::given(method("GET"))
+        .and(path("/v2/user/info/"))
+        .and(query_param("fields", "open_id,display_name"))
+        .and(header("Authorization", format!("Bearer {access}").as_str()))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "data": { "user": { "open_id": "open-1", "display_name": "Example" } },
+            "error": { "code": "ok", "message": "", "log_id": "x" }
+        })))
+        .mount(server)
+        .await;
+}
+
+fn stored(access: &str, refresh: &str, expires_at: i64) -> Tokens {
+    Tokens {
+        access: Secret::new(access),
+        refresh: Secret::new(refresh),
+        open_id: "open-1".to_owned(),
+        expires_at,
+    }
+}
+
+/// What the browser does after the user agrees: follow the redirect.
+async fn redirect(redirect_uri: &str, query: &str) {
+    let url = format!("{redirect_uri}?{query}");
+    let _ = reqwest::get(url).await.unwrap().text().await;
+}
+
+fn query_of(url: &str) -> std::collections::HashMap<String, String> {
+    url::Url::parse(url)
+        .unwrap()
+        .query_pairs()
+        .map(|(k, v)| (k.into_owned(), v.into_owned()))
+        .collect()
+}
+
+#[test]
+fn code_challenge_is_hex_sha256() {
+    assert_eq!(
+        code_challenge("abc"),
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    );
+}
+
+#[test]
+fn random_strings_use_the_pkce_alphabet() {
+    let a = random_string(64);
+    assert_eq!(a.len(), 64);
+    assert!(a.bytes().all(|b| PKCE_CHARS.contains(&b)));
+    assert_ne!(a, random_string(64));
+}
+
+#[test]
+fn only_the_callback_with_our_state_counts() {
+    let code = |q: &str| parse(&format!("GET /callback/?{q} HTTP/1.1"), "st8");
+    assert_eq!(
+        code("code=abc%2Bd&state=st8"),
+        Callback::Code(Secret::new("abc+d"))
+    );
+    assert_eq!(code("code=abc&state=other"), Callback::Ignore);
+    assert_eq!(code("code=abc"), Callback::Ignore);
+    assert_eq!(
+        code("error=access_denied&state=st8"),
+        Callback::Error("access_denied".to_owned())
+    );
+    assert_eq!(parse("GET /favicon.ico HTTP/1.1", "st8"), Callback::Ignore);
+    assert_eq!(
+        parse("POST /callback/?code=a&state=st8 HTTP/1.1", "st8"),
+        Callback::Ignore
+    );
+    assert_eq!(parse("garbage", "st8"), Callback::Ignore);
+}
+
+#[test]
+fn app_keys_need_both_values_and_a_new_key_drops_the_login() {
+    let server_uri = "http://127.0.0.1:9";
+    let keys = Arc::new(MemorySlot::default());
+    let tokens = Arc::new(MemorySlot::default());
+    let auth = TikTokAuth::new(server_uri, AUTH_URL, keys.clone(), tokens.clone());
+    assert!(matches!(
+        auth.set_app(" ", SECRET),
+        Err(AuthError::Rejected(_))
+    ));
+    auth.set_app(&format!(" {KEY} "), SECRET).unwrap();
+    assert_eq!(auth.client_key().unwrap().as_deref(), Some(KEY));
+
+    tokens.save(&stored(ACCESS, REFRESH, i64::MAX)).unwrap();
+    auth.set_app(KEY, "new-secret").unwrap();
+    assert!(tokens.load().unwrap().is_some(), "same app keeps the login");
+    auth.set_app("other-key", SECRET).unwrap();
+    assert!(
+        tokens.load().unwrap().is_none(),
+        "another app drops the login"
+    );
+}
+
+#[tokio::test]
+async fn login_without_app_keys_is_refused() {
+    let server = MockServer::start().await;
+    let f = fixture(&server);
+    assert!(matches!(
+        f.auth.start_login().await,
+        Err(AuthError::NotConfigured)
+    ));
+    assert_eq!(f.auth.user().await.unwrap(), None);
+}
+
+#[tokio::test]
+async fn login_exchanges_the_code_with_pkce_and_stores_the_tokens() {
+    let server = MockServer::start().await;
+    let f = configured(&server);
+    let login = f.auth.start_login().await.unwrap();
+    let q = query_of(&login.url);
+    assert!(login.url.starts_with(AUTH_URL));
+    assert_eq!(q["client_key"], KEY);
+    assert_eq!(q["scope"], SCOPES);
+    assert_eq!(q["response_type"], "code");
+    assert_eq!(q["code_challenge_method"], "S256");
+    assert_eq!(q["code_challenge"], code_challenge(login.verifier.expose()));
+    assert!(!login.url.contains(SECRET));
+    let redirect_uri = q["redirect_uri"].clone();
+    assert!(redirect_uri.starts_with("http://127.0.0.1:") && redirect_uri.ends_with("/callback/"));
+
+    Mock::given(method("POST"))
+        .and(path("/v2/oauth/token/"))
+        .and(body_string_contains("grant_type=authorization_code"))
+        .and(body_string_contains(format!("client_key={KEY}").as_str()))
+        .and(body_string_contains(
+            format!("client_secret={SECRET}").as_str(),
+        ))
+        .and(body_string_contains("code=code*with%2Fodd%2Bchars"))
+        .and(body_string_contains(
+            format!(
+                "code_verifier={}",
+                // `~` is form-encoded as `%7E`
+                url::form_urlencoded::byte_serialize(login.verifier.expose().as_bytes())
+                    .collect::<String>()
+            )
+            .as_str(),
+        ))
+        .respond_with(token_answer(ACCESS, REFRESH))
+        .expect(1)
+        .mount(&server)
+        .await;
+    mount_user(&server, ACCESS).await;
+
+    let state = q["state"].clone();
+    let browser = tokio::spawn(async move {
+        // A stray request first: it must not end the login.
+        redirect(&redirect_uri, "code=forged&state=wrong").await;
+        let code = url::form_urlencoded::byte_serialize(CODE.as_bytes()).collect::<String>();
+        redirect(
+            &redirect_uri,
+            &format!("code={code}&state={state}&scopes=video.upload"),
+        )
+        .await;
+    });
+    let (user, log) = logged(f.auth.finish_login(login, Duration::from_secs(10))).await;
+    browser.await.unwrap();
+    assert_eq!(
+        user.unwrap(),
+        TikTokUser {
+            open_id: "open-1".to_owned(),
+            display_name: "Example".to_owned()
+        }
+    );
+    let tokens = f.tokens.load().unwrap().unwrap();
+    assert_eq!(tokens.access.expose(), ACCESS);
+    assert_eq!(tokens.refresh.expose(), REFRESH);
+    for secret in [SECRET, ACCESS, REFRESH, CODE] {
+        assert!(!log.contains(secret), "log leaks {secret}: {log}");
+    }
+}
+
+#[tokio::test]
+async fn a_declined_login_stores_nothing() {
+    let server = MockServer::start().await;
+    let f = configured(&server);
+    let login = f.auth.start_login().await.unwrap();
+    let q = query_of(&login.url);
+    let (redirect_uri, state) = (q["redirect_uri"].clone(), q["state"].clone());
+    let browser = tokio::spawn(async move {
+        redirect(&redirect_uri, &format!("error=access_denied&state={state}")).await;
+    });
+    let result = f.auth.finish_login(login, Duration::from_secs(10)).await;
+    browser.await.unwrap();
+    assert_eq!(result.unwrap_err(), AuthError::Denied);
+    assert!(f.tokens.load().unwrap().is_none());
+}
+
+#[tokio::test]
+async fn a_login_without_redirect_times_out() {
+    let server = MockServer::start().await;
+    let f = configured(&server);
+    let login = f.auth.start_login().await.unwrap();
+    let result = f.auth.finish_login(login, Duration::from_millis(50)).await;
+    assert_eq!(result.unwrap_err(), AuthError::TimedOut);
+}
+
+#[tokio::test]
+async fn a_rejected_code_is_reported() {
+    let server = MockServer::start().await;
+    let f = configured(&server);
+    Mock::given(method("POST"))
+        .and(path("/v2/oauth/token/"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "error": "invalid_grant", "error_description": "Authorization code is expired.",
+            "log_id": "x"
+        })))
+        .mount(&server)
+        .await;
+    let login = f.auth.start_login().await.unwrap();
+    let q = query_of(&login.url);
+    let (redirect_uri, state) = (q["redirect_uri"].clone(), q["state"].clone());
+    let browser = tokio::spawn(async move {
+        redirect(&redirect_uri, &format!("code=abc&state={state}")).await;
+    });
+    let result = f.auth.finish_login(login, Duration::from_secs(10)).await;
+    browser.await.unwrap();
+    assert_eq!(
+        result.unwrap_err(),
+        AuthError::Rejected("invalid_grant: Authorization code is expired.".to_owned())
+    );
+    assert!(f.tokens.load().unwrap().is_none());
+}
+
+#[tokio::test]
+async fn a_valid_token_is_used_without_a_request() {
+    let server = MockServer::start().await;
+    let f = configured(&server);
+    f.tokens.save(&stored(ACCESS, REFRESH, i64::MAX)).unwrap();
+    assert_eq!(f.auth.access_token().await.unwrap().expose(), ACCESS);
+    assert!(server.received_requests().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn concurrent_calls_refresh_an_expired_token_once() {
+    let server = MockServer::start().await;
+    let f = configured(&server);
+    f.tokens.save(&stored(ACCESS, REFRESH, 0)).unwrap();
+    Mock::given(method("POST"))
+        .and(path("/v2/oauth/token/"))
+        .and(body_string_contains("grant_type=refresh_token"))
+        .and(body_string_contains(
+            format!("refresh_token={REFRESH}").as_str(),
+        ))
+        .and(body_string_contains(
+            format!("client_secret={SECRET}").as_str(),
+        ))
+        .respond_with(token_answer(NEW_ACCESS, NEW_REFRESH))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let (a, b) = tokio::join!(f.auth.access_token(), f.auth.access_token());
+    assert_eq!(a.unwrap().expose(), NEW_ACCESS);
+    assert_eq!(b.unwrap().expose(), NEW_ACCESS);
+    assert_eq!(
+        f.tokens.load().unwrap().unwrap().refresh.expose(),
+        NEW_REFRESH
+    );
+}
+
+#[tokio::test]
+async fn a_refused_refresh_removes_the_login() {
+    let server = MockServer::start().await;
+    let f = configured(&server);
+    f.tokens.save(&stored(ACCESS, REFRESH, 0)).unwrap();
+    Mock::given(method("POST"))
+        .and(path("/v2/oauth/token/"))
+        .respond_with(ResponseTemplate::new(400).set_body_json(json!({
+            "error": "invalid_grant", "error_description": "Refresh token is invalid.",
+            "log_id": "x"
+        })))
+        .mount(&server)
+        .await;
+    assert_eq!(
+        f.auth.access_token().await.unwrap_err(),
+        AuthError::NotLoggedIn
+    );
+    assert!(f.tokens.load().unwrap().is_none());
+    assert!(f.keys.load().unwrap().is_some(), "the app keys stay");
+}
+
+#[tokio::test]
+async fn a_server_error_during_refresh_keeps_the_login() {
+    let server = MockServer::start().await;
+    let f = configured(&server);
+    f.tokens.save(&stored(ACCESS, REFRESH, 0)).unwrap();
+    Mock::given(method("POST"))
+        .and(path("/v2/oauth/token/"))
+        .respond_with(ResponseTemplate::new(503))
+        .mount(&server)
+        .await;
+    assert!(matches!(
+        f.auth.access_token().await,
+        Err(AuthError::Network(_))
+    ));
+    assert!(f.tokens.load().unwrap().is_some());
+}
+
+async fn mount_invalid_user(server: &MockServer, access: &str) {
+    Mock::given(method("GET"))
+        .and(path("/v2/user/info/"))
+        .and(header("Authorization", format!("Bearer {access}").as_str()))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "error": { "code": "access_token_invalid", "message": "", "log_id": "x" }
+        })))
+        .mount(server)
+        .await;
+}
+
+#[tokio::test]
+async fn a_revoked_token_is_refreshed_once() {
+    let server = MockServer::start().await;
+    let f = configured(&server);
+    f.tokens.save(&stored(ACCESS, REFRESH, i64::MAX)).unwrap();
+    mount_invalid_user(&server, ACCESS).await;
+    mount_user(&server, NEW_ACCESS).await;
+    Mock::given(method("POST"))
+        .and(path("/v2/oauth/token/"))
+        .and(body_string_contains("grant_type=refresh_token"))
+        .respond_with(token_answer(NEW_ACCESS, NEW_REFRESH))
+        .expect(1)
+        .mount(&server)
+        .await;
+    assert_eq!(
+        f.auth.user().await.unwrap().unwrap().display_name,
+        "Example"
+    );
+    assert_eq!(
+        f.tokens.load().unwrap().unwrap().access.expose(),
+        NEW_ACCESS
+    );
+}
+
+#[tokio::test]
+async fn a_revoked_login_is_removed_when_the_refresh_is_refused() {
+    let server = MockServer::start().await;
+    let f = configured(&server);
+    f.tokens.save(&stored(ACCESS, REFRESH, i64::MAX)).unwrap();
+    mount_invalid_user(&server, ACCESS).await;
+    Mock::given(method("POST"))
+        .and(path("/v2/oauth/token/"))
+        .respond_with(ResponseTemplate::new(400).set_body_json(json!({
+            "error": "invalid_grant", "error_description": "Refresh token is invalid.",
+            "log_id": "x"
+        })))
+        .mount(&server)
+        .await;
+    assert_eq!(f.auth.user().await.unwrap(), None);
+    assert!(f.tokens.load().unwrap().is_none());
+}
+
+/// A slot whose stored value cannot be read, as after a format change.
+struct Broken;
+
+impl<T> Slot<T> for Broken {
+    fn load(&self) -> Result<Option<T>, String> {
+        Err("the stored TikTok login is unreadable".to_owned())
+    }
+    fn save(&self, _: &T) -> Result<(), String> {
+        Ok(())
+    }
+    fn delete(&self) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn unreadable_entries_can_still_be_removed_and_replaced() {
+    let keys: Arc<dyn Slot<AppKeys>> = Arc::new(Broken);
+    let tokens: Arc<dyn Slot<Tokens>> = Arc::new(Broken);
+    let auth = TikTokAuth::new("http://127.0.0.1:9", AUTH_URL, keys, tokens);
+    auth.logout().await.unwrap();
+    auth.remove_app().await.unwrap();
+    auth.set_app(KEY, SECRET).unwrap();
+}
+
+#[tokio::test]
+async fn logout_revokes_and_forgets_the_tokens_but_keeps_the_app() {
+    let server = MockServer::start().await;
+    let f = configured(&server);
+    f.tokens.save(&stored(ACCESS, REFRESH, i64::MAX)).unwrap();
+    Mock::given(method("POST"))
+        .and(path("/v2/oauth/revoke/"))
+        .and(body_string_contains(format!("token={ACCESS}").as_str()))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let (result, log) = logged(f.auth.logout()).await;
+    result.unwrap();
+    assert!(f.tokens.load().unwrap().is_none());
+    assert!(f.keys.load().unwrap().is_some());
+    assert!(!log.contains(ACCESS) && !log.contains(SECRET));
+}
+
+#[tokio::test]
+async fn removing_the_app_forgets_keys_and_login() {
+    let server = MockServer::start().await;
+    let f = configured(&server);
+    f.tokens.save(&stored(ACCESS, REFRESH, i64::MAX)).unwrap();
+    Mock::given(method("POST"))
+        .and(path("/v2/oauth/revoke/"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
+        .mount(&server)
+        .await;
+    f.auth.remove_app().await.unwrap();
+    assert!(f.tokens.load().unwrap().is_none());
+    assert!(f.keys.load().unwrap().is_none());
+}
+
+#[test]
+fn debug_output_hides_the_secret() {
+    let keys = AppKeys {
+        client_key: KEY.to_owned(),
+        client_secret: Secret::new(SECRET),
+    };
+    assert!(!format!("{keys:?}").contains(SECRET));
+}
+
+#[tokio::test]
+async fn an_idle_connection_does_not_hold_up_the_redirect() {
+    let server = MockServer::start().await;
+    let f = configured(&server);
+    let login = f.auth.start_login().await.unwrap();
+    let q = query_of(&login.url);
+    let (redirect_uri, state) = (q["redirect_uri"].clone(), q["state"].clone());
+    let port = url::Url::parse(&redirect_uri).unwrap().port().unwrap();
+    let browser = tokio::spawn(async move {
+        // A spare connection that never sends a request, as browsers open ahead of time.
+        let _idle = tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .unwrap();
+        redirect(&redirect_uri, &format!("error=access_denied&state={state}")).await;
+    });
+    // Well below the 5 s read timeout of an idle connection.
+    let result = f.auth.finish_login(login, Duration::from_secs(2)).await;
+    browser.await.unwrap();
+    assert_eq!(result.unwrap_err(), AuthError::Denied);
+}

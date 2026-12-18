@@ -1,11 +1,11 @@
-//! Where the Twitch tokens live: Windows Credential Manager or the macOS Keychain (service
-//! `VOD2Clips`, account `twitch`), never a file. Errors carry our own text only: keyring errors can hold the stored bytes.
+//! Where the Twitch tokens live: the OS credential store ([`crate::keychain`], account `twitch`),
+//! never a file. Errors carry our own text only: keyring errors can hold the stored bytes.
 
 use std::sync::Mutex;
 
 use super::Tokens;
+use crate::keychain::open_entry;
 
-const SERVICE: &str = "VOD2Clips";
 const ACCOUNT: &str = "twitch";
 
 pub trait TokenStore: Send + Sync {
@@ -52,40 +52,6 @@ impl Default for KeyringStore {
     fn default() -> Self {
         Self::new()
     }
-}
-
-#[cfg(windows)]
-fn open_entry(account: &str) -> Result<keyring_core::Entry, String> {
-    let store: std::sync::Arc<keyring_core::CredentialStore> =
-        windows_native_keyring_store::Store::new()
-            .map_err(|_| "Windows Credential Manager is not available".to_owned())?;
-    keyring_core::Entry::new_in_store(&store, SERVICE, account)
-        .map_err(|_| "could not open the Twitch credential".to_owned())
-}
-
-#[cfg(target_os = "macos")]
-fn open_entry(account: &str) -> Result<keyring_core::Entry, String> {
-    let store: std::sync::Arc<keyring_core::CredentialStore> =
-        apple_native_keyring_store::keychain::Store::new()
-            .map_err(|_| "the macOS Keychain is not available".to_owned())?;
-    keyring_core::Entry::new_in_store(&store, SERVICE, account)
-        .map_err(|_| "could not open the Twitch credential".to_owned())
-}
-
-/// GNOME Keyring, `KWallet` or `KeePassXC` through the Secret Service.
-#[cfg(target_os = "linux")]
-fn open_entry(account: &str) -> Result<keyring_core::Entry, String> {
-    let store: std::sync::Arc<keyring_core::CredentialStore> =
-        dbus_secret_service_keyring_store::Store::new()
-            .map_err(|_| "no keyring is running (Secret Service)".to_owned())?;
-    keyring_core::Entry::new_in_store(&store, SERVICE, account)
-        .map_err(|_| "could not open the Twitch credential".to_owned())
-}
-
-#[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
-fn open_entry(account: &str) -> Result<keyring_core::Entry, String> {
-    let _ = (SERVICE, account);
-    Err("a credential store is not implemented on this OS yet".to_owned())
 }
 
 impl TokenStore for KeyringStore {

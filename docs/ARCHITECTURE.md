@@ -72,10 +72,11 @@ their own issue and are called out in the PR.
 | Logs | `%LOCALAPPDATA%\VOD2Clips\logs` |
 | Clips | `%USERPROFILE%\Videos\VOD2Clips` (configurable) |
 | Twitch token | Windows Credential Manager (macOS: Keychain, Linux: Secret Service), never a file |
+| TikTok app keys and token | same credential store (accounts `tiktok-app`, `tiktok`), never a file |
 
 ## Cross-cutting rules
 
-- No telemetry. Network: Twitch, GitHub Releases, and the download sources of dependencies (PyPI, python-build-standalone, Hugging Face for Whisper models, model hosts).
+- No telemetry. Network: Twitch, GitHub Releases, the download sources of dependencies (PyPI, python-build-standalone, Hugging Face for Whisper models, model hosts), and TikTok once the user has set up their own TikTok app (ADR 0011).
 - AI only through the user's own programs: the `claude` CLI, the `codex` CLI or a model server on `localhost`. The app never reads, stores or sends their credentials.
 - Platform-specific code sits behind the `platform` trait in Rust and `vod2clips_core.platform` in Python.
 - Tauri: minimal capabilities, strict CSP, no remote content, process spawning limited to the sidecar and known tools.
