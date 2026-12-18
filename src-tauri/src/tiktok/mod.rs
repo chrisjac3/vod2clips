@@ -10,6 +10,7 @@
 //! `http://127.0.0.1:<port>/callback/` (registered as `http://127.0.0.1:*/callback/`).
 
 mod loopback;
+mod upload;
 
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -20,6 +21,7 @@ use tokio::net::TcpListener;
 
 use crate::keychain::{KeyringSlot, Slot};
 pub use crate::twitch::Secret;
+pub use upload::{DraftStatus, STATUS_INTERVAL, UploadError, chunk_plan};
 
 /// TikTok's authorize page.
 pub const AUTH_URL: &str = "https://www.tiktok.com/v2/auth/authorize/";

@@ -119,6 +119,8 @@ pub fn run() {
             commands::tiktok_remove_app,
             commands::tiktok_login,
             commands::tiktok_logout,
+            commands::tiktok_upload_draft,
+            commands::tiktok_draft_status,
             commands::runtime_status,
             commands::runtime_install,
             commands::tools_status,
