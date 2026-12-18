@@ -144,6 +144,12 @@ pub trait Platform: Send + Sync {
         None
     }
 
+    /// The folder of `DaVinci Resolve` for utility scripts (Workspace → Scripts), where the core installs
+    /// the import script; like `vod2clips_core.platform.resolve_scripts_dir`.
+    fn resolve_scripts_dir(&self) -> Option<PathBuf> {
+        None
+    }
+
     /// How many levels of subfolders in [`Platform::font_dirs`] hold fonts.
     fn font_depth(&self) -> u8 {
         1
