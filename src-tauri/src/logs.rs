@@ -202,7 +202,31 @@ pub fn redact(text: &str) -> String {
 ///
 /// # Errors
 /// I/O or zip errors.
-pub fn export(dir: &Path, dest: &Path) -> io::Result<usize> {
+/// [`redact`], plus the channel name (it shows in Twitch URLs and paths) when given.
+#[must_use]
+pub fn redact_channel(text: &str, channel: &str) -> String {
+    let text = redact(text);
+    let channel = channel.trim();
+    if channel.is_empty() {
+        return text;
+    }
+    match Regex::new(&format!(r"(?i)\b{}\b", regex::escape(channel))) {
+        Ok(re) => re.replace_all(&text, "<channel>").into_owned(),
+        Err(_) => text,
+    }
+}
+
+/// Zip the log files of `dir` and the `extra` files (name, text) into `dest`, all redacted;
+/// returns how many log files went in.
+///
+/// # Errors
+/// When a log file cannot be read or the zip cannot be written.
+pub fn export(
+    dir: &Path,
+    dest: &Path,
+    extra: &[(&str, String)],
+    channel: &str,
+) -> io::Result<usize> {
     let files = log_files(dir)?;
     let mut zip = zip::ZipWriter::new(std::fs::File::create(dest)?);
     let options = zip::write::SimpleFileOptions::default()
@@ -214,7 +238,11 @@ pub fn export(dir: &Path, dest: &Path) -> io::Result<usize> {
             .unwrap_or_default();
         let text = String::from_utf8_lossy(&std::fs::read(path)?).into_owned();
         zip.start_file(name, options).map_err(io::Error::other)?;
-        zip.write_all(redact(&text).as_bytes())?;
+        zip.write_all(redact_channel(&text, channel).as_bytes())?;
+    }
+    for (name, text) in extra {
+        zip.start_file(*name, options).map_err(io::Error::other)?;
+        zip.write_all(redact_channel(text, channel).as_bytes())?;
     }
     zip.finish().map_err(io::Error::other)?;
     Ok(files.len())

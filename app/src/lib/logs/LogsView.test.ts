@@ -88,7 +88,7 @@ describe('logs view', () => {
     const user = userEvent.setup();
     commands.set('logs_export', () => 'D:/exports/vod2clips-logs.zip');
     render(App);
-    await user.click(await screen.findByRole('button', { name: 'Export for a bug report' }));
+    await user.click(await screen.findByRole('button', { name: 'Create diagnostics package' }));
     expect(await screen.findByText('Saved: D:/exports/vod2clips-logs.zip')).toBeInTheDocument();
   });
 
@@ -99,7 +99,7 @@ describe('logs view', () => {
       throw 'could not open the folder: denied';
     });
     render(App);
-    await user.click(await screen.findByRole('button', { name: 'Export for a bug report' }));
+    await user.click(await screen.findByRole('button', { name: 'Create diagnostics package' }));
     expect(screen.queryByText(/^Saved:/)).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Open folder' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('denied');
