@@ -52,3 +52,12 @@ def test_workers(monkeypatch, setting, cores, encoder, clips, expected):
     monkeypatch.setattr(main.os, "cpu_count", lambda: cores)
     monkeypatch.setattr(main.render, "video_codec", lambda pref: ("-c:v", encoder))
     assert main._workers({"parallel_renders": setting}, clips) == expected
+
+
+def test_workers_without_ffmpeg_falls_back_to_one(monkeypatch):
+    def no_ffmpeg(pref):
+        raise FileNotFoundError("ffmpeg not found")
+
+    monkeypatch.setattr(main.os, "cpu_count", lambda: 16)
+    monkeypatch.setattr(main.render, "video_codec", no_ffmpeg)
+    assert main._workers({"parallel_renders": 0}, 10) == 1

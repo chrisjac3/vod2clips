@@ -594,7 +594,10 @@ def _workers(cfg: dict, clips: int) -> int:
     """How many clips render at once: the setting, or 2 on 8+ cores unless NVENC (session limit)."""
     n = cfg.get("parallel_renders", 0)
     if not n:
-        nvenc = render.video_codec(cfg.get("encoder", "auto"))[1] == "h264_nvenc"
+        try:
+            nvenc = render.video_codec(cfg.get("encoder", "auto"))[1] == "h264_nvenc"
+        except (RuntimeError, OSError):
+            return 1  # no ffmpeg or a broken encoder: rendering reports it where it always did
         n = 1 if nvenc or (os.cpu_count() or 1) < 8 else 2
     return max(1, min(n, clips))
 
