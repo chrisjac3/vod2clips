@@ -122,17 +122,47 @@ fn export_writes_redacted_logs_into_a_zip() {
         format!("INFO token={TOKEN}\n"),
     )
     .unwrap();
-    std::fs::write(logs.join("core.log"), "INFO mail a@b.de\n").unwrap();
+    std::fs::write(
+        logs.join("core.log"),
+        "INFO mail a@b.de\nINFO https://www.twitch.tv/dozytv/videos\n",
+    )
+    .unwrap();
     std::fs::write(logs.join("notes.txt"), "not a log").unwrap();
     let dest = dir.path().join("out.zip");
-    assert_eq!(export(&logs, &dest).unwrap(), 2);
+    let config = r#"{"channel": "DozyTV", "output_dir": "/Users/chris/Videos"}"#.to_owned();
+    let extra = [("config.json", config), ("system.json", "{}".to_owned())];
+    assert_eq!(export(&logs, &dest, &extra, "DozyTV").unwrap(), 2);
 
     let mut zip = zip::ZipArchive::new(std::fs::File::open(&dest).unwrap()).unwrap();
     let mut names: Vec<String> = (0..zip.len())
         .map(|i| zip.by_index(i).unwrap().name().unwrap().into_owned())
         .collect();
     names.sort();
-    assert_eq!(names, ["app.2026-12-10.log", "core.log"]);
+    assert_eq!(
+        names,
+        [
+            "app.2026-12-10.log",
+            "config.json",
+            "core.log",
+            "system.json"
+        ]
+    );
+    for (name, secret) in [
+        ("config.json", "DozyTV"),
+        ("config.json", "chris"),
+        ("core.log", "dozytv"),
+    ] {
+        let mut text = String::new();
+        zip.by_name(name)
+            .unwrap()
+            .read_to_string(&mut text)
+            .unwrap();
+        assert!(!text.contains(secret), "{name} still has {secret}: {text}");
+        assert!(
+            text.contains("<channel>") || secret == "chris",
+            "{name}: {text}"
+        );
+    }
     let mut text = String::new();
     zip.by_name("app.2026-12-10.log")
         .unwrap()

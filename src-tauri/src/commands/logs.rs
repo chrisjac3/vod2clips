@@ -40,13 +40,39 @@ pub async fn logs_search(query: String, level: Option<Level>) -> Result<LogPage,
     .map_err(|e| e.to_string())?
 }
 
-/// Ask where to save, then write all logs redacted into a zip there; `None` when cancelled.
+/// `system.json` (versions, OS, system check) and `config.json` for the diagnostics zip (#332),
+/// plus the channel name to redact. Parts that cannot be read are left out, not fatal.
+fn diagnostics(app: &tauri::AppHandle) -> (Vec<(&'static str, String)>, String) {
+    let platform = crate::platform::current();
+    let system = serde_json::json!({
+        "app_version": app.package_info().version.to_string(),
+        "os": std::env::consts::OS,
+        "arch": std::env::consts::ARCH,
+        "system_check": super::setup::system_check_with(platform.as_ref(), tauri::webview_version().ok()).ok(),
+    });
+    let mut files = vec![("system.json", format!("{system:#}"))];
+    let config =
+        super::setup::store(platform.as_ref()).and_then(|s| s.load().map_err(|e| e.to_string()));
+    let channel = match config {
+        Ok(config) => {
+            if let Ok(text) = serde_json::to_string_pretty(&config) {
+                files.push(("config.json", text));
+            }
+            config.pipeline.channel
+        }
+        Err(_) => String::new(),
+    };
+    (files, channel)
+}
+
+/// Ask where to save, then write all logs, the system check and the settings redacted into a
+/// zip there; `None` when cancelled.
 #[tauri::command]
 pub async fn logs_export(app: tauri::AppHandle) -> Result<Option<PathBuf>, String> {
     use tauri_plugin_dialog::DialogExt;
     let dir = logs_dir()?;
     let name = format!(
-        "vod2clips-logs-{}.zip",
+        "vod2clips-diagnostics-{}.zip",
         chrono::Local::now().format("%Y%m%d-%H%M")
     );
     let (tx, rx) = tokio::sync::oneshot::channel();
@@ -61,7 +87,8 @@ pub async fn logs_export(app: tauri::AppHandle) -> Result<Option<PathBuf>, Strin
         return Ok(None);
     };
     let out = dest.clone();
-    tokio::task::spawn_blocking(move || logs::export(&dir, &dest))
+    let (extra, channel) = diagnostics(&app);
+    tokio::task::spawn_blocking(move || logs::export(&dir, &dest, &extra, &channel))
         .await
         .map_err(|e| e.to_string())?
         .map_err(|e| format!("could not write the zip: {e}"))?;

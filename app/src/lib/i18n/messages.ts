@@ -327,9 +327,9 @@ export const en = {
   'logs.level.error': 'Errors only',
   'logs.reload': 'Reload',
   'logs.open': 'Open folder',
-  'logs.export': 'Export for a bug report',
+  'logs.export': 'Create diagnostics package',
   'logs.export_hint':
-    'The export is a zip of all logs with tokens, e-mail addresses and your user name removed. Check it before you share it.',
+    'A zip with all logs, the system check, app version and your settings, for a bug report. Tokens, e-mail addresses, your user name and your channel name are removed; nothing is uploaded. Check it before you share it.',
   'logs.exported': 'Saved: {path}',
   'logs.count': 'Lines: {n}',
   'logs.count_cut': 'Lines: {n}, showing the newest {shown}',
@@ -1272,9 +1272,9 @@ export const de: Messages = {
   'logs.level.error': 'Nur Fehler',
   'logs.reload': 'Neu laden',
   'logs.open': 'Ordner öffnen',
-  'logs.export': 'Für Fehlerbericht exportieren',
+  'logs.export': 'Diagnosepaket erstellen',
   'logs.export_hint':
-    'Der Export ist ein Zip aller Logs ohne Tokens, E-Mail-Adressen und deinen Benutzernamen. Prüfe ihn, bevor du ihn teilst.',
+    'Ein Zip mit allen Logs, dem Systemcheck, der App-Version und deinen Einstellungen für einen Fehlerbericht. Tokens, E-Mail-Adressen, dein Benutzername und dein Kanalname werden entfernt; nichts wird hochgeladen. Prüfe es, bevor du es teilst.',
   'logs.exported': 'Gespeichert: {path}',
   'logs.count': 'Zeilen: {n}',
   'logs.count_cut': 'Zeilen: {n}, angezeigt die neuesten {shown}',

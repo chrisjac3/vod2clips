@@ -26,7 +26,7 @@ pub struct SystemCheck {
     webview2: Option<String>,
 }
 
-fn system_check_with(
+pub(super) fn system_check_with(
     platform: &dyn Platform,
     webview2: Option<String>,
 ) -> Result<SystemCheck, String> {
