@@ -215,6 +215,8 @@
   const defaultLufs = $derived(
     Number(((pipeline['audio'] ?? {}) as Record<string, unknown>)['music_lufs'] ?? -30),
   );
+  /** The music loudness as a player volume, for the monitor and for listening (#321). */
+  const musicVolume = $derived(Math.min(1, 10 ** (((musicLufs ?? defaultLufs) + 14) / 20)));
   const musicChanged = $derived(
     !!stored &&
       (music.name !== (stored.music ?? '') ||
@@ -408,7 +410,7 @@
       range={{ from: Math.max(0, clip.start - 30), to: sourceEnd ?? clip.end + 30 }}
       {pipeline}
       music={music.none ? null : (paths[music.name] ?? null)}
-      volume={Math.min(1, 10 ** (((musicLufs ?? defaultLufs) + 14) / 20))}
+      volume={musicVolume}
       bind:playhead
       bind:playing
     >
@@ -528,6 +530,7 @@
       noMusic={music.none}
       {tracks}
       {paths}
+      volume={musicVolume}
       onchange={(name, none) => (music = { name, none })}
     />
     {#if !music.none}

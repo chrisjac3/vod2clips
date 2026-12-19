@@ -9,6 +9,7 @@
     noMusic = false,
     tracks,
     paths = {},
+    volume = 1,
     onchange,
   }: {
     /** Track name; empty for automatic or none. */
@@ -19,6 +20,8 @@
     tracks: string[];
     /** File of each track, for listening. */
     paths?: Record<string, string>;
+    /** Listening volume, 0–1 (#321). */
+    volume?: number;
     /** The new choice: a track, or none with `noMusic` telling "No music" from automatic. */
     onchange: (music: string, noMusic: boolean) => void;
   } = $props();
@@ -44,7 +47,7 @@
       {/each}
     </select>
     {#if music}
-      <ListenButton name={music} path={paths[music]} />
+      <ListenButton name={music} path={paths[music]} {volume} />
     {/if}
   </span>
 </label>
