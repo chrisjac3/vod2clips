@@ -10,7 +10,8 @@
   }: {
     name: string;
     path: string | undefined;
-    /** 0–1; followed while playing. */ volume?: number;
+    /** 0–1; followed while playing. */
+    volume?: number;
   } = $props();
   const on = $derived(!!path && listen.playing === path);
   $effect(() => {
