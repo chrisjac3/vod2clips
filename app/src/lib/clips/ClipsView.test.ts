@@ -305,9 +305,13 @@ describe('clips gallery', () => {
     const user = userEvent.setup();
     const saved: unknown[] = [];
     const played: string[] = [];
+    const players: { volume: number }[] = [];
     class FakeAudio {
       onended: (() => void) | null = null;
-      constructor(public src: string) {}
+      volume = 1;
+      constructor(public src: string) {
+        players.push(this);
+      }
       play() {
         played.push(this.src);
         return Promise.resolve();
@@ -351,6 +355,12 @@ describe('clips gallery', () => {
     const listen = within(trim).getByRole('button', { name: 'Listen to calm.mp3' });
     await user.click(listen);
     expect(played).toEqual([`asset://localhost/${encodeURIComponent('D:/assets/music/calm.mp3')}`]);
+    // The track plays at the clip's loudness and follows the slider (#321)
+    expect(players[0]?.volume).toBeCloseTo(10 ** (-16 / 20));
+    await fireEvent.input(within(trim).getByLabelText('Music volume'), {
+      target: { value: '-20' },
+    });
+    expect(players[0]?.volume).toBeCloseTo(10 ** (-6 / 20));
     await user.click(within(trim).getByRole('button', { name: 'Stop calm.mp3' }));
     expect(played.at(-1)).toBe('pause');
 
