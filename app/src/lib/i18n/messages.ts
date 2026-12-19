@@ -784,7 +784,7 @@ export const en = {
     "Trims the facecam's edge (share of its size) so no frame border shows.",
   'settings.pipeline.encoder': 'Video encoder',
   'settings.pipeline.encoder.help':
-    'nvenc uses an NVIDIA graphics card, libx264 the processor. auto picks nvenc when it works.',
+    'Graphics hardware renders faster: nvenc (NVIDIA), videotoolbox (Mac), qsv (Intel), amf (AMD). libx264 uses the processor. auto picks the first that works.',
   'settings.pipeline.subtitles.enabled': 'Subtitles',
   'settings.pipeline.subtitles.enabled.help': 'Burn the spoken words into the video.',
   'settings.pipeline.subtitles.font': 'Font',
@@ -1726,7 +1726,7 @@ export const de: Messages = {
     'Schneidet den Rand der Facecam ab (Anteil der Größe), damit kein Rahmen sichtbar ist.',
   'settings.pipeline.encoder': 'Video-Encoder',
   'settings.pipeline.encoder.help':
-    'nvenc nutzt eine NVIDIA-Grafikkarte, libx264 den Prozessor. auto nimmt nvenc, wenn es geht.',
+    'Grafik-Hardware rendert schneller: nvenc (NVIDIA), videotoolbox (Mac), qsv (Intel), amf (AMD). libx264 nutzt den Prozessor. auto nimmt das erste, das funktioniert.',
   'settings.pipeline.subtitles.enabled': 'Untertitel',
   'settings.pipeline.subtitles.enabled.help': 'Das Gesprochene ins Video einbrennen.',
   'settings.pipeline.subtitles.font': 'Schrift',

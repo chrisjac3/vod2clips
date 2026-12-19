@@ -20,33 +20,59 @@ def fonts_dir() -> Path:
     return paths.current().fonts
 
 
+# Hardware encoders in `auto` probe order, each set to about the quality of libx264 CRF 20.
+HW_ENCODERS: dict[str, tuple[str, ...]] = {
+    "nvenc": ("-c:v", "h264_nvenc", "-preset", "p5", "-rc", "vbr", "-cq", "21", "-b:v", "0"),
+    "videotoolbox": ("-c:v", "h264_videotoolbox", "-q:v", "65"),
+    "qsv": ("-c:v", "h264_qsv", "-preset", "medium", "-global_quality", "21"),
+    "amf": ("-c:v", "h264_amf", "-quality", "quality", "-rc", "cqp", "-qp_i", "20", "-qp_p", "20"),
+}
+LIBX264 = ("-c:v", "libx264", "-preset", "medium", "-crf", "20")
+
+
+def _works(args: tuple[str, ...]) -> bool:
+    try:
+        run(
+            [
+                ffmpeg(),
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "color=black:s=256x256:d=0.2",
+                *args,
+                "-f",
+                "null",
+                "-",
+            ]
+        )
+        return True
+    except RuntimeError:
+        return False
+
+
 @lru_cache(maxsize=1)
 def video_codec(pref: str) -> tuple[str, ...]:
-    if pref in ("auto", "nvenc"):
-        try:
-            run(
-                [
-                    ffmpeg(),
-                    "-v",
-                    "error",
-                    "-f",
-                    "lavfi",
-                    "-i",
-                    "color=black:s=256x256:d=0.2",
-                    "-c:v",
-                    "h264_nvenc",
-                    "-f",
-                    "null",
-                    "-",
-                ]
-            )
-            log.info("Encoder: h264_nvenc")
-            return ("-c:v", "h264_nvenc", "-preset", "p5", "-rc", "vbr", "-cq", "21", "-b:v", "0")
-        except RuntimeError:
-            if pref == "nvenc":
-                raise
+    """Encoder arguments for `pref`: `auto`, `libx264` or a key of HW_ENCODERS.
+
+    The probe runs with the real arguments, so a GPU that lacks an option (e.g. `-q:v` on
+    Intel Macs) counts as missing. A forced encoder that does not work raises.
+    """
+    if pref == "libx264":
+        candidates = []
+    elif pref == "auto":
+        candidates = list(HW_ENCODERS)
+    else:
+        candidates = [pref]
+    for name in candidates:
+        if _works(HW_ENCODERS[name]):
+            log.info("Encoder: %s", HW_ENCODERS[name][1])
+            return HW_ENCODERS[name]
+        if pref != "auto":
+            raise RuntimeError(f"Video encoder {HW_ENCODERS[name][1]} does not work on this computer")
     log.info("Encoder: libx264")
-    return ("-c:v", "libx264", "-preset", "medium", "-crf", "20")
+    return LIBX264
 
 
 def _ass_time(t: float) -> str:
