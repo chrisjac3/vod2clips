@@ -183,3 +183,46 @@ def test_hook_and_subtitles_moved_by_hand_keep_their_height(cfg, tmp_paths):
     assert len(titles) == 2 and all("y=300-h/2" in p for p in titles)
     # Without own heights nothing changes
     assert render.subtitle_y(CLIP, cfg) == cfg["subtitles"]["y"] and render.hook_y(CLIP) is None
+
+
+@pytest.mark.parametrize(
+    ("pref", "working", "expected"),
+    [
+        ("auto", {"h264_qsv", "h264_amf"}, "h264_qsv"),  # first working one in probe order
+        ("auto", set(), "libx264"),
+        ("libx264", {"h264_nvenc"}, "libx264"),
+        ("videotoolbox", {"h264_videotoolbox"}, "h264_videotoolbox"),
+    ],
+)
+def test_video_codec_probes_in_order(monkeypatch, pref, working, expected):
+    probed = []
+
+    def fake_run(cmd, *a, **k):
+        enc = cmd[cmd.index("-c:v") + 1]
+        probed.append(enc)
+        if enc not in working:
+            raise RuntimeError("no encoder")
+
+    monkeypatch.setattr(render, "run", fake_run)
+    monkeypatch.setattr(render, "ffmpeg", lambda: "ffmpeg")
+    render.video_codec.cache_clear()
+    try:
+        assert render.video_codec(pref)[1] == expected
+    finally:
+        render.video_codec.cache_clear()
+    if pref == "auto" and expected == "h264_qsv":
+        assert probed == ["h264_nvenc", "h264_videotoolbox", "h264_qsv"]
+
+
+def test_forced_encoder_that_fails_raises(monkeypatch):
+    def fake_run(cmd, *a, **k):
+        raise RuntimeError("no encoder")
+
+    monkeypatch.setattr(render, "run", fake_run)
+    monkeypatch.setattr(render, "ffmpeg", lambda: "ffmpeg")
+    render.video_codec.cache_clear()
+    try:
+        with pytest.raises(RuntimeError, match="h264_amf"):
+            render.video_codec("amf")
+    finally:
+        render.video_codec.cache_clear()

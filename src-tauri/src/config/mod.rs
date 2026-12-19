@@ -571,7 +571,11 @@ fn check_video(p: &Pipeline, c: &mut Checker) {
         "facecam_detect.min_segment_seconds",
         "must be at least 1",
     );
-    c.one_of(&p.encoder, &["auto", "nvenc", "libx264"], "encoder");
+    c.one_of(
+        &p.encoder,
+        &["auto", "nvenc", "videotoolbox", "qsv", "amf", "libx264"],
+        "encoder",
+    );
     let s = &p.subtitles;
     c.check(
         (20..=400).contains(&s.size),

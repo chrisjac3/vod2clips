@@ -311,7 +311,12 @@ export const CATEGORIES: Category[] = [
       { id: 'resolve', fields: [p('resolve_export.enabled', bool)] },
       // No settings fields: TikTokCard keeps app keys and login in the credential store (#127).
       { id: 'tiktok', fields: [] },
-      { id: 'render', fields: [adv(p('encoder', select('auto', 'nvenc', 'libx264')))] },
+      {
+        id: 'render',
+        fields: [
+          adv(p('encoder', select('auto', 'nvenc', 'videotoolbox', 'qsv', 'amf', 'libx264'))),
+        ],
+      },
     ],
   },
 ];
