@@ -8,6 +8,11 @@ import { nav } from '../nav.svelte';
 import { queue } from '../vods/queue.svelte';
 import { wizard } from '../wizard/state.svelte';
 
+/** Opens a tab of the editor's side panel (#297); Audio shows once the selection is loaded. */
+async function openTab(user: ReturnType<typeof userEvent.setup>, name: 'Text' | 'Audio') {
+  await user.click(await screen.findByRole('tab', { name }));
+}
+
 const commands = new Map<string, (args?: Record<string, unknown>) => unknown>();
 
 vi.mock('@tauri-apps/api/core', () => ({
@@ -134,6 +139,39 @@ describe('clips gallery', () => {
     expect(screen.getByRole('dialog', { name: 'Clip title 1' })).toBeInTheDocument();
   });
 
+  it('lays the editor out as a workspace with monitor, timeline and tabs (#297)', async () => {
+    const user = userEvent.setup();
+    commands.set('settings_load', () => ({ config: { pipeline: {} } }));
+    commands.set('review_load', () => [
+      { start: 3725, end: 3755, hook: 'Hook 1', music: 'calm.mp3', words: [], sfx: [] },
+    ]);
+    render(App);
+    await user.click(await screen.findByRole('button', { name: 'Edit “Clip title 1”' }));
+    const trim = screen.getByRole('region', { name: 'Edit and render again' });
+    const monitor = within(trim).getByRole('group', { name: 'Live preview of the edited clip' });
+    const timeline = within(trim).getByRole('button', { name: 'Add cut' });
+    const tabs = within(trim).getByRole('tablist', { name: 'Editor panels' });
+    // Focus order: monitor, timeline, panel
+    expect(
+      monitor.compareDocumentPosition(timeline) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(timeline.compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    const clipTab = within(tabs).getByRole('tab', { name: 'Clip' });
+    expect(clipTab).toHaveAttribute('aria-selected', 'true');
+    expect(within(trim).getByRole('textbox', { name: 'Start in the VOD' })).toBeVisible();
+    expect(within(trim).getByRole('button', { name: 'Copy caption' })).toBeVisible();
+    await within(tabs).findByRole('tab', { name: 'Audio' });
+    clipTab.focus();
+    await user.keyboard('{ArrowRight}');
+    expect(within(tabs).getByRole('tab', { name: 'Text' })).toHaveFocus();
+    expect(within(trim).getByLabelText('Hook')).toHaveValue('Hook 1');
+    await user.keyboard('{ArrowRight}');
+    expect(within(trim).getByLabelText('Music')).toHaveValue('calm.mp3');
+    await user.keyboard('{ArrowRight}');
+    expect(clipTab).toHaveFocus();
+  });
+
   it('removes the music of a clip and renders it again (#223)', async () => {
     const user = userEvent.setup();
     const saved: unknown[] = [];
@@ -150,7 +188,8 @@ describe('clips gallery', () => {
     commands.set('jobs_render_clips', () => null);
     render(App);
     await user.click(await screen.findByRole('button', { name: 'Edit “Clip title 1”' }));
-    const select = await screen.findByLabelText('Music');
+    await openTab(user, 'Audio');
+    const select = screen.getByLabelText('Music');
     expect(select).toHaveValue('calm.mp3');
     const again = screen.getByRole('button', { name: 'Render again' });
     expect(again).toBeDisabled();
@@ -172,7 +211,8 @@ describe('clips gallery', () => {
     commands.set('jobs_render_clips', () => null);
     render(App);
     await user.click(await screen.findByRole('button', { name: 'Edit “Clip title 1”' }));
-    const slider = await screen.findByLabelText('Music volume');
+    await openTab(user, 'Audio');
+    const slider = screen.getByLabelText('Music volume');
     expect(slider).toHaveValue('-30');
     expect(screen.getByText('-30 LUFS (default)')).toBeVisible();
     await fireEvent.input(slider, { target: { value: '-22' } });
@@ -195,7 +235,7 @@ describe('clips gallery', () => {
     render(App);
     await user.click(await screen.findByRole('button', { name: 'Edit “Clip title 1”' }));
     const trim = screen.getByRole('region', { name: 'Edit and render again' });
-    await within(trim).findByLabelText('Music');
+    await within(trim).findByRole('tab', { name: 'Audio' });
     await user.click(within(trim).getByRole('button', { name: 'Add cut' }));
     const cutEnd = within(trim).getByRole('slider', { name: 'End of cut 1' });
     expect(within(trim).getByRole('slider', { name: 'Start of cut 1' })).toHaveAttribute(
@@ -236,7 +276,7 @@ describe('clips gallery', () => {
     render(App);
     await user.click(await screen.findByRole('button', { name: 'Edit “Clip title 1”' }));
     const trim = screen.getByRole('region', { name: 'Edit and render again' });
-    await within(trim).findByLabelText('Music');
+    await within(trim).findByRole('tab', { name: 'Audio' });
 
     const playhead = within(trim).getByRole('slider', { name: 'Playhead' });
     expect(playhead).toHaveAttribute('aria-valuenow', '3725');
@@ -307,7 +347,8 @@ describe('clips gallery', () => {
     await user.click(await screen.findByRole('button', { name: 'Edit “Clip title 1”' }));
     const trim = screen.getByRole('region', { name: 'Edit and render again' });
 
-    const listen = await within(trim).findByRole('button', { name: 'Listen to calm.mp3' });
+    await openTab(user, 'Audio');
+    const listen = within(trim).getByRole('button', { name: 'Listen to calm.mp3' });
     await user.click(listen);
     expect(played).toEqual([`asset://localhost/${encodeURIComponent('D:/assets/music/calm.mp3')}`]);
     await user.click(within(trim).getByRole('button', { name: 'Stop calm.mp3' }));
@@ -344,6 +385,7 @@ describe('clips gallery', () => {
     render(App);
     const open = await screen.findByRole('button', { name: 'Edit “Clip title 1”' });
     await user.click(open);
+    await openTab(user, 'Text');
     await user.type(screen.getByLabelText('Hook'), '!');
     await user.click(screen.getByRole('button', { name: 'Close' }));
     expect(screen.getByRole('alertdialog')).toHaveTextContent('have not been rendered');
@@ -357,6 +399,7 @@ describe('clips gallery', () => {
 
     // Edits that are queued are not lost: no question.
     await user.click(open);
+    await openTab(user, 'Text');
     await user.type(screen.getByLabelText('Hook'), '?');
     await user.click(screen.getByRole('button', { name: 'Render again' }));
     expect(await screen.findByText(/^Queued\./)).toBeVisible();
@@ -500,7 +543,9 @@ describe('clips gallery', () => {
     render(App);
     await user.click(await screen.findByRole('button', { name: 'Edit “Clip title 2”' }));
     const edit = screen.getByRole('region', { name: 'Edit and render again' });
-    const subtitles = await within(edit).findByLabelText('Subtitles');
+    await within(edit).findByRole('tab', { name: 'Audio' });
+    await openTab(user, 'Text');
+    const subtitles = within(edit).getByLabelText('Subtitles');
     expect(subtitles).toHaveValue('hello there chat friends');
     const words = within(edit).getByRole('group', { name: 'Subtitle preview' });
     expect(words).toHaveTextContent('HELLO THERE');
@@ -575,7 +620,9 @@ describe('clips gallery', () => {
     render(App);
     await user.click(await screen.findByRole('button', { name: 'Edit “Clip title 1”' }));
     const edit = screen.getByRole('region', { name: 'Edit and render again' });
-    const start = await within(edit).findByLabelText('Start of “there”');
+    await within(edit).findByRole('tab', { name: 'Audio' });
+    await openTab(user, 'Text');
+    const start = within(edit).getByLabelText('Start of “there”');
     expect(start).toHaveValue(1.5);
     expect(within(edit).queryByLabelText('Start of “chat”')).toBeNull(); // the next part
     const again = within(edit).getByRole('button', { name: 'Render again' });
@@ -685,9 +732,10 @@ describe('clips gallery', () => {
     render(App);
     await user.click(await screen.findByRole('button', { name: 'Edit “Clip title 1”' }));
     const trim = screen.getByRole('region', { name: 'Edit and render again' });
-    await within(trim).findByLabelText('Music');
+    await within(trim).findByRole('tab', { name: 'Audio' });
     const undo = within(trim).getByRole('button', { name: 'Undo' });
     expect(undo).toBeDisabled();
+    await openTab(user, 'Text');
 
     const hook = within(trim).getByLabelText('Hook');
     await user.type(hook, ' wow');
