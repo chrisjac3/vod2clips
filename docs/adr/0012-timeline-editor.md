@@ -1,6 +1,6 @@
 # 0012 Timeline editor: live preview in the webview, edit list in the selection
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-19
 - Issue: #294
 
@@ -27,7 +27,7 @@ Facts that shape the design:
 - H.264 (main profile), 480 px high, 30 fps, a keyframe every 0.5 s, AAC 128 kbit/s, MP4 with `+faststart`; about 1.2 Mbit/s, so about 9 MB per minute.
 - Covers the clip ±30 s, the part of the VOD the timeline shows and the clip can be extended into.
 - Made once with ffmpeg from the 480p section the editor fetches today, or from a local `vod.mp4` or `clip.mp4`.
-- Whether proxies are made after rendering and kept past the cleanup is open (question A below). Format and the on-demand path are the same either way.
+- Proxies are made after each clip is rendered and kept past the cleanup (decided 2026-12-19). A setting switches this off, and the settings show their disk usage with a button to delete them. Fetching on demand stays as the fallback for older clips and for clips extended past their proxy.
 - Disk space: a 60 s clip with its margins is 2 min, about 18 MB; 10 to 15 clips per VOD are about 180 to 270 MB; a 3 min clip about 36 MB.
 - Waveform and thumbnails are made in the webview from the proxy (Web Audio `decodeAudioData` into peaks, a second hidden video for the frames) and kept in memory per clip. No new pipeline files. Chat activity per second comes from the stored `chat.json` through a Rust command.
 
@@ -40,7 +40,7 @@ Facts that shape the design:
 - `start`, `end` and `removed` are still written, derived from `segments`, so older app versions and the Resolve and Premiere exports keep working.
 - A clip without `segments` renders exactly as today (CLAUDE.md rule 8). Tests compare the filter graph and the cut pieces of unedited clips before and after each change.
 - The core writes two read-only fields for the editor, both in VOD seconds: `layout_plan` (the automatic segments with normalized parameters) and `pause_cuts` (the suggested cuts).
-- Time order only: segments cannot be moved past each other or used twice. Words and sound effects stay anchored in VOD time, so there is one simple mapping from VOD time to output time. Reordering would need output-time anchors in a second version of the model (question C).
+- Time order only (decided 2026-12-19): segments cannot be moved past each other or used twice. Words and sound effects stay anchored in VOD time, so there is one simple mapping from VOD time to output time. Reordering would need output-time anchors in a second version of the model.
 - Contract: a new `protocol/v1/selection.schema.json` describes the clip fields that Rust (`review.rs`) and Python both read and write; tests in both languages validate the fixtures against it. `events.schema.json` changes only if proxies are made at render time (an optional `proxy` path on `clip_done`).
 
 ## Considered options
@@ -49,13 +49,14 @@ Facts that shape the design:
 - Sections on demand only: no disk space, but a wait and network on every open, and no editing once Twitch has deleted the VOD.
 - Free reordering of segments: more flexible, but subtitles, effects and hook would need output-time anchors and repeated source ranges, for little use with stream highlights.
 
-## Open questions (maintainer)
-- A: keep a proxy per clip after rendering (disk space) or fetch on demand only (waiting, network, impossible after Twitch deletes the VOD)?
-- B: editor as its own full-window view, or a large dialog as today?
-- C: allow reordering segments, or keep time order?
+## Maintainer decisions (2026-12-19)
+- Proxies are kept after rendering (section 2). This changes the cleanup stage, so it has its own issue (#299) and a setting to switch it off.
+- The editor becomes its own full-window view, not a dialog.
+- Segments stay in time order.
+- No stage 3 features for now (zoom/punch-in, stickers, bleep censoring, transitions, subtitle style presets, templates, other aspect ratios).
 
 ## Consequences
 - `render.py` and `main.py` honour `segments` with a layout per segment and the stored pause-cut decisions; facecam detection runs per kept segment where the layout is automatic.
 - Two implementations of the geometry, kept equal by shared tests.
-- Kept proxies cost disk space (estimate above).
+- Kept proxies cost disk space (estimate above); the cleanup stage keeps `proxy/` and still deletes video, audio and WAV.
 - With the stored plan, the monitor shows the real cut, pause cuts included.
