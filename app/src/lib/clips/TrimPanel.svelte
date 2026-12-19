@@ -3,7 +3,8 @@
   // with a live preview (#131), on a timeline with a player that plays the edit unrendered (#292).
   // The edits go into the VOD's selection, then only this clip is rendered; a deleted VOD is
   // fetched as a section only.
-  import { onMount } from 'svelte';
+  import { Redo2, Undo2 } from '@lucide/svelte';
+  import { onMount, untrack } from 'svelte';
 
   import {
     assetNames,
@@ -30,6 +31,7 @@
     wordsText,
   } from '../vods/review';
   import ClipMonitor from './ClipMonitor.svelte';
+  import { EditHistory } from './edit/history';
   import { listen } from './listen.svelte';
   import MusicSelect from './MusicSelect.svelte';
   import SfxList from './SfxList.svelte';
@@ -112,7 +114,79 @@
     } catch {
       stored = null; // the text fields stay hidden; the times can still be changed
     }
+    history.reset(snapshot());
+    ready = true;
   });
+
+  // Undo and redo (#296): every edit is a snapshot; a drag or typing in one field is one step.
+  const snapshot = () => ({
+    start,
+    end,
+    removed,
+    hook,
+    text,
+    timed,
+    hookY,
+    subtitleY,
+    music,
+    musicLufs,
+    effects,
+  });
+  type Snapshot = ReturnType<typeof snapshot>;
+  const history = new EditHistory<Snapshot>(snapshot());
+  let ready = $state(false);
+  let canUndo = $state(false);
+  let canRedo = $state(false);
+  let panel: HTMLElement | undefined = $state();
+  /** Counts pointer presses in the editor; a press is one step however far it drags. */
+  let press = 0;
+  let pressing = false;
+  /** Typing in one text field is one step until something else changes. */
+  const fieldIds = new WeakMap<Element, number>();
+  let fields = 0;
+
+  function group(): string | undefined {
+    if (pressing) return `press ${press}`;
+    const el = document.activeElement;
+    if (!isTextField(el)) return undefined;
+    if (!fieldIds.has(el)) fieldIds.set(el, ++fields);
+    return `field ${fieldIds.get(el)}`;
+  }
+
+  /** The panel's own events; listened for on the window so the section stays a plain region. */
+  const inPanel = (e: Event) => e.target instanceof Node && !!panel?.contains(e.target);
+
+  function isTextField(el: Element | null | undefined): el is HTMLElement {
+    if (el instanceof HTMLTextAreaElement) return true;
+    return el instanceof HTMLInputElement && ['text', 'search', ''].includes(el.type);
+  }
+
+  $effect(() => {
+    const now = snapshot();
+    if (!ready) return;
+    untrack(() => {
+      history.record(now, group());
+      canUndo = history.canUndo;
+      canRedo = history.canRedo;
+    });
+  });
+
+  function restore(s: Snapshot | null) {
+    if (!s) return;
+    ({ start, end, removed, hook, text, timed, hookY, subtitleY, music, musicLufs, effects } = s);
+    canUndo = history.canUndo;
+    canRedo = history.canRedo;
+  }
+
+  function shortcut(e: KeyboardEvent) {
+    if (!inPanel(e) || !(e.ctrlKey || e.metaKey) || e.altKey) return;
+    if (isTextField(e.target as Element)) return; // the field's own undo
+    const key = e.key.toLowerCase();
+    if (key === 'z' && !e.shiftKey) restore(history.undo());
+    else if (key === 'y' || (key === 'z' && e.shiftKey)) restore(history.redo());
+    else return;
+    e.preventDefault();
+  }
 
   const subtitles = $derived((pipeline['subtitles'] ?? {}) as Record<string, unknown>);
   const title = $derived((pipeline['title_overlay'] ?? {}) as Record<string, unknown>);
@@ -285,8 +359,45 @@
   }
 </script>
 
-<section aria-labelledby="trim-title" class="border-line flex flex-col gap-3 border-t pt-3">
-  <h3 id="trim-title" class="text-fg text-sm font-medium">{t('clips.edit.title')}</h3>
+<svelte:window
+  onkeydown={shortcut}
+  onpointerdowncapture={(e) => {
+    if (!inPanel(e)) return;
+    press += 1;
+    pressing = true;
+  }}
+  onpointerup={() => (pressing = false)}
+  onpointercancel={() => (pressing = false)}
+/>
+
+<section
+  bind:this={panel}
+  aria-labelledby="trim-title"
+  class="border-line flex flex-col gap-3 border-t pt-3"
+>
+  <div class="flex items-center gap-2">
+    <h3 id="trim-title" class="text-fg text-sm font-medium">{t('clips.edit.title')}</h3>
+    <button
+      type="button"
+      class="btn-secondary ml-auto px-2"
+      aria-label={t('clips.edit.undo')}
+      title={t('clips.edit.undo_keys')}
+      disabled={!canUndo}
+      onclick={() => restore(history.undo())}
+    >
+      <Undo2 size={14} aria-hidden="true" />
+    </button>
+    <button
+      type="button"
+      class="btn-secondary px-2"
+      aria-label={t('clips.edit.redo')}
+      title={t('clips.edit.redo_keys')}
+      disabled={!canRedo}
+      onclick={() => restore(history.redo())}
+    >
+      <Redo2 size={14} aria-hidden="true" />
+    </button>
+  </div>
   <div class="flex flex-wrap items-start gap-4">
     <ClipMonitor
       vodId={clip.vod_id}
