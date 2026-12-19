@@ -37,7 +37,8 @@
     offLabel: string;
     /** Width of a line in px at a font size; null where text cannot be measured. */
     measure?: (line: string, size: number, font: string) => number | null;
-    /** A frame of a clip (`data:` URL) to draw on instead of the plain background (#165). */
+    /** A frame of a clip (`data:` URL) to draw on instead of the plain background (#165); `transparent`
+     * over the editor's live preview (#292). */
     background?: string | null;
     /** Centre of the hook moved by hand (#225), in px of the 1920 px frame; null follows the seam. */
     y?: number | null;
@@ -122,9 +123,11 @@
     role={moveLabel && !off ? 'group' : 'img'}
     aria-label={off ? `${label}: ${offLabel}` : label}
     class="relative overflow-hidden rounded-lg"
-    style="width: {WIDTH}px; height: {WIDTH * (16 / 9)}px; background: {background
-      ? `center / cover no-repeat url('${background}')`
-      : `linear-gradient(#2a2f3a 0 ${splitHeight * scale}px, #1b4b3a ${splitHeight * scale}px 100%)`};"
+    style="width: {WIDTH}px; height: {WIDTH * (16 / 9)}px; background: {background === 'transparent'
+      ? 'transparent'
+      : background
+        ? `center / cover no-repeat url('${background}')`
+        : `linear-gradient(#2a2f3a 0 ${splitHeight * scale}px, #1b4b3a ${splitHeight * scale}px 100%)`};"
   >
     {#if off}
       <span
