@@ -48,6 +48,24 @@ fn duration(file: &Path) -> f64 {
         .expect("duration")
 }
 
+fn size(file: &Path) -> String {
+    let out = Command::new("ffprobe")
+        .args([
+            "-v",
+            "error",
+            "-select_streams",
+            "v:0",
+            "-show_entries",
+            "stream=width,height",
+            "-of",
+            "csv=s=x:p=0",
+        ])
+        .arg(file)
+        .output()
+        .expect("ffprobe on PATH");
+    String::from_utf8_lossy(&out.stdout).trim().to_string()
+}
+
 fn write_json(path: &Path, value: &serde_json::Value) {
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(path, serde_json::to_vec_pretty(value).unwrap()).unwrap();
@@ -236,6 +254,11 @@ fn assert_outputs(events: &[Envelope], root: &Path) {
                 (got - (end - start)).abs() <= 0.2,
                 "{file}: {got:.2} s, expected {:.2} s",
                 end - start
+            );
+            assert_eq!(
+                size(Path::new(file)),
+                "1080x1920",
+                "{file}: vertical full HD"
             );
         }
     }
