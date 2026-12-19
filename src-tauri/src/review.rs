@@ -350,6 +350,8 @@ fn round2(x: f64) -> f64 {
     (x * 100.0).round() / 100.0
 }
 
+pub mod proxy;
+
 #[cfg(test)]
 mod tests;
 

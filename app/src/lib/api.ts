@@ -488,6 +488,10 @@ export const reviewApi = {
   /** Where to play clip `number` (1-based) from (#169); may download a 480p section first. */
   preview: (vodId: string, number: number, start: number, end: number) =>
     invoke<ClipPreview>('review_preview', { vodId, number, start, end }),
+  /** The editor's proxy of clip `number` for `start`–`end` (#298): made for quick seeking, from
+   * the local video or a 480p section downloaded first. */
+  proxy: (vodId: string, number: number, start: number, end: number) =>
+    invoke<ClipPreview>('review_proxy', { vodId, number, start, end }),
 };
 
 /** A font installed on the computer (#162). */

@@ -79,7 +79,7 @@
     const from = Math.max(0, Math.min(range.from, start));
     const to = Math.max(range.to, end);
     try {
-      const p = await reviewApi.preview(vodId, index, from, to);
+      const p = await reviewApi.proxy(vodId, index, from, to);
       source = { src: convertFileSrc(p.file), offset: from - p.start, from, to };
     } catch (e) {
       error = errorText(e);

@@ -552,6 +552,7 @@ export function installDevMocks() {
       case 'review_save':
         return null;
       case 'review_preview':
+      case 'review_proxy':
         // A section from Twitch takes a few seconds; the file does not exist in the browser
         return new Promise((resolve) =>
           setTimeout(

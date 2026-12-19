@@ -229,9 +229,9 @@ describe('clips gallery', () => {
     commands.set('review_load', () => [
       { start: 3725, end: 3755, hook: 'Hook 1', music: '', words: [], sfx: [] },
     ]);
-    commands.set('review_preview', (args) => {
+    commands.set('review_proxy', (args) => {
       asked.push(args);
-      return { file: 'D:/data/7/preview/01_3692_3788.mp4', start: 3, end: 99 };
+      return { file: 'D:/data/7/proxy/01_3695_3785.mp4', start: 0, end: 90 };
     });
     render(App);
     await user.click(await screen.findByRole('button', { name: 'Edit “Clip title 1”' }));
@@ -255,7 +255,7 @@ describe('clips gallery', () => {
     expect(asked).toEqual([{ vodId: '7', number: 1, start: 3695, end: 3785 }]);
     expect(monitor.querySelector('video')).toHaveAttribute(
       'src',
-      `asset://localhost/${encodeURIComponent('D:/data/7/preview/01_3692_3788.mp4')}`,
+      `asset://localhost/${encodeURIComponent('D:/data/7/proxy/01_3695_3785.mp4')}`,
     );
     expect(within(trim).getByRole('button', { name: 'Play' })).toBeEnabled();
     expect(within(trim).getByText('0:05.0 / 0:28.0')).toBeInTheDocument();
