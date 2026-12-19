@@ -653,11 +653,51 @@ describe('clips gallery', () => {
     await fireEvent.pointerUp(strip, { pointerId: 3 });
     expect(start).toHaveAttribute('aria-valuenow', '3720');
 
-    await user.click(within(trim).getByRole('button', { name: 'Undo' }));
+    await user.click(within(trim).getByRole('button', { name: 'Reset' }));
     start.focus();
     await user.keyboard('{ArrowRight}{Shift>}{ArrowRight}{/Shift}');
     expect(start).toHaveAttribute('aria-valuenow', '3731');
     expect(within(trim).getByText('Length 24 s')).toBeInTheDocument();
+
+    // Undo and redo (#296): each key press is a step, a drag is one step however far it goes,
+    // and the reset can be undone too.
+    await user.keyboard('{Control>}z{/Control}');
+    expect(start).toHaveAttribute('aria-valuenow', '3726');
+    await user.keyboard('{Control>}z{/Control}{Control>}z{/Control}');
+    expect(start).toHaveAttribute('aria-valuenow', '3720');
+    expect(end).toHaveAttribute('aria-valuenow', '3765.5');
+    await user.click(within(trim).getByRole('button', { name: 'Undo' }));
+    expect(start).toHaveAttribute('aria-valuenow', '3764.5');
+    await user.keyboard('{Control>}y{/Control}');
+    expect(start).toHaveAttribute('aria-valuenow', '3720');
+    await user.keyboard('{Control>}{Shift>}z{/Shift}{/Control}');
+    expect(start).toHaveAttribute('aria-valuenow', '3725');
+    expect(end).toHaveAttribute('aria-valuenow', '3755');
+  });
+
+  it('keeps the native undo in text fields and joins typing into one step (#296)', async () => {
+    const user = userEvent.setup();
+    commands.set('settings_load', () => ({ config: { pipeline: {} } }));
+    commands.set('assets_list', () => ({ dir: '', active_overlay: '', files: [] }));
+    commands.set('review_load', () => [
+      { start: 3725, end: 3755, hook: 'Hook 1', music: '', words: [], sfx: [] },
+    ]);
+    render(App);
+    await user.click(await screen.findByRole('button', { name: 'Edit “Clip title 1”' }));
+    const trim = screen.getByRole('region', { name: 'Edit and render again' });
+    await within(trim).findByLabelText('Music');
+    const undo = within(trim).getByRole('button', { name: 'Undo' });
+    expect(undo).toBeDisabled();
+
+    const hook = within(trim).getByLabelText('Hook');
+    await user.type(hook, ' wow');
+    await user.keyboard('{Control>}z{/Control}'); // the field's own undo, not the editor's
+    expect(hook).toHaveValue('Hook 1 wow');
+    await user.click(undo);
+    expect(hook).toHaveValue('Hook 1');
+    expect(undo).toBeDisabled();
+    await user.click(within(trim).getByRole('button', { name: 'Redo' }));
+    expect(hook).toHaveValue('Hook 1 wow');
   });
 
   it('says why there are no clips yet when a VOD waits for its review (#168)', async () => {
