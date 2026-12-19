@@ -363,6 +363,11 @@ describe('clips gallery', () => {
     expect(players[0]?.volume).toBeCloseTo(10 ** (-6 / 20));
     await user.click(within(trim).getByRole('button', { name: 'Stop calm.mp3' }));
     expect(played.at(-1)).toBe('pause');
+    // Leaving the Audio tab stops the track (#297)
+    await user.click(within(trim).getByRole('button', { name: 'Listen to calm.mp3' }));
+    await openTab(user, 'Text');
+    expect(played.at(-1)).toBe('pause');
+    await openTab(user, 'Audio');
 
     await user.selectOptions(within(trim).getByLabelText('Sound effect'), 'ding.wav');
     await user.click(within(trim).getByRole('button', { name: 'Add sound effect' }));

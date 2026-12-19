@@ -309,8 +309,12 @@
   const note = $derived(
     limits?.max && length > limits.max ? t('clips.trim.long', { max: limits.max }) : '',
   );
-  // Closing the editor stops a track that is playing
+  // Closing the editor stops a track that is playing; so does leaving the Audio tab, whose stop
+  // button goes away with it.
   $effect(() => () => listen.stop());
+  $effect(() => {
+    if (tab !== 'audio') untrack(() => listen.stop());
+  });
 
   function nudge(edge: 'start' | 'end', by: number) {
     if (edge === 'start') start = Math.max(0, round1(start + by));
