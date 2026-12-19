@@ -1,0 +1,285 @@
+<script lang="ts">
+  // The edited clip played live, without rendering (#292): the source section drawn in the
+  // vertical layout from the settings, skipping the ranges cut out, with the chosen music and
+  // the hook and subtitles laid over it. Approximate on purpose: no per-VOD facecam detection,
+  // no ducking, no sound effects.
+  import { convertFileSrc } from '@tauri-apps/api/core';
+  import { Pause, Play, SkipBack } from '@lucide/svelte';
+  import type { Snippet } from 'svelte';
+
+  import { errorText, reviewApi } from '../api';
+  import { t } from '../i18n/index.svelte';
+
+  let {
+    vodId,
+    index,
+    start,
+    end,
+    cuts,
+    range,
+    pipeline,
+    music = null,
+    volume = 1,
+    playhead = $bindable(),
+    playing = $bindable(false),
+    children,
+  }: {
+    vodId: string;
+    /** 1-based clip number in the VOD's selection. */
+    index: number;
+    start: number;
+    end: number;
+    /** Ranges cut out inside the clip, sorted; playback jumps over them. */
+    cuts: [number, number][];
+    /** The part of the VOD the timeline shows; loaded as one section. */
+    range: { from: number; to: number };
+    pipeline: Record<string, unknown>;
+    /** The music file to play along, or null. */
+    music?: string | null;
+    /** Music volume, 0–1. */
+    volume?: number;
+    /** VOD seconds. */
+    playhead: number;
+    playing?: boolean;
+    /** Hook and subtitles, drawn over the video. */
+    children?: Snippet;
+  } = $props();
+
+  /** The canvas is the 1080×1920 frame at a quarter of its size. */
+  const CW = 270;
+  const CH = 480;
+  const S = CW / 1080;
+
+  let video = $state<HTMLVideoElement>();
+  let audio = $state<HTMLAudioElement>();
+  let canvas = $state<HTMLCanvasElement>();
+  /** The loaded section: its file, the VOD second at its time 0, and the VOD range it covers. */
+  let source = $state<{ src: string; offset: number; from: number; to: number } | null>(null);
+  let loading = $state(false);
+  let error = $state('');
+  let raf = 0;
+
+  const stale = $derived(!!source && (start < source.from || end > source.to));
+  const cutTotal = (until: number) =>
+    cuts.reduce((n, [a, b]) => n + Math.max(0, Math.min(b, until) - a), 0);
+  /** Seconds into the rendered clip for a VOD second. */
+  const outTime = (s: number) => Math.max(0, s - start - cutTotal(s));
+  const clock = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
+
+  const layout = $derived.by(() => {
+    const l = String(pipeline['layout'] ?? 'auto');
+    if (l === 'split' || l === 'crop' || l === 'blur') return l;
+    const camera = (pipeline['camera'] ?? {}) as Record<string, unknown>;
+    return camera['source'] === 'none' ? 'blur' : 'split';
+  });
+
+  async function load() {
+    loading = true;
+    error = '';
+    const from = Math.max(0, Math.min(range.from, start));
+    const to = Math.max(range.to, end);
+    try {
+      const p = await reviewApi.preview(vodId, index, from, to);
+      source = { src: convertFileSrc(p.file), offset: from - p.start, from, to };
+    } catch (e) {
+      error = errorText(e);
+    } finally {
+      loading = false;
+    }
+  }
+
+  type Box = [number, number, number, number];
+  /** Draws `sw`×`sh` of the video at (`sx`, `sy`) into the box, cropped to the box's shape. */
+  function cover(
+    ctx: CanvasRenderingContext2D,
+    v: HTMLVideoElement,
+    [sx, sy, sw, sh]: Box,
+    [dx, dy, dw, dh]: Box,
+  ) {
+    const r = dw / dh;
+    if (sw / sh > r) {
+      sx += (sw - sh * r) / 2;
+      sw = sh * r;
+    } else {
+      sy += (sh - sw / r) / 2;
+      sh = sw / r;
+    }
+    ctx.drawImage(v, sx, sy, sw, sh, dx, dy, dw, dh);
+  }
+
+  /** The current frame in the layout, as `render._chain` builds it. */
+  function draw() {
+    const v = video;
+    const ctx = canvas?.getContext('2d');
+    if (!v || !ctx || v.readyState < 2 || !v.videoWidth) return;
+    const [vw, vh] = [v.videoWidth, v.videoHeight];
+    ctx.filter = 'none';
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, CW, CH);
+    if (layout === 'split') {
+      // The facecam rectangle is in pixels of the 1920 px wide VOD.
+      const k = vw / 1920;
+      const fc = (pipeline['facecam'] ?? { x: 1440, y: 0, w: 480, h: 270 }) as Record<
+        string,
+        number
+      >;
+      const camH = Number(pipeline['split_cam_height'] ?? 620) * S;
+      const cam: Box = [fc['x'] ?? 0, fc['y'] ?? 0, fc['w'] ?? 0, fc['h'] ?? 0];
+      cover(ctx, v, cam.map((n) => n * k) as Box, [0, 0, CW, camH]);
+      cover(ctx, v, [0, 0, vw, vh], [0, camH, CW, CH - camH]);
+    } else if (layout === 'crop') {
+      const sw = (vh * CW) / CH;
+      const cx = Number(pipeline['crop_center_x'] ?? 0.5);
+      ctx.drawImage(v, Math.min(Math.max(vw * cx - sw / 2, 0), vw - sw), 0, sw, vh, 0, 0, CW, CH);
+    } else {
+      ctx.filter = 'blur(8px) brightness(0.9)';
+      cover(ctx, v, [0, 0, vw, vh], [0, 0, CW, CH]);
+      ctx.filter = 'none';
+      const fw = CW * Number(pipeline['blur_fg_zoom'] ?? 1.25);
+      const sw = Math.min(vw, (vw * CW) / fw);
+      const [dw, dh] = [(sw * fw) / vw, (fw * vh) / vw];
+      ctx.drawImage(v, (vw - sw) / 2, 0, sw, vh, (CW - dw) / 2, (CH - dh) / 2, dw, dh);
+    }
+  }
+
+  function tick() {
+    const v = video;
+    if (!v || !source || !playing) return;
+    let at = source.offset + v.currentTime;
+    const cut = cuts.find(([a, b]) => at >= a && at < b);
+    if (cut) {
+      v.currentTime = cut[1] - source.offset;
+      at = cut[1];
+    }
+    if (at >= end) {
+      pause();
+      playhead = end;
+    } else {
+      playhead = at;
+    }
+    draw();
+    if (playing) raf = requestAnimationFrame(tick);
+  }
+
+  async function play() {
+    const v = video;
+    if (!v || !source) return;
+    if (playhead < start || playhead >= end - 0.05) playhead = start;
+    v.currentTime = playhead - source.offset;
+    if (audio) {
+      audio.currentTime = outTime(playhead);
+      audio.volume = volume;
+    }
+    try {
+      await v.play();
+      void audio?.play().catch(() => {}); // the clip still plays without its music
+      playing = true;
+      raf = requestAnimationFrame(tick);
+    } catch (e) {
+      error = errorText(e);
+    }
+  }
+
+  function pause() {
+    cancelAnimationFrame(raf);
+    video?.pause();
+    audio?.pause();
+    playing = false;
+  }
+
+  // A move of the playhead by hand shows that frame, and while playing goes on from there; the
+  // playback's own small steps are not moves.
+  $effect(() => {
+    const v = video;
+    const at = playhead;
+    if (!v || !source) return;
+    const time = at - source.offset;
+    if (Math.abs(v.currentTime - time) > (playing ? 0.3 : 0.04)) {
+      v.currentTime = time;
+      if (audio) audio.currentTime = outTime(at);
+    } else if (!playing) draw();
+  });
+  $effect(() => {
+    if (audio) audio.volume = volume;
+  });
+  // Closing the editor stops playback.
+  $effect(() => () => pause());
+</script>
+
+<div class="flex flex-col items-center gap-2">
+  <div
+    role="group"
+    aria-label={t('clips.monitor.label')}
+    class="relative overflow-hidden rounded-lg bg-black"
+    style:width="{CW}px"
+    style:height="{CH}px"
+  >
+    <canvas bind:this={canvas} width={CW} height={CH} class="absolute inset-0"></canvas>
+    {#if source}
+      <div
+        class="pointer-events-none absolute top-0 left-0"
+        style:zoom={CW / 216}
+        aria-hidden="true"
+      >
+        {@render children?.()}
+      </div>
+      <!-- svelte-ignore a11y_media_has_caption (the subtitles are drawn over it) -->
+      <video
+        bind:this={video}
+        src={source.src}
+        preload="auto"
+        playsinline
+        class="pointer-events-none absolute h-px w-px opacity-0"
+        onloadedmetadata={() => {
+          if (video && source) video.currentTime = playhead - source.offset;
+        }}
+        onseeked={draw}
+      ></video>
+      {#if music}
+        <audio bind:this={audio} src={convertFileSrc(music)} preload="auto"></audio>
+      {/if}
+    {/if}
+    {#if !source || stale}
+      <div
+        class="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/70 p-4 text-center text-xs text-white"
+      >
+        <p>{t(stale ? 'clips.monitor.stale' : 'clips.monitor.hint')}</p>
+        <button type="button" class="btn-primary" disabled={loading} onclick={load}>
+          {t(loading ? 'clips.monitor.loading' : 'clips.monitor.load')}
+        </button>
+        {#if error}
+          <p role="alert" class="text-danger break-words">{error}</p>
+        {/if}
+      </div>
+    {/if}
+  </div>
+  <div class="flex items-center gap-2 text-xs">
+    <button
+      type="button"
+      class="btn-secondary px-2"
+      aria-label={t('clips.monitor.to_start')}
+      disabled={!source}
+      onclick={() => {
+        pause();
+        playhead = start;
+      }}
+    >
+      <SkipBack size={14} aria-hidden="true" />
+    </button>
+    <button
+      type="button"
+      class="btn-primary px-3"
+      aria-label={t(playing ? 'clips.monitor.pause' : 'clips.monitor.play')}
+      disabled={!source || stale}
+      onclick={() => (playing ? pause() : play())}
+    >
+      {#if playing}<Pause size={14} aria-hidden="true" />{:else}<Play
+          size={14}
+          aria-hidden="true"
+        />{/if}
+    </button>
+    <span class="text-fg-muted font-mono tabular-nums">
+      {clock(outTime(Math.min(Math.max(playhead, start), end)))} / {clock(outTime(end))}
+    </span>
+  </div>
+</div>

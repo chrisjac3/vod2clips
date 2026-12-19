@@ -219,6 +219,12 @@ fn a_preview_plays_the_local_vod_or_a_section_around_the_clip() {
         "already fetched"
     );
 
+    std::fs::write(dir.path().join("clip.mp4"), b"video").unwrap();
+    assert_eq!(
+        preview(dir.path(), 1, 2.0, 9.0).unwrap().file,
+        dir.path().join("clip.mp4"),
+        "a Twitch clip plays its own file (#292)"
+    );
     std::fs::write(dir.path().join("vod.mp4"), b"video").unwrap();
     let local = preview(dir.path(), 2, 20.5, 30.0).unwrap();
     assert_eq!(local.file, dir.path().join("vod.mp4"));

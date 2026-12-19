@@ -370,7 +370,8 @@ pub struct Preview {
 }
 
 /// The preview of clip `number` (1-based) of the VOD in `dir`, for the times shown in the review
-/// (maybe not saved yet): the local `vod.mp4` if there is one, otherwise a section with
+/// (maybe not saved yet): the local `vod.mp4` (a Twitch clip's `clip.mp4`, #292) if there is one,
+/// otherwise a section with
 /// [`PREVIEW_MARGIN`] around the clip in `preview/`.
 ///
 /// # Errors
@@ -380,8 +381,11 @@ pub fn preview(dir: &Path, number: usize, start: f64, end: f64) -> Result<Previe
     if !finite || start < 0.0 || end <= start || end - start > MAX_CLIP_SECONDS {
         return Err("the end must be after the start".into());
     }
-    let vod = dir.join("vod.mp4");
-    if std::fs::metadata(&vod).is_ok_and(|m| m.len() > 0) {
+    let local = ["vod.mp4", "clip.mp4"]
+        .map(|name| dir.join(name))
+        .into_iter()
+        .find(|f| std::fs::metadata(f).is_ok_and(|m| m.len() > 0));
+    if let Some(vod) = local {
         return Ok(Preview {
             file: vod,
             start,

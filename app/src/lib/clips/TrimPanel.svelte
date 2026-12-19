@@ -1,7 +1,8 @@
 <script lang="ts">
   // Edit a finished clip and render it again: its times (#128, #172), its hook and its subtitles
-  // with a live preview (#131). The edits go into the VOD's selection, then only this clip is
-  // rendered; a deleted VOD is fetched as a section only.
+  // with a live preview (#131), on a timeline with a player that plays the edit unrendered (#292).
+  // The edits go into the VOD's selection, then only this clip is rendered; a deleted VOD is
+  // fetched as a section only.
   import { onMount } from 'svelte';
 
   import {
@@ -28,6 +29,7 @@
     subtitleChunks,
     wordsText,
   } from '../vods/review';
+  import ClipMonitor from './ClipMonitor.svelte';
   import { listen } from './listen.svelte';
   import MusicSelect from './MusicSelect.svelte';
   import SfxList from './SfxList.svelte';
@@ -65,8 +67,10 @@
   /** The subtitle words with their edited times; a change of the text comes on top. */
   let timed = $state.raw<ReviewWord[]>([]);
   let pipeline = $state<Record<string, unknown>>({});
-  /** Which chunk of the subtitles the preview shows. */
-  let chunk = $state(0);
+  /** Where the timeline's playhead is, in VOD seconds; the previews show the moment there. */
+  // svelte-ignore state_referenced_locally
+  let playhead = $state(clip.start);
+  let playing = $state(false);
   /** The music as chosen here (#223); starts as stored. */
   let music = $state({ name: '', none: false });
   /** The clip's own music loudness (#260); null takes the setting. */
@@ -123,7 +127,15 @@
   const chunks = $derived(
     subtitleChunks(words, Math.max(1, Number(subtitles['words_per_chunk'] ?? 2))),
   );
-  const shownChunk = $derived(Math.min(chunk, Math.max(0, chunks.length - 1)));
+  /** The part of the subtitles at the playhead, else the last one before it. */
+  const shownChunk = $derived(
+    chunks.reduce((n, c, i) => ((c[0]?.start ?? 0) <= playhead ? i : n), 0),
+  );
+  /** The part shown in the live preview: none between parts. */
+  const liveChunk = $derived(
+    chunks.find((c) => playhead >= (c[0]?.start ?? 0) && playhead < (c.at(-1)?.end ?? 0) + 0.15),
+  );
+  const goToChunk = (n: number) => (playhead = chunks[n]?.[0]?.start ?? playhead);
   /** Index of the first word of the shown chunk. */
   const firstWord = $derived(chunks.slice(0, shownChunk).reduce((n, c) => n + c.length, 0));
   const defaultLufs = $derived(
@@ -229,13 +241,7 @@
     useWords(moveWord(words, i, edge, start + input.valueAsNumber, { start, end }));
     input.value = fromStart(words[i]?.[edge] ?? start);
     // A new pause can put the word into another part: keep showing the word.
-    for (let c = 0, n = 0; c < chunks.length; c++) {
-      n += chunks[c]?.length ?? 0;
-      if (i < n) {
-        chunk = c;
-        break;
-      }
-    }
+    playhead = words[i]?.start ?? playhead;
   }
   const fromStart = (seconds: number) => (seconds - start).toFixed(2);
 
@@ -281,73 +287,125 @@
 
 <section aria-labelledby="trim-title" class="border-line flex flex-col gap-3 border-t pt-3">
   <h3 id="trim-title" class="text-fg text-sm font-medium">{t('clips.edit.title')}</h3>
+  <div class="flex flex-wrap items-start gap-4">
+    <ClipMonitor
+      vodId={clip.vod_id}
+      index={clip.index}
+      {start}
+      {end}
+      cuts={cutsInside}
+      range={{ from: Math.max(0, clip.start - 30), to: sourceEnd ?? clip.end + 30 }}
+      {pipeline}
+      music={music.none ? null : (paths[music.name] ?? null)}
+      volume={Math.min(1, 10 ** (((musicLufs ?? defaultLufs) + 14) / 20))}
+      bind:playhead
+      bind:playing
+    >
+      <div class="relative">
+        <HookPreview
+          {title}
+          {splitHeight}
+          family={previewFonts.css(hookFont)}
+          text={hook.trim()}
+          label=""
+          offLabel=""
+          background="transparent"
+          y={hookY}
+        />
+        {#if liveChunk}
+          <div class="absolute inset-0">
+            <SubtitlePreview
+              {subtitles}
+              {splitHeight}
+              family={previewFonts.css(subtitleFont)}
+              sample={wordsText(liveChunk)}
+              label=""
+              offLabel=""
+              background="transparent"
+              y={subtitleY}
+            />
+          </div>
+        {/if}
+      </div>
+    </ClipMonitor>
+    <div class="flex min-w-0 flex-1 flex-col gap-3">
+      <p class="text-fg-muted text-xs">{t('clips.trim.drag')}</p>
+      <div class="flex flex-wrap gap-x-8 gap-y-3">
+        {#each [{ edge: 'start', label: t(sourceEnd === undefined ? 'clips.trim.start' : 'clips.trim.start_clip'), text: startText }, { edge: 'end', label: t(sourceEnd === undefined ? 'clips.trim.end' : 'clips.trim.end_clip'), text: endText }] as row (row.edge)}
+          {@const edge = row.edge as 'start' | 'end'}
+          <div class="flex flex-col gap-1">
+            <label class="text-fg-muted text-xs" for="trim-{edge}">{row.label}</label>
+            <div class="flex items-center gap-1">
+              <button
+                type="button"
+                class="btn-secondary px-2"
+                aria-label={t('clips.trim.earlier', { what: row.label, s: 5 })}
+                onclick={() => nudge(edge, -5)}
+              >
+                −5
+              </button>
+              <button
+                type="button"
+                class="btn-secondary px-2"
+                aria-label={t('clips.trim.earlier', { what: row.label, s: 1 })}
+                onclick={() => nudge(edge, -1)}
+              >
+                −1
+              </button>
+              <input
+                id="trim-{edge}"
+                class="input w-24 px-1 text-center font-mono text-sm"
+                value={row.text}
+                onchange={(e) => typed(edge, e.currentTarget.value)}
+              />
+              <button
+                type="button"
+                class="btn-secondary px-2"
+                aria-label={t('clips.trim.later', { what: row.label, s: 1 })}
+                onclick={() => nudge(edge, 1)}
+              >
+                +1
+              </button>
+              <button
+                type="button"
+                class="btn-secondary px-2"
+                aria-label={t('clips.trim.later', { what: row.label, s: 5 })}
+                onclick={() => nudge(edge, 5)}
+              >
+                +5
+              </button>
+            </div>
+          </div>
+        {/each}
+      </div>
+      <p class="text-fg-muted text-xs tabular-nums">
+        {cutsInside.length
+          ? t('clips.trim.length_cut', { s: length, cut: cutLength })
+          : t('clips.trim.length', { s: length })}
+      </p>
+      {#if problem}
+        <p role="alert" class="text-danger text-xs">{problem}</p>
+      {:else if note}
+        <p class="text-fg-muted text-xs">{note}</p>
+      {/if}
+    </div>
+  </div>
   <TrimTimeline
     bind:start
     bind:end
     bind:removed
+    bind:playhead
     original={clip}
     length={sourceEnd}
     invalid={!!problem}
+    chunks={chunks.map((c) => ({
+      start: c[0]?.start ?? 0,
+      end: c.at(-1)?.end ?? 0,
+      text: wordsText(c),
+    }))}
+    music={music.none ? '' : music.name}
+    sfx={effects.map((e) => start + e.at)}
   />
-  <p class="text-fg-muted text-xs">{t('clips.trim.drag')}</p>
-  <div class="flex flex-wrap gap-x-8 gap-y-3">
-    {#each [{ edge: 'start', label: t(sourceEnd === undefined ? 'clips.trim.start' : 'clips.trim.start_clip'), text: startText }, { edge: 'end', label: t(sourceEnd === undefined ? 'clips.trim.end' : 'clips.trim.end_clip'), text: endText }] as row (row.edge)}
-      {@const edge = row.edge as 'start' | 'end'}
-      <div class="flex flex-col gap-1">
-        <label class="text-fg-muted text-xs" for="trim-{edge}">{row.label}</label>
-        <div class="flex items-center gap-1">
-          <button
-            type="button"
-            class="btn-secondary px-2"
-            aria-label={t('clips.trim.earlier', { what: row.label, s: 5 })}
-            onclick={() => nudge(edge, -5)}
-          >
-            −5
-          </button>
-          <button
-            type="button"
-            class="btn-secondary px-2"
-            aria-label={t('clips.trim.earlier', { what: row.label, s: 1 })}
-            onclick={() => nudge(edge, -1)}
-          >
-            −1
-          </button>
-          <input
-            id="trim-{edge}"
-            class="input w-24 px-1 text-center font-mono text-sm"
-            value={row.text}
-            onchange={(e) => typed(edge, e.currentTarget.value)}
-          />
-          <button
-            type="button"
-            class="btn-secondary px-2"
-            aria-label={t('clips.trim.later', { what: row.label, s: 1 })}
-            onclick={() => nudge(edge, 1)}
-          >
-            +1
-          </button>
-          <button
-            type="button"
-            class="btn-secondary px-2"
-            aria-label={t('clips.trim.later', { what: row.label, s: 5 })}
-            onclick={() => nudge(edge, 5)}
-          >
-            +5
-          </button>
-        </div>
-      </div>
-    {/each}
-  </div>
-  <p class="text-fg-muted text-xs tabular-nums">
-    {cutsInside.length
-      ? t('clips.trim.length_cut', { s: length, cut: cutLength })
-      : t('clips.trim.length', { s: length })}
-  </p>
-  {#if problem}
-    <p role="alert" class="text-danger text-xs">{problem}</p>
-  {:else if note}
-    <p class="text-fg-muted text-xs">{note}</p>
-  {/if}
 
   <label class="flex flex-col gap-1 text-xs">
     <span class="text-fg-muted">{t('clips.edit.hook')}</span>
@@ -439,7 +497,7 @@
             class="btn-secondary px-2"
             aria-label={t('clips.edit.chunk_prev')}
             disabled={shownChunk === 0}
-            onclick={() => (chunk = shownChunk - 1)}
+            onclick={() => goToChunk(shownChunk - 1)}
           >
             ‹
           </button>
@@ -451,7 +509,7 @@
             class="btn-secondary px-2"
             aria-label={t('clips.edit.chunk_next')}
             disabled={shownChunk >= chunks.length - 1}
-            onclick={() => (chunk = shownChunk + 1)}
+            onclick={() => goToChunk(shownChunk + 1)}
           >
             ›
           </button>

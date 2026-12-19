@@ -221,6 +221,46 @@ describe('clips gallery', () => {
     expect(saved[0]).toMatchObject([{ removed: [[3739, 3742]] }]);
   });
 
+  it('cuts at the playhead and loads the live preview (#292)', async () => {
+    const user = userEvent.setup();
+    const asked: unknown[] = [];
+    commands.set('settings_load', () => ({ config: { pipeline: {} } }));
+    commands.set('assets_list', () => ({ dir: '', active_overlay: '', files: [] }));
+    commands.set('review_load', () => [
+      { start: 3725, end: 3755, hook: 'Hook 1', music: '', words: [], sfx: [] },
+    ]);
+    commands.set('review_preview', (args) => {
+      asked.push(args);
+      return { file: 'D:/data/7/preview/01_3692_3788.mp4', start: 3, end: 99 };
+    });
+    render(App);
+    await user.click(await screen.findByRole('button', { name: 'Edit “Clip title 1”' }));
+    const trim = screen.getByRole('region', { name: 'Edit and render again' });
+    await within(trim).findByLabelText('Music');
+
+    const playhead = within(trim).getByRole('slider', { name: 'Playhead' });
+    expect(playhead).toHaveAttribute('aria-valuenow', '3725');
+    playhead.focus();
+    await user.keyboard('{Shift>}{ArrowRight}{/Shift}');
+    expect(playhead).toHaveAttribute('aria-valuenow', '3730');
+    await user.click(within(trim).getByRole('button', { name: 'Add cut' }));
+    expect(within(trim).getByRole('slider', { name: 'Start of cut 1' })).toHaveAttribute(
+      'aria-valuenow',
+      '3730',
+    );
+
+    const monitor = within(trim).getByRole('group', { name: 'Live preview of the edited clip' });
+    expect(within(trim).getByRole('button', { name: 'Play' })).toBeDisabled();
+    await user.click(within(monitor).getByRole('button', { name: 'Load preview' }));
+    expect(asked).toEqual([{ vodId: '7', number: 1, start: 3695, end: 3785 }]);
+    expect(monitor.querySelector('video')).toHaveAttribute(
+      'src',
+      `asset://localhost/${encodeURIComponent('D:/data/7/preview/01_3692_3788.mp4')}`,
+    );
+    expect(within(trim).getByRole('button', { name: 'Play' })).toBeEnabled();
+    expect(within(trim).getByText('0:05.0 / 0:28.0')).toBeInTheDocument();
+  });
+
   it('edits the sound effects and plays a track before choosing it (#223)', async () => {
     const user = userEvent.setup();
     const saved: unknown[] = [];

@@ -54,6 +54,9 @@ pub async fn review_preview(
     let dir = vod_dir(&vod_id)?;
     let plan = review::preview(&dir, number, start, end)?;
     if let Some((from, to)) = plan.fetch {
+        if twitch_clip_slug(&vod_id).is_some() {
+            return Err("the Twitch clip's video is no longer there".into());
+        }
         fetch_section(&vod_id, &plan.file, number, from, to).await?;
     }
     app.asset_protocol_scope()
