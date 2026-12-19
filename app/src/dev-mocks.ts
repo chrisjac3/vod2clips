@@ -255,6 +255,7 @@ const pipelineDefaults = {
   look_back_vods: 3,
   quality: '1080p60',
   download_threads: 6,
+  parallel_renders: 0,
   download_audio_only: true,
   keep_vod: false,
   clips_per_vod: 10,

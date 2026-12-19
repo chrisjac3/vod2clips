@@ -43,7 +43,7 @@ fn original_config_round_trips_without_losing_anything() {
     out["pipeline"]["overlay"]["source"] = json!("image");
     out["pipeline"]["overlay"]["name_style"] = json!("outline");
     // Only keys the original lacks are added (channel style for the prompt, #8; audio-only
-    // download, #160, on also for configs without the key).
+    // download, #160, on also for configs without the key; parallel rendering, #331).
     let added: Vec<_> = out["pipeline"]
         .as_object()
         .unwrap()
@@ -57,6 +57,7 @@ fn original_config_round_trips_without_losing_anything() {
             "camera",
             "cuts",
             "download_audio_only",
+            "parallel_renders",
             "prompt",
             "transcribe",
             "triggers"

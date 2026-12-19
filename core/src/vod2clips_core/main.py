@@ -12,10 +12,13 @@ import argparse
 import hashlib
 import json
 import math
+import os
 import re
 import shutil
 import sys
 import time
+from collections.abc import Callable
+from concurrent.futures import FIRST_EXCEPTION, ThreadPoolExecutor, wait
 from pathlib import Path
 
 from . import (
@@ -249,23 +252,24 @@ def process_vod(
     em.stage("render", "start")
     use_cuts = cuts.settings(cfg)["enabled"]
     peaks = analyze.peak_seconds(loud, chat, len(msgs)) if use_cuts and not sections else set()
-    for i, c in enumerate(clips, 1):
-        name = f"{i:02d}_{slug(c['title'])}.mp4"
-        if i not in todo:
-            if not c.get("discarded"):
-                notes.append(_note(name, c))
-            continue
-        em.check_cancel()  # between clips: finished clips stay, the VOD is not marked done
+    names = {i: f"{i:02d}_{slug(c['title'])}.mp4" for i, c in enumerate(clips, 1)}
+    done_pct = dict.fromkeys(todo, 0.0)
 
-        def clip_progress(pct: float, n: int = todo.index(i)) -> None:
-            em.progress("render", (n + pct / 100) / len(todo) * 100)
+    def render_one(i: int, c: dict) -> dict | None:
+        """Render clip ``i``; returns its Resolve package, if any. Runs in a worker thread."""
+        name = names[i]
+        em.check_cancel()  # before each clip: finished clips stay, the VOD is not marked done
+
+        def clip_progress(pct: float) -> None:
+            done_pct[i] = pct
+            em.progress("render", sum(done_pct.values()) / len(todo))
 
         clip_progress(0)
         highlights.resolve_assets(c)
         highlights.ensure_music(c, cfg)
         key, info_file = _video_key(c, cfg), d / "rendered" / f"{Path(name).stem}.json"
         if only and both and _remix(c, key, info_file, clean_dir / name, music_dir / name, cfg):
-            notes.append(_note(name, c))
+            clip_progress(100)
             em.clip_done(
                 index=i,
                 title=c.get("title", ""),
@@ -275,7 +279,7 @@ def process_vod(
                 end=c["end"],
                 files=[str(f.resolve()) for f in (clean_dir / name, music_dir / name) if f.exists()],
             )
-            continue
+            return None
         log.info("Render %s (%s - %s)", name, hms(c["start"]), hms(c["end"]))
         work = d / "work" / f"{i:02d}"
         clean = clean_dir / name if both else work / "clean.mp4"
@@ -302,23 +306,21 @@ def process_vod(
                 "pieces": pieces,
             },
         )
+        package = None
         if cfg.get("resolve_export", {}).get("enabled", False):
             try:
-                packages.append(
-                    resolve_export.export_clip(
-                        source if pieces else src,
-                        rc,
-                        rwords,
-                        segments,
-                        out_dir / "resolve" / Path(name).stem,
-                        work / "resolve",
-                        cfg,
-                        pieces=pieces,
-                    )
+                package = resolve_export.export_clip(
+                    source if pieces else src,
+                    rc,
+                    rwords,
+                    segments,
+                    out_dir / "resolve" / Path(name).stem,
+                    work / "resolve",
+                    cfg,
+                    pieces=pieces,
                 )
             except Exception:  # noqa: BLE001  (finished MP4s matter more than the Resolve package)
                 log.exception("Resolve package for %s failed", name)
-        notes.append(_note(name, c))
         em.clip_done(
             index=i,
             title=c.get("title", ""),
@@ -328,6 +330,19 @@ def process_vod(
             end=c["end"],
             files=[str(f.resolve()) for f in (clean_dir / name, music_dir / name) if f.exists()],
         )
+        return package
+
+    workers = _workers(cfg, len(todo))
+    if workers > 1:
+        log.info("Rendering %d clips, %d at once", len(todo), workers)
+    results = _run_all(lambda i: render_one(i, clips[i - 1]), todo, workers)
+    for i, c in enumerate(clips, 1):
+        if i in results:
+            notes.append(_note(names[i], c))
+            if results[i]:
+                packages.append(results[i])
+        elif not c.get("discarded"):
+            notes.append(_note(names[i], c))
     em.stage("render", "end")
     if packages:
         with em.stage_span("resolve"):
@@ -559,6 +574,29 @@ def acquire_lock(vod_id: str):
 
 
 EXIT_CANCELLED = 130
+
+
+def _run_all[T](fn: Callable[[int], T], items: list[int], workers: int) -> dict[int, T]:
+    """``fn`` for every item, ``workers`` at a time. The first failure stops items not yet started."""
+    with ThreadPoolExecutor(workers, thread_name_prefix="render") as pool:
+        futures = {i: pool.submit(fn, i) for i in items}
+        try:
+            done, _ = wait(futures.values(), return_when=FIRST_EXCEPTION)
+            for f in done:
+                f.result()  # re-raise the first failure before waiting for running items
+            return {i: f.result() for i, f in futures.items()}
+        except BaseException:
+            pool.shutdown(cancel_futures=True)
+            raise
+
+
+def _workers(cfg: dict, clips: int) -> int:
+    """How many clips render at once: the setting, or 2 on 8+ cores unless NVENC (session limit)."""
+    n = cfg.get("parallel_renders", 0)
+    if not n:
+        nvenc = render.video_codec(cfg.get("encoder", "auto"))[1] == "h264_nvenc"
+        n = 1 if nvenc or (os.cpu_count() or 1) < 8 else 2
+    return max(1, min(n, clips))
 
 
 def _clip_numbers(text: str) -> set[int]:
