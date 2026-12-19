@@ -2,7 +2,8 @@
   // The edited clip played live, without rendering (#292): the source section drawn in the
   // vertical layout from the settings, skipping the ranges cut out, with the chosen music and
   // the hook and subtitles laid over it. Approximate on purpose: no per-VOD facecam detection,
-  // no ducking, no sound effects.
+  // no ducking, no sound effects. It fills the height it is given (#297); the canvas follows the
+  // screen's pixel ratio, at most the 1080×1920 frame.
   import { convertFileSrc } from '@tauri-apps/api/core';
   import { Pause, Play, SkipBack } from '@lucide/svelte';
   import type { Snippet } from 'svelte';
@@ -45,10 +46,20 @@
     children?: Snippet;
   } = $props();
 
-  /** The canvas is the 1080×1920 frame at a quarter of its size. */
-  const CW = 270;
-  const CH = 480;
-  const S = CW / 1080;
+  /** Height the monitor may take; 0 until measured (and in tests). */
+  let room = $state(0);
+  function measure(el: HTMLElement) {
+    if (typeof ResizeObserver === 'undefined') return; // jsdom
+    const observer = new ResizeObserver(() => (room = el.clientHeight));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }
+  /** Shown size in CSS pixels: 9:16, at least 202×360; 270×480 before it is measured. */
+  const CW = $derived(Math.round(((room > 0 ? Math.max(360, room) : 480) * 9) / 16));
+  const CH = $derived(Math.round((CW * 16) / 9));
+  /** Canvas pixels: the shown size times the pixel ratio, at most 1080×1920. */
+  const PW = $derived(Math.min(1080, Math.round(CW * (globalThis.devicePixelRatio || 1))));
+  const PH = $derived(Math.round((PW * 16) / 9));
 
   let video = $state<HTMLVideoElement>();
   let audio = $state<HTMLAudioElement>();
@@ -113,9 +124,11 @@
     const ctx = canvas?.getContext('2d');
     if (!v || !ctx || v.readyState < 2 || !v.videoWidth) return;
     const [vw, vh] = [v.videoWidth, v.videoHeight];
+    const [W, H] = [PW, PH];
+    const S = W / 1080;
     ctx.filter = 'none';
     ctx.fillStyle = '#000';
-    ctx.fillRect(0, 0, CW, CH);
+    ctx.fillRect(0, 0, W, H);
     if (layout === 'split') {
       // The facecam rectangle is in pixels of the 1920 px wide VOD.
       const k = vw / 1920;
@@ -125,20 +138,20 @@
       >;
       const camH = Number(pipeline['split_cam_height'] ?? 620) * S;
       const cam: Box = [fc['x'] ?? 0, fc['y'] ?? 0, fc['w'] ?? 0, fc['h'] ?? 0];
-      cover(ctx, v, cam.map((n) => n * k) as Box, [0, 0, CW, camH]);
-      cover(ctx, v, [0, 0, vw, vh], [0, camH, CW, CH - camH]);
+      cover(ctx, v, cam.map((n) => n * k) as Box, [0, 0, W, camH]);
+      cover(ctx, v, [0, 0, vw, vh], [0, camH, W, H - camH]);
     } else if (layout === 'crop') {
-      const sw = (vh * CW) / CH;
+      const sw = (vh * W) / H;
       const cx = Number(pipeline['crop_center_x'] ?? 0.5);
-      ctx.drawImage(v, Math.min(Math.max(vw * cx - sw / 2, 0), vw - sw), 0, sw, vh, 0, 0, CW, CH);
+      ctx.drawImage(v, Math.min(Math.max(vw * cx - sw / 2, 0), vw - sw), 0, sw, vh, 0, 0, W, H);
     } else {
-      ctx.filter = 'blur(8px) brightness(0.9)';
-      cover(ctx, v, [0, 0, vw, vh], [0, 0, CW, CH]);
+      ctx.filter = `blur(${Math.round(32 * S)}px) brightness(0.9)`;
+      cover(ctx, v, [0, 0, vw, vh], [0, 0, W, H]);
       ctx.filter = 'none';
-      const fw = CW * Number(pipeline['blur_fg_zoom'] ?? 1.25);
-      const sw = Math.min(vw, (vw * CW) / fw);
+      const fw = W * Number(pipeline['blur_fg_zoom'] ?? 1.25);
+      const sw = Math.min(vw, (vw * W) / fw);
       const [dw, dh] = [(sw * fw) / vw, (fw * vh) / vw];
-      ctx.drawImage(v, (vw - sw) / 2, 0, sw, vh, (CW - dw) / 2, (CH - dh) / 2, dw, dh);
+      ctx.drawImage(v, (vw - sw) / 2, 0, sw, vh, (W - dw) / 2, (H - dh) / 2, dw, dh);
     }
   }
 
@@ -202,56 +215,64 @@
   $effect(() => {
     if (audio) audio.volume = volume;
   });
+  // A new size clears the canvas: draw the frame again.
+  $effect(() => {
+    void [PW, PH];
+    draw();
+  });
   // Closing the editor stops playback.
   $effect(() => () => pause());
 </script>
 
-<div class="flex flex-col items-center gap-2">
-  <div
-    role="group"
-    aria-label={t('clips.monitor.label')}
-    class="relative overflow-hidden rounded-lg bg-black"
-    style:width="{CW}px"
-    style:height="{CH}px"
-  >
-    <canvas bind:this={canvas} width={CW} height={CH} class="absolute inset-0"></canvas>
-    {#if source}
-      <div
-        class="pointer-events-none absolute top-0 left-0"
-        style:zoom={CW / 216}
-        aria-hidden="true"
-      >
-        {@render children?.()}
-      </div>
-      <!-- svelte-ignore a11y_media_has_caption (the subtitles are drawn over it) -->
-      <video
-        bind:this={video}
-        src={source.src}
-        preload="auto"
-        playsinline
-        class="pointer-events-none absolute h-px w-px opacity-0"
-        onloadedmetadata={() => {
-          if (video && source) video.currentTime = playhead - source.offset;
-        }}
-        onseeked={draw}
-      ></video>
-      {#if music}
-        <audio bind:this={audio} src={convertFileSrc(music)} preload="auto"></audio>
-      {/if}
-    {/if}
-    {#if !source || stale}
-      <div
-        class="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/70 p-4 text-center text-xs text-white"
-      >
-        <p>{t(stale ? 'clips.monitor.stale' : 'clips.monitor.hint')}</p>
-        <button type="button" class="btn-primary" disabled={loading} onclick={load}>
-          {t(loading ? 'clips.monitor.loading' : 'clips.monitor.load')}
-        </button>
-        {#if error}
-          <p role="alert" class="text-danger break-words">{error}</p>
+<div class="flex h-full min-h-0 flex-col items-center gap-2">
+  <div class="flex min-h-0 w-full flex-1 justify-center overflow-hidden" {@attach measure}>
+    <div
+      role="group"
+      aria-label={t('clips.monitor.label')}
+      class="relative overflow-hidden rounded-lg bg-black"
+      style:width="{CW}px"
+      style:height="{CH}px"
+    >
+      <canvas bind:this={canvas} width={PW} height={PH} class="absolute inset-0 h-full w-full"
+      ></canvas>
+      {#if source}
+        <div
+          class="pointer-events-none absolute top-0 left-0"
+          style:zoom={CW / 216}
+          aria-hidden="true"
+        >
+          {@render children?.()}
+        </div>
+        <!-- svelte-ignore a11y_media_has_caption (the subtitles are drawn over it) -->
+        <video
+          bind:this={video}
+          src={source.src}
+          preload="auto"
+          playsinline
+          class="pointer-events-none absolute h-px w-px opacity-0"
+          onloadedmetadata={() => {
+            if (video && source) video.currentTime = playhead - source.offset;
+          }}
+          onseeked={draw}
+        ></video>
+        {#if music}
+          <audio bind:this={audio} src={convertFileSrc(music)} preload="auto"></audio>
         {/if}
-      </div>
-    {/if}
+      {/if}
+      {#if !source || stale}
+        <div
+          class="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/70 p-4 text-center text-xs text-white"
+        >
+          <p>{t(stale ? 'clips.monitor.stale' : 'clips.monitor.hint')}</p>
+          <button type="button" class="btn-primary" disabled={loading} onclick={load}>
+            {t(loading ? 'clips.monitor.loading' : 'clips.monitor.load')}
+          </button>
+          {#if error}
+            <p role="alert" class="text-danger break-words">{error}</p>
+          {/if}
+        </div>
+      {/if}
+    </div>
   </div>
   <div class="flex items-center gap-2 text-xs">
     <button
