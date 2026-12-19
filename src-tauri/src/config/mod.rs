@@ -383,6 +383,11 @@ fn check_source(p: &Pipeline, c: &mut Checker) {
         "download_threads",
         "must be between 1 and 32",
     );
+    c.check(
+        p.parallel_renders <= 8,
+        "parallel_renders",
+        "must be between 0 and 8",
+    );
 }
 
 fn check_selection(p: &Pipeline, c: &mut Checker) {

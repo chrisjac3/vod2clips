@@ -315,6 +315,7 @@ export const CATEGORIES: Category[] = [
         id: 'render',
         fields: [
           adv(p('encoder', select('auto', 'nvenc', 'videotoolbox', 'qsv', 'amf', 'libx264'))),
+          adv(p('parallel_renders', int(0, 8))),
         ],
       },
     ],

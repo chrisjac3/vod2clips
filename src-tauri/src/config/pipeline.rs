@@ -52,6 +52,8 @@ pub struct Pipeline {
     pub facecam_detect: FacecamDetect,
     /// `auto`, `nvenc`, `videotoolbox`, `qsv`, `amf` or `libx264`.
     pub encoder: String,
+    /// Clips of one VOD rendered at the same time; 0 picks from the encoder and CPU count.
+    pub parallel_renders: u32,
     pub loudnorm: bool,
     pub subtitles: Subtitles,
     pub title_overlay: TitleOverlay,
@@ -113,6 +115,7 @@ impl Default for Pipeline {
             split_cam_height: 620,
             facecam_detect: FacecamDetect::default(),
             encoder: "auto".into(),
+            parallel_renders: 0,
             loudnorm: true,
             subtitles: Subtitles::default(),
             title_overlay: TitleOverlay::default(),

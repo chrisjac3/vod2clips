@@ -790,6 +790,9 @@ export const en = {
   'settings.pipeline.facecam_detect.inset': 'Edge inset',
   'settings.pipeline.facecam_detect.inset.help':
     "Trims the facecam's edge (share of its size) so no frame border shows.",
+  'settings.pipeline.parallel_renders': 'Clips rendered at once',
+  'settings.pipeline.parallel_renders.help':
+    '0 picks by itself: 2 on computers with 8 or more cores, 1 with an NVIDIA card. More is faster but needs more memory.',
   'settings.pipeline.encoder': 'Video encoder',
   'settings.pipeline.encoder.help':
     'Graphics hardware renders faster: nvenc (NVIDIA), videotoolbox (Mac), qsv (Intel), amf (AMD). libx264 uses the processor. auto picks the first that works.',
@@ -1740,6 +1743,9 @@ export const de: Messages = {
   'settings.pipeline.facecam_detect.inset': 'Rand-Einzug',
   'settings.pipeline.facecam_detect.inset.help':
     'Schneidet den Rand der Facecam ab (Anteil der Größe), damit kein Rahmen sichtbar ist.',
+  'settings.pipeline.parallel_renders': 'Clips gleichzeitig rendern',
+  'settings.pipeline.parallel_renders.help':
+    '0 wählt selbst: 2 auf Rechnern mit 8 oder mehr Kernen, 1 mit NVIDIA-Karte. Mehr ist schneller, braucht aber mehr Arbeitsspeicher.',
   'settings.pipeline.encoder': 'Video-Encoder',
   'settings.pipeline.encoder.help':
     'Grafik-Hardware rendert schneller: nvenc (NVIDIA), videotoolbox (Mac), qsv (Intel), amf (AMD). libx264 nutzt den Prozessor. auto nimmt das erste, das funktioniert.',

@@ -5,6 +5,7 @@ import json
 import math
 import shutil
 import sys
+import threading
 from pathlib import Path
 
 import jsonschema
@@ -50,6 +51,7 @@ def config(tmp_path, cfg):
         resolve_export={"enabled": False},
         keep_vod=True,
         download_audio_only=False,
+        parallel_renders=1,  # fixed event order; parallel rendering has its own test
     )
     cfg["paths"] = {
         "data": "data",
@@ -160,6 +162,25 @@ def test_cancel_stops_between_clips_and_keeps_the_vod_open(config, fake_pipeline
     assert fake_pipeline == ["01_first.mp4"]
     assert not (config.parent / "data" / "state.json").exists()  # resumes next time
     assert (config.parent / "data" / VOD / "selection.json").exists()
+
+
+def test_two_clips_render_at_once(config, fake_pipeline, capsys, monkeypatch):
+    cfg = json.loads(config.read_text(encoding="utf-8"))
+    config.write_text(json.dumps(dict(cfg, parallel_renders=2)), encoding="utf-8")
+    both_running = threading.Barrier(2, timeout=5)  # times out unless both clips render together
+    original = render.render_clip
+
+    def together(*a, **kw):
+        both_running.wait()
+        return original(*a, **kw)
+
+    monkeypatch.setattr(render, "render_clip", together)
+    assert cli(["run", "--config", str(config), "--vod", VOD, "--json"]) == 0
+    evs = parse(capsys.readouterr().out)
+    assert sorted(e["index"] for e in evs if e["type"] == "clip_done") == [1, 2]
+    assert sorted(fake_pipeline) == ["01_first.mp4", "02_second.mp4"]
+    captions = (next((config.parent / "output").iterdir()) / "captions.md").read_text(encoding="utf-8")
+    assert captions.index("01_first") < captions.index("02_second")  # notes keep the clip order
 
 
 def test_select_only_stops_before_rendering_and_keeps_the_vod_open(config, fake_pipeline, capsys):
