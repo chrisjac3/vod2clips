@@ -357,6 +357,11 @@ export const en = {
   'clips.batch.tiktok': 'Send as TikTok drafts',
   'clips.batch.reveal': 'Show in folder',
   'clips.batch.clear': 'Clear marks',
+  'clips.batch.delete': 'Delete',
+  'clips.batch.delete_confirm': 'Delete {n} clips for good?',
+  'clips.batch.deleted': 'Deleted: {n}.',
+  'clips.batch.deleted_some':
+    'Deleted: {n}. {kept} kept because their files are outside the output folder.',
   'clips.batch.queued': 'Queued to render again: {n}.',
   'clips.batch.sending': 'Sending to TikTok: {i} of {n}…',
   'clips.batch.sent': 'Sent to your TikTok inbox: {n}. The caption is in each clip’s editor.',
@@ -1312,6 +1317,11 @@ export const de: Messages = {
   'clips.batch.tiktok': 'Als TikTok-Entwürfe senden',
   'clips.batch.reveal': 'Im Ordner zeigen',
   'clips.batch.clear': 'Markierung aufheben',
+  'clips.batch.delete': 'Löschen',
+  'clips.batch.delete_confirm': '{n} Clips endgültig löschen?',
+  'clips.batch.deleted': 'Gelöscht: {n}.',
+  'clips.batch.deleted_some':
+    'Gelöscht: {n}. {kept} behalten, weil ihre Dateien außerhalb des Ausgabeordners liegen.',
   'clips.batch.queued': 'Zum Neu-Rendern eingereiht: {n}.',
   'clips.batch.sending': 'Sende an TikTok: {i} von {n}…',
   'clips.batch.sent':

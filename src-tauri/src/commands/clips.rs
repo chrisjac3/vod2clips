@@ -95,6 +95,75 @@ pub async fn clips_list(
         .collect())
 }
 
+/// A clip to delete: its VOD (or `clip:<slug>`, `file:<id>`) and index.
+#[derive(Debug, serde::Deserialize)]
+pub struct ClipRef {
+    vod_id: String,
+    index: u32,
+}
+
+/// Delete a clip's videos and Resolve package for good (#329, no recycle bin by the maintainer's
+/// choice). Only paths inside `output` are touched; returns whether every file is gone.
+fn delete_files(clip: &Clip, output: &Path) -> std::io::Result<bool> {
+    let mut all_gone = true;
+    let package = resolve_dir(clip);
+    let files = [clip.clean_file.as_ref(), clip.music_file.as_ref()];
+    for path in files.into_iter().flatten().map(PathBuf::from) {
+        if !path.exists() {
+            continue;
+        }
+        if !inside(output, &path) {
+            all_gone = false;
+            continue;
+        }
+        std::fs::remove_file(&path)?;
+    }
+    if let Some(dir) = package {
+        if inside(output, &dir) {
+            std::fs::remove_dir_all(&dir)?;
+        } else {
+            all_gone = false;
+        }
+    }
+    Ok(all_gone)
+}
+
+/// Delete the given clips: their files and their gallery rows. A clip with files outside the
+/// output folder keeps those files and its row; returns how many clips were deleted.
+#[tauri::command]
+pub async fn clips_delete(
+    state: tauri::State<'_, DbState>,
+    clips: Vec<ClipRef>,
+) -> Result<usize, String> {
+    let output = output_dir(platform::current().as_ref())?;
+    let all = state.with_app(|db| db.clips().map_err(|e| format!("database: {e}")))?;
+    let mut deleted = 0;
+    for wanted in &clips {
+        let Some(clip) = all
+            .iter()
+            .find(|c| c.vod_id == wanted.vod_id && c.index == wanted.index)
+        else {
+            continue;
+        };
+        let gone = delete_files(clip, &output)
+            .map_err(|e| format!("could not delete “{}”: {e}", clip.title))?;
+        if gone {
+            state.with_app(|db| {
+                db.delete_clip(&clip.vod_id, clip.index)
+                    .map_err(|e| format!("database: {e}"))
+            })?;
+            deleted += 1;
+        } else {
+            tracing::warn!(
+                "clip {} {} has files outside the output folder: kept",
+                clip.vod_id,
+                clip.index
+            );
+        }
+    }
+    Ok(deleted)
+}
+
 /// Width of a gallery thumbnail; larger ones are for the settings previews (#165).
 pub const THUMB_WIDTH: u32 = 270;
 

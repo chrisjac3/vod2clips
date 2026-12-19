@@ -462,6 +462,37 @@ describe('clips gallery', () => {
     expect(screen.queryByRole('toolbar')).not.toBeInTheDocument();
   });
 
+  it('deletes marked clips for good only after a second click (#329)', async () => {
+    const user = userEvent.setup();
+    const deleted: unknown[] = [];
+    commands.set('clips_delete', (args) => {
+      deleted.push(args?.['clips']);
+      return 1; // one of the two has files outside the output folder
+    });
+    render(App);
+    const card = async (n: number) =>
+      screen.findByRole('button', { name: new RegExp(`^(?!Edit).*Clip title ${n}`) });
+    await user.click(await card(1));
+    await user.keyboard('{Control>}');
+    await user.click(await card(2));
+    await user.keyboard('{/Control}');
+    const bar = screen.getByRole('toolbar');
+    await user.click(within(bar).getByRole('button', { name: 'Delete' }));
+    expect(deleted).toEqual([]);
+    await user.click(within(bar).getByRole('button', { name: 'Delete 2 clips for good?' }));
+    expect(deleted).toEqual([
+      [
+        { vod_id: '7', index: 1 },
+        { vod_id: '7', index: 2 },
+      ],
+    ]);
+    expect(
+      await screen.findByText(
+        'Deleted: 1. 1 kept because their files are outside the output folder.',
+      ),
+    ).toBeInTheDocument();
+  });
+
   it('opens the file and the Resolve package in Explorer', async () => {
     const user = userEvent.setup();
     const revealed: unknown[] = [];

@@ -167,3 +167,47 @@ fn the_script_name_and_its_output_line_match_the_core_template() {
         1
     );
 }
+
+fn clip_with(clean: Option<PathBuf>, music: Option<PathBuf>) -> Clip {
+    Clip {
+        vod_id: "1".into(),
+        index: 1,
+        title: "t".into(),
+        hook: String::new(),
+        caption: String::new(),
+        start: 0.0,
+        end: 1.0,
+        clean_file: clean.map(|p| p.to_string_lossy().into_owned()),
+        music_file: music.map(|p| p.to_string_lossy().into_owned()),
+        created_at: 0,
+    }
+}
+
+#[test]
+fn deleting_a_clip_removes_its_videos_and_package_only_inside_the_output() {
+    let tmp = tempfile::tempdir().unwrap();
+    let out = tmp.path().join("out");
+    let vod = out.join("2026-12-10_1");
+    for dir in ["ohne_musik", "mit_musik", "resolve/01_a"] {
+        std::fs::create_dir_all(vod.join(dir)).unwrap();
+    }
+    let clean = vod.join("ohne_musik/01_a.mp4");
+    let music = vod.join("mit_musik/01_a.mp4");
+    let other = vod.join("mit_musik/02_b.mp4");
+    for f in [&clean, &music, &other] {
+        std::fs::write(f, b"x").unwrap();
+    }
+    std::fs::write(vod.join("resolve/01_a/clip.xml"), b"x").unwrap();
+
+    assert!(delete_files(&clip_with(Some(clean.clone()), Some(music.clone())), &out).unwrap());
+    assert!(!clean.exists() && !music.exists());
+    assert!(!vod.join("resolve/01_a").exists());
+    assert!(other.exists(), "other clips stay");
+    // already gone: nothing to do
+    assert!(delete_files(&clip_with(Some(clean), None), &out).unwrap());
+
+    let outside = tmp.path().join("elsewhere.mp4");
+    std::fs::write(&outside, b"x").unwrap();
+    assert!(!delete_files(&clip_with(Some(outside.clone()), None), &out).unwrap());
+    assert!(outside.exists(), "never deletes outside the output folder");
+}

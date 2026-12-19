@@ -28,6 +28,8 @@
   let anchor: string | null = null;
   /** A batch action running: its buttons are off until it is done. */
   let busy = $state(false);
+  /** The first click on Delete only asks; the second deletes (#329). */
+  let askingDelete = $state(false);
   /** The clip open in the editor (#226). */
   let editing = $state<ClipItem | null>(null);
   let error = $state('');
@@ -103,6 +105,7 @@
   }
 
   function mark(clip: ClipItem, e: MouseEvent) {
+    askingDelete = false;
     ({ marked, anchor } = select((clips ?? []).map(key), marked, anchor, key(clip), {
       toggle: e.ctrlKey || e.metaKey,
       range: e.shiftKey,
@@ -113,6 +116,7 @@
 
   /** Run a batch action on the marked clips; errors show above the gallery. */
   async function batch(run: (list: ClipItem[]) => Promise<string>) {
+    if (run !== remove) askingDelete = false;
     busy = true;
     error = '';
     notice = '';
@@ -142,6 +146,21 @@
       await tiktokApi.uploadDraft(file);
     }
     return t('clips.batch.sent', { n: files.length });
+  }
+
+  /** Delete the marked clips for good, after a second click. */
+  async function remove(list: ClipItem[]) {
+    if (!askingDelete) {
+      askingDelete = true;
+      return '';
+    }
+    askingDelete = false;
+    const deleted = await clipsApi.delete(list.map((c) => ({ vod_id: c.vod_id, index: c.index })));
+    marked = new Set();
+    await load();
+    return deleted === list.length
+      ? t('clips.batch.deleted', { n: deleted })
+      : t('clips.batch.deleted_some', { n: deleted, kept: list.length - deleted });
   }
 
   /** Show one file per VOD in the file manager. */
@@ -280,9 +299,22 @@
       </button>
       <button
         type="button"
+        class={askingDelete ? 'btn-danger' : 'btn-secondary'}
+        disabled={busy}
+        onclick={() => batch(remove)}
+      >
+        {askingDelete
+          ? t('clips.batch.delete_confirm', { n: markedClips.length })
+          : t('clips.batch.delete')}
+      </button>
+      <button
+        type="button"
         class="btn-secondary"
         disabled={busy}
-        onclick={() => (marked = new Set())}
+        onclick={() => {
+          marked = new Set();
+          askingDelete = false;
+        }}
       >
         {t('clips.batch.clear')}
       </button>

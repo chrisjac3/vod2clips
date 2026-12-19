@@ -163,6 +163,7 @@ pub fn run() {
             commands::clips_list,
             commands::clip_thumbnail,
             commands::clip_reveal,
+            commands::clips_delete,
             commands::clip_editors,
             commands::clip_open_in,
             commands::jobs_state,

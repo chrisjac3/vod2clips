@@ -592,6 +592,8 @@ export function installDevMocks() {
       case 'clip_reveal':
       case 'clip_open_in':
         return null;
+      case 'clips_delete':
+        return (args as { clips: unknown[] }).clips.length;
       case 'clip_editors':
         return ['resolve', 'premiere'];
       case 'logs_search': {
