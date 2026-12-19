@@ -50,7 +50,7 @@ pub struct Pipeline {
     pub facecam: Rect,
     pub split_cam_height: u32,
     pub facecam_detect: FacecamDetect,
-    /// `auto`, `nvenc` or `libx264`.
+    /// `auto`, `nvenc`, `videotoolbox`, `qsv`, `amf` or `libx264`.
     pub encoder: String,
     /// Clips of one VOD rendered at the same time; 0 picks from the encoder and CPU count.
     pub parallel_renders: u32,

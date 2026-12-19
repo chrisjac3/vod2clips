@@ -795,7 +795,7 @@ export const en = {
     '0 picks by itself: 2 on computers with 8 or more cores, 1 with an NVIDIA card. More is faster but needs more memory.',
   'settings.pipeline.encoder': 'Video encoder',
   'settings.pipeline.encoder.help':
-    'nvenc uses an NVIDIA graphics card, libx264 the processor. auto picks nvenc when it works.',
+    'Graphics hardware renders faster: nvenc (NVIDIA), videotoolbox (Mac), qsv (Intel), amf (AMD). libx264 uses the processor. auto picks the first that works.',
   'settings.pipeline.subtitles.enabled': 'Subtitles',
   'settings.pipeline.subtitles.enabled.help': 'Burn the spoken words into the video.',
   'settings.pipeline.subtitles.font': 'Font',
@@ -1748,7 +1748,7 @@ export const de: Messages = {
     '0 wählt selbst: 2 auf Rechnern mit 8 oder mehr Kernen, 1 mit NVIDIA-Karte. Mehr ist schneller, braucht aber mehr Arbeitsspeicher.',
   'settings.pipeline.encoder': 'Video-Encoder',
   'settings.pipeline.encoder.help':
-    'nvenc nutzt eine NVIDIA-Grafikkarte, libx264 den Prozessor. auto nimmt nvenc, wenn es geht.',
+    'Grafik-Hardware rendert schneller: nvenc (NVIDIA), videotoolbox (Mac), qsv (Intel), amf (AMD). libx264 nutzt den Prozessor. auto nimmt das erste, das funktioniert.',
   'settings.pipeline.subtitles.enabled': 'Untertitel',
   'settings.pipeline.subtitles.enabled.help': 'Das Gesprochene ins Video einbrennen.',
   'settings.pipeline.subtitles.font': 'Schrift',
