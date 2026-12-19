@@ -358,3 +358,29 @@ fn heights_moved_by_hand_are_kept_and_reset() {
     clips[0].subtitle_y = Some(2000);
     assert!(save(dir.path(), &clips).unwrap_err().contains("height"));
 }
+
+#[test]
+fn downloader_error_names_the_innermost_exception() {
+    // TwitchDownloaderCLI 1.56.6 when it cannot start ffmpeg (#319), shortened.
+    let crash = "[STATUS] - Fetching Video Info [1/4]\n\n\
+        Unhandled exception. System.AggregateException: One or more errors occurred. (An error occurred trying to start process 'D:\\x\\ffmpeg' with working directory 'D:\\t'. The system cannot find the file specified.)\n \
+        ---> System.ComponentModel.Win32Exception (2): An error occurred trying to start process 'D:\\x\\ffmpeg' with working directory 'D:\\t'. The system cannot find the file specified.\n   \
+        at System.Diagnostics.Process.StartWithCreateProcess(ProcessStartInfo startInfo)\n   \
+        --- End of inner exception stack trace ---\n   \
+        at TwitchDownloaderCLI.Program.Main(String[] args) in /home/runner/Program.cs:line 31\n";
+    assert_eq!(
+        downloader_error(crash),
+        "An error occurred trying to start process 'D:\\x\\ffmpeg' with working directory 'D:\\t'. The system cannot find the file specified."
+    );
+    let unwrapped = "Unhandled exception. System.Net.Http.HttpRequestException: Response status code does not indicate success: 403 (Forbidden).\n   at X.Y()\n";
+    assert_eq!(
+        downloader_error(unwrapped),
+        "Response status code does not indicate success: 403 (Forbidden)."
+    );
+    assert_eq!(
+        downloader_error("[STATUS] - x\n[ERROR] - Unable to find video\n[STATUS] - y\n"),
+        "[ERROR] - Unable to find video"
+    );
+    assert_eq!(downloader_error("first\nlast\n\n"), "last");
+    assert_eq!(downloader_error(""), "");
+}

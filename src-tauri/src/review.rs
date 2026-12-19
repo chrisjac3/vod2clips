@@ -371,6 +371,40 @@ pub struct Preview {
     pub fetch: Option<(u64, u64)>,
 }
 
+/// What went wrong, from `TwitchDownloaderCLI`'s error output (#319): the message of the innermost
+/// exception (an unhandled .NET exception prints its stack trace after it), else the last
+/// `[ERROR]` line, else the last line.
+#[must_use]
+pub fn downloader_error(stderr: &str) -> &str {
+    fn message(line: &str) -> &str {
+        line.split_once(": ").map_or(line, |(_, m)| m)
+    }
+    let lines: Vec<&str> = stderr
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect();
+    lines
+        .iter()
+        .rev()
+        .find_map(|l| l.strip_prefix("---> "))
+        .or_else(|| {
+            lines
+                .iter()
+                .find_map(|l| l.strip_prefix("Unhandled exception. "))
+        })
+        .map(message)
+        .or_else(|| {
+            lines
+                .iter()
+                .rev()
+                .find(|l| l.starts_with("[ERROR]"))
+                .copied()
+        })
+        .or_else(|| lines.last().copied())
+        .unwrap_or("")
+}
+
 /// The preview of clip `number` (1-based) of the VOD in `dir`, for the times shown in the review
 /// (maybe not saved yet): the local `vod.mp4` (a Twitch clip's `clip.mp4`, #292) if there is one,
 /// otherwise a section with

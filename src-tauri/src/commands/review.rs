@@ -151,15 +151,21 @@ async fn make_proxy(
     std::fs::rename(&part, out).map_err(|e| e.to_string())
 }
 
-/// The ffmpeg the setup installed; on macOS the user's own on PATH.
+/// The ffmpeg the setup installed, else the system's on PATH, as a full path: `TwitchDownloaderCLI`
+/// looks for a bare `ffmpeg` only in its working folder (#319).
 fn ffmpeg_binary(platform: &dyn platform::Platform) -> Result<std::ffi::OsString, String> {
     let tools = setup::data_dir(platform)?.join("tools");
     let ffmpeg = crate::tools::binary(&tools, "ffmpeg");
-    Ok(if ffmpeg.is_file() {
-        ffmpeg.into_os_string()
+    if ffmpeg.is_file() {
+        return Ok(ffmpeg.into_os_string());
+    }
+    let name = if cfg!(windows) {
+        "ffmpeg.exe"
     } else {
-        "ffmpeg".into()
-    })
+        "ffmpeg"
+    };
+    Ok(crate::claude::find_on_system(&[name])
+        .map_or_else(|| "ffmpeg".into(), std::path::PathBuf::into_os_string))
 }
 
 /// Seconds `from` to `to` of the VOD into `file`, with `TwitchDownloaderCLI`. Earlier previews of
@@ -212,12 +218,8 @@ async fn fetch_section(
     if !out.status.success() || !part.is_file() {
         let _ = std::fs::remove_file(&part);
         let err = String::from_utf8_lossy(&out.stderr);
-        let last = err
-            .lines()
-            .rev()
-            .find(|l| !l.trim().is_empty())
-            .unwrap_or("");
-        return Err(format!("the preview could not be downloaded: {last}"));
+        let why = review::downloader_error(&err);
+        return Err(format!("the preview could not be downloaded: {why}"));
     }
     std::fs::rename(&part, file).map_err(|e| e.to_string())
 }
