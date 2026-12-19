@@ -481,6 +481,17 @@ fn clips_are_listed_newest_vod_first_and_replaced_by_index() {
 }
 
 #[test]
+fn a_deleted_clip_leaves_the_others() {
+    let db = Db::open_in_memory().unwrap();
+    db.upsert_clip(&clip("2", 1, 20)).unwrap();
+    db.upsert_clip(&clip("2", 2, 20)).unwrap();
+    db.delete_clip("2", 1).unwrap();
+    db.delete_clip("2", 9).unwrap(); // not there: no error
+    let left: Vec<_> = db.clips().unwrap().into_iter().map(|c| c.index).collect();
+    assert_eq!(left, [2]);
+}
+
+#[test]
 fn clip_files_are_told_apart_by_folder() {
     let files = [
         r"D:\out\2026-12-10_1\ohne_musik\01_a.mp4".to_owned(),

@@ -407,6 +407,8 @@ export const clipsApi = {
   thumbnail: (path: string, width?: number) =>
     invoke<string>('clip_thumbnail', { path, width: width ?? null }),
   reveal: (path: string) => invoke('clip_reveal', { path }),
+  /** Delete clips for good: videos, Resolve package and gallery row (#329); returns how many. */
+  delete: (clips: { vod_id: string; index: number }[]) => invoke<number>('clips_delete', { clips }),
   /** The editors installed on this computer. */
   editors: () => invoke<Editor[]>('clip_editors'),
   /** `dir` is the clip's `resolve_dir`. */

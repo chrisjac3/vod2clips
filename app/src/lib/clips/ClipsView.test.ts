@@ -422,6 +422,77 @@ describe('clips gallery', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
+  it('marks several clips and runs batch actions on them (#329)', async () => {
+    const user = userEvent.setup();
+    const rendered: unknown[] = [];
+    const sent: unknown[] = [];
+    const revealed: unknown[] = [];
+    commands.set('jobs_render_clips', (args) => {
+      rendered.push([args?.['vodId'], args?.['clips']]);
+      return { state: { state: 'idle' }, pending: [] };
+    });
+    commands.set('tiktok_upload_draft', (args) => sent.push(args?.['path']) && 'id');
+    commands.set('clip_reveal', (args) => revealed.push(args?.['path']));
+    render(App);
+    const card = async (n: number) =>
+      screen.findByRole('button', { name: new RegExp(`^(?!Edit).*Clip title ${n}`) });
+    await user.click(await card(1));
+    expect(screen.queryByRole('toolbar')).not.toBeInTheDocument();
+    await user.keyboard('{Shift>}');
+    await user.click(await card(3));
+    await user.keyboard('{/Shift}');
+    const bar = screen.getByRole('toolbar', { name: 'Actions for the marked clips' });
+    expect(within(bar).getByText('3 clips marked')).toBeInTheDocument();
+    await user.keyboard('{Control>}');
+    await user.click(await card(2));
+    await user.keyboard('{/Control}');
+    expect(await card(2)).toHaveAttribute('aria-pressed', 'false');
+
+    await user.click(within(bar).getByRole('button', { name: 'Render again' }));
+    expect(rendered).toEqual([['7', [1, 3]]]);
+    expect(await screen.findByText('Queued to render again: 2.')).toBeInTheDocument();
+
+    // clip 3 has no file left: it is skipped
+    await user.click(within(bar).getByRole('button', { name: 'Send as TikTok drafts' }));
+    await waitFor(() => expect(sent).toEqual(['D:/out/7/mit_musik/01_a.mp4']));
+    await user.click(within(bar).getByRole('button', { name: 'Show in folder' }));
+    expect(revealed).toEqual(['D:/out/7/mit_musik/01_a.mp4']);
+
+    await user.click(within(bar).getByRole('button', { name: 'Clear marks' }));
+    expect(screen.queryByRole('toolbar')).not.toBeInTheDocument();
+  });
+
+  it('deletes marked clips for good only after a second click (#329)', async () => {
+    const user = userEvent.setup();
+    const deleted: unknown[] = [];
+    commands.set('clips_delete', (args) => {
+      deleted.push(args?.['clips']);
+      return 1; // one of the two has files outside the output folder
+    });
+    render(App);
+    const card = async (n: number) =>
+      screen.findByRole('button', { name: new RegExp(`^(?!Edit).*Clip title ${n}`) });
+    await user.click(await card(1));
+    await user.keyboard('{Control>}');
+    await user.click(await card(2));
+    await user.keyboard('{/Control}');
+    const bar = screen.getByRole('toolbar');
+    await user.click(within(bar).getByRole('button', { name: 'Delete' }));
+    expect(deleted).toEqual([]);
+    await user.click(within(bar).getByRole('button', { name: 'Delete 2 clips for good?' }));
+    expect(deleted).toEqual([
+      [
+        { vod_id: '7', index: 1 },
+        { vod_id: '7', index: 2 },
+      ],
+    ]);
+    expect(
+      await screen.findByText(
+        'Deleted: 1. 1 kept because their files are outside the output folder.',
+      ),
+    ).toBeInTheDocument();
+  });
+
   it('opens the file and the Resolve package in Explorer', async () => {
     const user = userEvent.setup();
     const revealed: unknown[] = [];

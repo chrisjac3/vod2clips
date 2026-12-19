@@ -131,6 +131,18 @@ impl Db {
         Ok(())
     }
 
+    /// Remove a clip from the gallery (#329); its files are the caller's job.
+    ///
+    /// # Errors
+    /// SQLite errors.
+    pub fn delete_clip(&self, vod_id: &str, index: u32) -> Result<()> {
+        self.conn.execute(
+            "DELETE FROM clips WHERE vod_id = ?1 AND idx = ?2",
+            params![vod_id, index],
+        )?;
+        Ok(())
+    }
+
     /// Clips, newest VOD or Twitch clip first and in their order within a VOD; an own video counts
     /// from when it got its subtitles.
     ///

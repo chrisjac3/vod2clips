@@ -6,6 +6,7 @@
     clipsApi,
     errorText,
     onCoreEvents,
+    tiktokApi,
     vodsApi,
     type ClipItem,
     type Editor,
@@ -16,13 +17,19 @@
   import { nav } from '../nav.svelte';
   import { queue } from '../vods/queue.svelte';
   import ClipEditor from './ClipEditor.svelte';
+  import { select } from './selection';
 
   let clips = $state<ClipItem[] | null>(null);
   let thumbs = $state<Record<string, string>>({});
   /** The clip version each thumbnail was made from. */
   const shown: Record<string, string> = {};
-  /** Key of the marked clip. */
-  let selected = $state<string | null>(null);
+  /** Keys of the marked clips (#329); the anchor is where a Shift-click range starts. */
+  let marked = $state<Set<string>>(new Set());
+  let anchor: string | null = null;
+  /** A batch action running: its buttons are off until it is done. */
+  let busy = $state(false);
+  /** The first click on Delete only asks; the second deletes (#329). */
+  let askingDelete = $state(false);
   /** The clip open in the editor (#226). */
   let editing = $state<ClipItem | null>(null);
   let error = $state('');
@@ -92,8 +99,79 @@
   }
 
   function edit(clip: ClipItem) {
-    selected = key(clip);
+    marked = new Set([key(clip)]);
+    anchor = key(clip);
     editing = clip;
+  }
+
+  function mark(clip: ClipItem, e: MouseEvent) {
+    askingDelete = false;
+    ({ marked, anchor } = select((clips ?? []).map(key), marked, anchor, key(clip), {
+      toggle: e.ctrlKey || e.metaKey,
+      range: e.shiftKey,
+    }));
+  }
+
+  const markedClips = $derived((clips ?? []).filter((c) => marked.has(key(c))));
+
+  /** Run a batch action on the marked clips; errors show above the gallery. */
+  async function batch(run: (list: ClipItem[]) => Promise<string>) {
+    if (run !== remove) askingDelete = false;
+    busy = true;
+    error = '';
+    notice = '';
+    try {
+      notice = await run(markedClips);
+    } catch (e) {
+      error = errorText(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  /** Render the marked clips again, one job per VOD. */
+  async function renderAgain(list: ClipItem[]) {
+    const byVod: Record<string, number[]> = {};
+    for (const c of list) (byVod[c.vod_id] ??= []).push(c.index);
+    for (const [vod, indices] of Object.entries(byVod))
+      queue.jobs = await vodsApi.renderClips(vod, indices);
+    return t('clips.batch.queued', { n: list.length });
+  }
+
+  /** Send the marked clips to the TikTok inbox one after another; clips without a file are skipped. */
+  async function sendDrafts(list: ClipItem[]) {
+    const files = list.map(preferred).filter((f): f is string => f !== null);
+    for (const [i, file] of files.entries()) {
+      notice = t('clips.batch.sending', { i: i + 1, n: files.length });
+      await tiktokApi.uploadDraft(file);
+    }
+    return t('clips.batch.sent', { n: files.length });
+  }
+
+  /** Delete the marked clips for good, after a second click. */
+  async function remove(list: ClipItem[]) {
+    if (!askingDelete) {
+      askingDelete = true;
+      return '';
+    }
+    askingDelete = false;
+    const deleted = await clipsApi.delete(list.map((c) => ({ vod_id: c.vod_id, index: c.index })));
+    marked = new Set();
+    await load();
+    return deleted === list.length
+      ? t('clips.batch.deleted', { n: deleted })
+      : t('clips.batch.deleted_some', { n: deleted, kept: list.length - deleted });
+  }
+
+  /** Show one file per VOD in the file manager. */
+  async function reveal(list: ClipItem[]) {
+    const files: Record<string, string> = {};
+    for (const c of list) {
+      const file = preferred(c);
+      if (file) files[c.vod_id] ??= file;
+    }
+    for (const file of Object.values(files)) await clipsApi.reveal(file);
+    return '';
   }
 
   /** Not every webview focuses a clicked button, so the dialog cannot do this on its own. */
@@ -196,6 +274,52 @@
       <button type="button" class="btn-secondary shrink-0" onclick={review}>{reviewLabel}</button>
     </div>
   {/if}
+  {#if markedClips.length > 1}
+    <div
+      role="toolbar"
+      aria-label={t('clips.batch.label')}
+      class="bg-surface-2 mb-4 flex flex-wrap items-center gap-2 rounded-lg px-3 py-2"
+    >
+      <span class="text-fg flex-1 text-sm">
+        {t('clips.batch.marked', { n: markedClips.length })}
+      </span>
+      <button
+        type="button"
+        class="btn-secondary"
+        disabled={busy}
+        onclick={() => batch(renderAgain)}
+      >
+        {t('clips.batch.render')}
+      </button>
+      <button type="button" class="btn-secondary" disabled={busy} onclick={() => batch(sendDrafts)}>
+        {t('clips.batch.tiktok')}
+      </button>
+      <button type="button" class="btn-secondary" disabled={busy} onclick={() => batch(reveal)}>
+        {t('clips.batch.reveal')}
+      </button>
+      <button
+        type="button"
+        class={askingDelete ? 'btn-danger' : 'btn-secondary'}
+        disabled={busy}
+        onclick={() => batch(remove)}
+      >
+        {askingDelete
+          ? t('clips.batch.delete_confirm', { n: markedClips.length })
+          : t('clips.batch.delete')}
+      </button>
+      <button
+        type="button"
+        class="btn-secondary"
+        disabled={busy}
+        onclick={() => {
+          marked = new Set();
+          askingDelete = false;
+        }}
+      >
+        {t('clips.batch.clear')}
+      </button>
+    </div>
+  {/if}
   <ul
     bind:this={list}
     class="grid auto-rows-min grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-4"
@@ -204,12 +328,13 @@
       <li class="relative">
         <button
           type="button"
-          class="group bg-surface-2 w-full overflow-hidden rounded-lg text-left outline-offset-2 {selected ===
-          key(clip)
+          class="group bg-surface-2 w-full overflow-hidden rounded-lg text-left outline-offset-2 {marked.has(
+            key(clip),
+          )
             ? 'ring-accent ring-2'
             : ''}"
-          aria-pressed={selected === key(clip)}
-          onclick={() => (selected = key(clip))}
+          aria-pressed={marked.has(key(clip))}
+          onclick={(e) => mark(clip, e)}
           ondblclick={() => edit(clip)}
           onkeydown={(e) => {
             if (e.key !== 'Enter') return;
