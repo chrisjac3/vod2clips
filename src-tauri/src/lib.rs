@@ -72,6 +72,21 @@ fn init_tracing() -> Option<tracing_appender::non_blocking::WorkerGuard> {
     guard
 }
 
+/// Jobs, the tray and the start checks, once the app is built.
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "the signature Tauri's setup hook expects"
+)]
+fn setup(app: &mut tauri::App, start: check::Start) -> Result<(), Box<dyn std::error::Error>> {
+    commands::init_jobs(app.handle());
+    // Without a tray (e.g. no tray support on this desktop) the app works as before.
+    if let Err(e) = tray::init(app.handle()) {
+        tracing::warn!("no tray icon: {e}");
+    }
+    check::on_start(app.handle(), start);
+    Ok(())
+}
+
 /// Starts the Tauri application.
 ///
 /// # Panics
@@ -94,15 +109,7 @@ pub fn run() {
         .manage(commands::RuntimeLock::default())
         .manage(commands::ToolsLock::default())
         .manage(commands::DbState::default())
-        .setup(move |app| {
-            commands::init_jobs(app.handle());
-            // Without a tray (e.g. no tray support on this desktop) the app works as before.
-            if let Err(e) = tray::init(app.handle()) {
-                tracing::warn!("no tray icon: {e}");
-            }
-            check::on_start(app.handle(), start);
-            Ok(())
-        })
+        .setup(move |app| setup(app, start))
         .on_window_event(tray::on_window_event)
         .invoke_handler(tauri::generate_handler![
             commands::claude_status,
@@ -167,6 +174,7 @@ pub fn run() {
             commands::review_load,
             commands::review_save,
             commands::review_preview,
+            commands::review_proxy,
             commands::jobs_stop,
             commands::jobs_resume,
             commands::vods_list,

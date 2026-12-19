@@ -65,6 +65,103 @@ pub async fn review_preview(
     Ok(plan)
 }
 
+/// One proxy is made at a time: two requests for the same clip would write the same file.
+static PROXY_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// The editor's proxy of clip `number` (1-based) of a VOD for `start` to `end` seconds (#298):
+/// re-encoded for quick seeking from the local video, or from a 480p section fetched first. An
+/// existing proxy that covers the range is used as it is.
+#[tauri::command]
+pub async fn review_proxy(
+    app: tauri::AppHandle,
+    vod_id: String,
+    number: usize,
+    start: f64,
+    end: f64,
+) -> Result<review::Preview, String> {
+    use tauri::Manager;
+    let dir = vod_dir(&vod_id)?;
+    let (from, to) = review::proxy::range(start, end);
+    #[expect(clippy::cast_precision_loss, reason = "seconds of a VOD")]
+    let (from_s, to_s) = (from as f64, to as f64);
+    // Checks the times as the review does, and says where the source is.
+    let plan = review::preview(&dir, number, from_s, to_s)?;
+    let folder = dir.join("proxy");
+    let _one = PROXY_LOCK.lock().await;
+    let (file, offset) = if let Some(found) = review::proxy::find(&folder, number, start, end) {
+        found
+    } else {
+        if let Some((a, b)) = plan.fetch {
+            if twitch_clip_slug(&vod_id).is_some() {
+                return Err("the Twitch clip's video is no longer there".into());
+            }
+            fetch_section(&vod_id, &plan.file, number, a, b).await?;
+        }
+        let out = review::proxy::file(&folder, number, from, to);
+        make_proxy(&plan.file, plan.start, to_s - from_s, &out).await?;
+        review::proxy::remove_others(&folder, number, &out);
+        if plan.fetch.is_some() {
+            let _ = std::fs::remove_file(&plan.file); // the proxy replaces the section
+        }
+        (out, from)
+    };
+    app.asset_protocol_scope()
+        .allow_file(&file)
+        .map_err(|e| e.to_string())?;
+    #[expect(clippy::cast_precision_loss, reason = "seconds of a VOD")]
+    let offset = offset as f64;
+    Ok(review::Preview {
+        file,
+        start: start - offset,
+        end: end - offset,
+        fetch: None,
+    })
+}
+
+/// `length` seconds of `source` from `seek` seconds into the proxy `out`, with ffmpeg.
+async fn make_proxy(
+    source: &std::path::Path,
+    seek: f64,
+    length: f64,
+    out: &std::path::Path,
+) -> Result<(), String> {
+    let platform = platform::current();
+    let folder = out.parent().ok_or("no proxy folder")?;
+    std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
+    let part = out.with_extension("part.mp4");
+    let mut cmd = tokio::process::Command::new(ffmpeg_binary(platform.as_ref())?);
+    cmd.args(review::proxy::ffmpeg_args(source, seek, length, &part))
+        .stdin(std::process::Stdio::null())
+        .kill_on_drop(true);
+    platform.hide_console(&mut cmd);
+    let done = cmd
+        .output()
+        .await
+        .map_err(|e| format!("could not run ffmpeg: {e}"))?;
+    if !done.status.success() || !part.is_file() {
+        let _ = std::fs::remove_file(&part);
+        let err = String::from_utf8_lossy(&done.stderr);
+        let last = err
+            .lines()
+            .rev()
+            .find(|l| !l.trim().is_empty())
+            .unwrap_or("");
+        return Err(format!("the preview could not be prepared: {last}"));
+    }
+    std::fs::rename(&part, out).map_err(|e| e.to_string())
+}
+
+/// The ffmpeg the setup installed; on macOS the user's own on PATH.
+fn ffmpeg_binary(platform: &dyn platform::Platform) -> Result<std::ffi::OsString, String> {
+    let tools = setup::data_dir(platform)?.join("tools");
+    let ffmpeg = crate::tools::binary(&tools, "ffmpeg");
+    Ok(if ffmpeg.is_file() {
+        ffmpeg.into_os_string()
+    } else {
+        "ffmpeg".into()
+    })
+}
+
 /// Seconds `from` to `to` of the VOD into `file`, with `TwitchDownloaderCLI`. Earlier previews of
 /// the same clip (other times) are removed.
 async fn fetch_section(
@@ -80,12 +177,7 @@ async fn fetch_section(
     if !downloader.is_file() {
         return Err("TwitchDownloaderCLI is missing: run the setup again".into());
     }
-    let ffmpeg = crate::tools::binary(&tools, "ffmpeg");
-    let ffmpeg = if ffmpeg.is_file() {
-        ffmpeg.into_os_string()
-    } else {
-        "ffmpeg".into() // macOS: the user's own ffmpeg on PATH
-    };
+    let ffmpeg = ffmpeg_binary(platform.as_ref())?;
     let folder = file.parent().ok_or("no preview folder")?;
     std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
     let prefix = format!("{number:02}_");
