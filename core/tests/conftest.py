@@ -3,11 +3,19 @@ from pathlib import Path
 
 import pytest
 
-from vod2clips_core import fonts, paths, platform
+from vod2clips_core import fonts, paths, platform, proxy
 
 FIXTURES = Path(__file__).parent / "fixtures"
 REPO = Path(__file__).resolve().parents[2]
 LOCAL_FIXTURES = REPO / ".local-fixtures"
+
+
+@pytest.fixture(autouse=True)
+def proxies(monkeypatch) -> list:
+    """Editor proxies the pipeline asked for (#299), as (clip number, video or None); none is made."""
+    made: list = []
+    monkeypatch.setattr(proxy, "make", lambda vod_id, d, i, c, video, cfg: made.append((i, video)))
+    return made
 
 
 @pytest.fixture

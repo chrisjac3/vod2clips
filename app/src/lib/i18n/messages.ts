@@ -672,6 +672,9 @@ export const en = {
   'settings.pipeline.download_threads.help': 'Parallel connections while downloading.',
   'settings.pipeline.keep_vod': 'Keep the VOD',
   'settings.pipeline.keep_vod.help': 'Off: the downloaded VOD is deleted when its clips are done.',
+  'settings.pipeline.keep_editor_previews': 'Keep editor previews',
+  'settings.pipeline.keep_editor_previews.help':
+    'Makes a small preview of each clip right after rendering, so the editor opens at once, offline and after the VOD is gone. Off: the editor loads it when you open a clip.',
   'settings.pipeline.clips_per_vod': 'Clips per VOD',
   'settings.pipeline.clips_per_vod.help': 'How many clips are made at least.',
   'settings.pipeline.clips_max_per_vod': 'At most',
@@ -1649,6 +1652,9 @@ export const de: Messages = {
   'settings.pipeline.keep_vod': 'VOD behalten',
   'settings.pipeline.keep_vod.help':
     'Aus: Das geladene VOD wird gelöscht, wenn seine Clips fertig sind.',
+  'settings.pipeline.keep_editor_previews': 'Editor-Vorschauen behalten',
+  'settings.pipeline.keep_editor_previews.help':
+    'Erstellt direkt nach dem Rendern eine kleine Vorschau jedes Clips. So öffnet der Editor sofort, auch offline und wenn das VOD weg ist. Aus: Der Editor lädt sie, wenn du einen Clip öffnest.',
   'settings.pipeline.clips_per_vod': 'Clips pro VOD',
   'settings.pipeline.clips_per_vod.help': 'Wie viele Clips mindestens entstehen.',
   'settings.pipeline.clips_max_per_vod': 'Höchstens',
