@@ -1,0 +1,56 @@
+name: Dependency audit
+
+# Fails when a locked dependency has a known vulnerability (#344). Dependabot updates versions;
+# this checks the lock files against the advisory databases on every lock change and weekly.
+on:
+  pull_request:
+    paths:
+      - src-tauri/Cargo.lock
+      - core/uv.lock
+      - pnpm-lock.yaml
+      - .github/workflows/audit.yml
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 5 * * 1' # Mondays, 05:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    name: Rust (cargo audit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: cargo install cargo-audit --version 0.23.0 --locked
+      # Vulnerabilities fail the job; "unmaintained" and "unsound" notices are shown as warnings.
+      - run: cargo audit --file src-tauri/Cargo.lock
+
+  python:
+    name: Python (pip-audit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv export --frozen --no-emit-project --no-hashes --project core --output-file requirements.txt
+      - run: uvx pip-audit@2.10.1 --requirement requirements.txt --no-deps --disable-pip --strict
+
+  npm:
+    name: npm (pnpm audit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: lts/*
+      # Only what ships in the app; build tools are covered by Dependabot.
+      - run: pnpm audit --prod
