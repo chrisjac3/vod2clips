@@ -210,6 +210,27 @@
     playing = false;
   }
 
+  // Keys from the editor (#303): Space, K and L.
+  /** Playback speed: L while playing doubles it, up to 4×. */
+  let rate = $state(1);
+  $effect(() => {
+    for (const v of videos) if (v) v.playbackRate = rate;
+    if (audio) audio.playbackRate = rate;
+  });
+  export function toggle() {
+    if (playing) return pause();
+    rate = 1;
+    play();
+  }
+  export function forward() {
+    if (playing) rate = Math.min(rate * 2, 4);
+    else toggle();
+  }
+  export function stop() {
+    pause();
+    rate = 1;
+  }
+
   // A move of the playhead by hand shows that frame, and while playing goes on from there; the
   // playback's own small steps are not moves.
   $effect(() => {

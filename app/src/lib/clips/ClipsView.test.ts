@@ -239,11 +239,11 @@ describe('clips gallery', () => {
     // Split at 3739 and 3742 s, then delete the middle segment by keyboard (#301)
     const playhead = within(trim).getByRole('slider', { name: 'Playhead' });
     playhead.focus();
-    await user.keyboard('{Shift>}{ArrowRight}{ArrowRight}{/Shift}' + '{ArrowRight}'.repeat(8));
+    await user.keyboard('{Shift>}' + '{ArrowRight}'.repeat(14) + '{/Shift}');
     expect(playhead).toHaveAttribute('aria-valuenow', '3739');
     await user.keyboard('s');
     playhead.focus();
-    await user.keyboard('{ArrowRight}'.repeat(6) + '{Control>}b{/Control}');
+    await user.keyboard('{Shift>}' + '{ArrowRight}'.repeat(3) + '{/Shift}{Control>}b{/Control}');
     expect(within(trim).getByRole('slider', { name: 'End of segment 2' })).toHaveAttribute(
       'aria-valuenow',
       '3742',
@@ -266,6 +266,86 @@ describe('clips gallery', () => {
     expect(saved[0]).toMatchObject([{ removed: [[3739, 3742]] }]);
   });
 
+  it('edits by keyboard anywhere in the editor, but not in a field (#303)', async () => {
+    const user = userEvent.setup();
+    commands.set('settings_load', () => ({ config: { pipeline: {} } }));
+    commands.set('assets_list', () => ({ dir: '', active_overlay: '', files: [] }));
+    commands.set('review_load', () => [
+      { start: 3725, end: 3755, hook: 'Hook 1', music: '', words: [], sfx: [] },
+    ]);
+    commands.set('review_proxy', () => ({
+      file: 'D:/data/7/proxy/01_3695_3785.mp4',
+      start: 0,
+      end: 90,
+    }));
+    render(App);
+    await user.click(await screen.findByRole('button', { name: 'Edit “Clip title 1”' }));
+    const trim = screen.getByRole('region', { name: 'Edit and render again' });
+    await within(trim).findByRole('tab', { name: 'Audio' });
+    const playhead = within(trim).getByRole('slider', { name: 'Playhead' });
+    const now = () => Number(playhead.getAttribute('aria-valuenow'));
+    const segmentCount = () => within(trim).getAllByRole('button', { name: /^Segment \d,/ }).length;
+    // The keys work with the focus on any control of the editor
+    within(trim).getByRole('button', { name: 'Split' }).focus();
+
+    // Moving: a frame, a second, edges, start and end
+    await user.keyboard('{ArrowRight}');
+    expect(now()).toBeCloseTo(3725 + 1 / 30);
+    await user.keyboard('{Shift>}{ArrowRight}{/Shift}{ArrowLeft}');
+    expect(now()).toBeCloseTo(3726);
+    await user.keyboard('{End}');
+    expect(now()).toBe(3755);
+    await user.keyboard('{Home}');
+    expect(now()).toBe(3725);
+
+    // Editing: split twice, jump between the edges, set in and out
+    await user.keyboard('{Shift>}' + '{ArrowRight}'.repeat(10) + '{/Shift}s');
+    await user.keyboard('{Shift>}' + '{ArrowRight}'.repeat(10) + '{/Shift}{Control>}b{/Control}');
+    expect(segmentCount()).toBe(3);
+    await user.keyboard('{ArrowUp}');
+    expect(now()).toBe(3735);
+    await user.keyboard('{ArrowDown}{ArrowDown}');
+    expect(now()).toBe(3755);
+    await user.keyboard('{ArrowUp}{ArrowUp}{Shift>}{ArrowRight}{/Shift}i');
+    expect(within(trim).getByRole('slider', { name: 'Start in the VOD' })).toHaveAttribute(
+      'aria-valuenow',
+      '3736',
+    );
+    expect(segmentCount()).toBe(2);
+    await user.keyboard('{Control>}z{/Control}');
+    expect(segmentCount()).toBe(3);
+    await user.keyboard('{End}{Shift>}{ArrowLeft}{/Shift}o');
+    expect(within(trim).getByRole('slider', { name: 'End in the VOD' })).toHaveAttribute(
+      'aria-valuenow',
+      '3754',
+    );
+
+    // Playback: Space and L play, K stops
+    await user.click(within(trim).getByRole('button', { name: 'Load preview' }));
+    within(trim).getByRole('button', { name: 'Split' }).focus();
+    await user.keyboard(' ');
+    expect(await within(trim).findByRole('button', { name: 'Pause' })).toBeInTheDocument();
+    await user.keyboard('k');
+    expect(await within(trim).findByRole('button', { name: 'Play' })).toBeInTheDocument();
+    await user.keyboard('l');
+    expect(await within(trim).findByRole('button', { name: 'Pause' })).toBeInTheDocument();
+    await user.keyboard('j');
+    expect(await within(trim).findByRole('button', { name: 'Play' })).toBeInTheDocument();
+
+    // Not while typing: the letters go into the field
+    await openTab(user, 'Text');
+    const hook = screen.getByLabelText('Hook');
+    await user.type(hook, ' sio?');
+    expect(hook).toHaveValue('Hook 1 sio?');
+    expect(segmentCount()).toBe(3);
+
+    // ? opens the overview
+    within(trim).getByRole('button', { name: 'Split' }).focus();
+    await user.keyboard('?');
+    const overview = screen.getByRole('dialog', { name: 'Keyboard shortcuts' });
+    expect(within(overview).getByText('Split at the playhead')).toBeInTheDocument();
+  });
+
   it('splits at the playhead and loads the live preview (#292)', async () => {
     const user = userEvent.setup();
     const asked: unknown[] = [];
@@ -286,7 +366,7 @@ describe('clips gallery', () => {
     const playhead = within(trim).getByRole('slider', { name: 'Playhead' });
     expect(playhead).toHaveAttribute('aria-valuenow', '3725');
     playhead.focus();
-    await user.keyboard('{Shift>}{ArrowRight}{/Shift}');
+    await user.keyboard('{Shift>}' + '{ArrowRight}'.repeat(5) + '{/Shift}');
     expect(playhead).toHaveAttribute('aria-valuenow', '3730');
     await user.click(within(trim).getByRole('button', { name: 'Split' }));
     expect(within(trim).getByRole('slider', { name: 'Start of segment 2' })).toHaveAttribute(

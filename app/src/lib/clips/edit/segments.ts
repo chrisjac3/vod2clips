@@ -105,3 +105,28 @@ export function snap(value: number, targets: readonly number[], tolerance: numbe
   }
   return round(value);
 }
+
+/**
+ * Sets the clip's start to `at` (I): segments before it go, the one under it starts there; before
+ * the first segment the clip grows, down to `min`. Unchanged if less than a segment would be left.
+ */
+export function setIn(edit: SegmentEdit, at: number, min: number): SegmentEdit {
+  const t = Math.max(round(at), min);
+  const segs = segments(edit);
+  const keep = segs.filter(([, b]) => b - t >= MIN_SEGMENT);
+  const [first, ...rest] = keep;
+  if (!first) return edit;
+  const a = t < (segs[0]?.[0] ?? t) ? t : Math.max(first[0], t);
+  return fromSegments([[a, first[1]], ...rest]) ?? edit;
+}
+
+/** Sets the clip's end to `at` (O), the mirror of `setIn`, up to `max`. */
+export function setOut(edit: SegmentEdit, at: number, max: number): SegmentEdit {
+  const t = Math.min(round(at), max);
+  const segs = segments(edit);
+  const keep = segs.filter(([a]) => t - a >= MIN_SEGMENT);
+  const last = keep.at(-1);
+  if (!last) return edit;
+  const b = t > (segs.at(-1)?.[1] ?? t) ? t : Math.min(last[1], t);
+  return fromSegments([...keep.slice(0, -1), [last[0], b]]) ?? edit;
+}
