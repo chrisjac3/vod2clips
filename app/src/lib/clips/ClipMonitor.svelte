@@ -1,12 +1,12 @@
 <script lang="ts">
   // The edited clip played live, without rendering (#292): the source section drawn in the
   // vertical layout from the settings, skipping the ranges cut out, with the chosen music and
-  // the hook and subtitles laid over it, gapless over the cuts (#300). Approximate on purpose: no per-VOD facecam detection,
-  // no ducking, no sound effects. It fills the height it is given (#297); the canvas follows the
-  // screen's pixel ratio, at most the 1080×1920 frame.
+  // the hook and subtitles laid over it, gapless over the cuts (#300). Approximate on purpose:
+  // no per-VOD facecam detection, no ducking, no sound effects. It fills the height it is given
+  // (#297); the canvas follows the screen's pixel ratio, at most the 1080×1920 frame.
   import { convertFileSrc } from '@tauri-apps/api/core';
   import { Pause, Play, SkipBack } from '@lucide/svelte';
-  import type { Snippet } from 'svelte';
+  import { untrack, type Snippet } from 'svelte';
 
   import { errorText, reviewApi } from '../api';
   import { t } from '../i18n/index.svelte';
@@ -228,6 +228,11 @@
   });
   $effect(() => {
     if (audio) audio.volume = volume;
+  });
+  // An edit while playing (a new cut, a trim) goes on with the new pieces.
+  $effect(() => {
+    void kept;
+    if (untrack(() => playing)) void playFrom(untrack(() => playhead));
   });
   // A new size clears the canvas: draw the frame again.
   $effect(() => {
