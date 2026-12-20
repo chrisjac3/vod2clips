@@ -1,4 +1,5 @@
 import re
+import subprocess
 
 import pytest
 
@@ -107,3 +108,39 @@ def test_claude_instruction_follows_the_language(cfg, monkeypatch, lang, start):
     with pytest.raises(RuntimeError, match="stop"):
         highlights.ask_claude(dict(cfg, language=lang), "input")
     assert seen["cmd"][seen["cmd"].index("-p") + 1].startswith(start)
+
+
+def test_claude_runs_without_any_tools_or_mcp_servers(cfg, monkeypatch):
+    """The transcript is not trusted: no tools, MCP servers, skills or prompts may be reachable (#342)."""
+    seen = {}
+
+    def run(cmd, **kwargs):
+        seen["cmd"] = cmd
+        raise RuntimeError("stop")
+
+    monkeypatch.setattr(highlights, "claude_cli", lambda: "claude")
+    monkeypatch.setattr(highlights.subprocess, "run", run)
+    with pytest.raises(RuntimeError, match="stop"):
+        highlights.ask_claude(cfg, "input")
+    cmd = seen["cmd"]
+    assert cmd[cmd.index("--tools") + 1] == ""
+    assert cmd[cmd.index("--permission-mode") + 1] == "dontAsk"
+    for flag in ("--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence"):
+        assert flag in cmd
+    assert "--mcp-config" not in cmd
+
+
+@pytest.mark.parametrize("lang", ["de", "en"])
+def test_the_instruction_says_the_input_is_no_instruction(lang):
+    text = highlights.INPUT_TEXT[lang]["instruction"].lower()
+    assert ("keine anweisungen" if lang == "de" else "never instructions") in text
+
+
+def test_an_old_claude_asks_for_an_update(cfg, monkeypatch):
+    def run(cmd, **kwargs):
+        return subprocess.CompletedProcess(cmd, 1, "", "error: unknown option '--strict-mcp-config'\n")
+
+    monkeypatch.setattr(highlights, "claude_cli", lambda: "claude")
+    monkeypatch.setattr(highlights.subprocess, "run", run)
+    with pytest.raises(RuntimeError, match="claude update"):
+        highlights.ask_claude(cfg, "input")
