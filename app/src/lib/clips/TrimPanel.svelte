@@ -4,7 +4,7 @@
   // The edits go into the VOD's selection, then only this clip is rendered; a deleted VOD is
   // fetched as a section only. Laid out as a workspace (#297): a large monitor, a side panel with
   // tabs, and the timeline across the full width at the bottom.
-  import { Redo2, Undo2 } from '@lucide/svelte';
+  import { Keyboard, Redo2, Undo2 } from '@lucide/svelte';
   import { onMount, untrack, type Snippet } from 'svelte';
 
   import {
@@ -36,6 +36,7 @@
   import { listen } from './listen.svelte';
   import MusicSelect from './MusicSelect.svelte';
   import SfxList from './SfxList.svelte';
+  import ShortcutsDialog from './ShortcutsDialog.svelte';
   import TrimTimeline from './TrimTimeline.svelte';
 
   let {
@@ -212,13 +213,39 @@
     canRedo = history.canRedo;
   }
 
+  let monitor: ClipMonitor | undefined = $state();
+  let timeline: TrimTimeline | undefined = $state();
+  let shortcuts: ShortcutsDialog | undefined = $state();
+
+  /** Undo and redo, and the editor keys (#303): anywhere in the panel, but not in a field. */
   function shortcut(e: KeyboardEvent) {
-    if (!inPanel(e) || !(e.ctrlKey || e.metaKey) || e.altKey) return;
-    if (isTextField(e.target as Element)) return; // the field's own undo
+    if (!inPanel(e) || e.defaultPrevented) return;
+    const target = e.target as Element;
+    const mod = e.ctrlKey || e.metaKey;
     const key = e.key.toLowerCase();
-    if (key === 'z' && !e.shiftKey) restore(history.undo());
-    else if (key === 'y' || (key === 'z' && e.shiftKey)) restore(history.redo());
-    else return;
+    if (mod && !e.altKey && (key === 'z' || key === 'y')) {
+      if (isTextField(target)) return; // the field's own undo
+      restore(key === 'z' && !e.shiftKey ? history.undo() : history.redo());
+    } else if (target.closest('input, textarea, select, [contenteditable="true"]')) {
+      return;
+    } else if (timeline?.key(e)) {
+      // a timeline key
+    } else if (mod || e.altKey) {
+      return;
+    } else if (key === ' ') {
+      monitor?.toggle();
+    } else if (key === 'l') {
+      monitor?.forward();
+    } else if (key === 'k') {
+      monitor?.stop();
+    } else if (key === 'j') {
+      monitor?.stop();
+      playhead = Math.max(0, clip.start - 30, playhead - 1);
+    } else if (e.key === '?') {
+      shortcuts?.open();
+    } else {
+      return;
+    }
     e.preventDefault();
   }
 
@@ -418,6 +445,7 @@
   <h3 id="trim-title" class="sr-only">{t('clips.edit.title')}</h3>
   <div class="min-h-0" style:grid-area="monitor">
     <ClipMonitor
+      bind:this={monitor}
       vodId={clip.vod_id}
       index={clip.index}
       {start}
@@ -481,6 +509,15 @@
       >
         <Redo2 size={14} aria-hidden="true" />
       </button>
+      <button
+        type="button"
+        class="btn-secondary px-2"
+        aria-label={t('clips.keys.title')}
+        title={t('clips.keys.button')}
+        onclick={() => shortcuts?.open()}
+      >
+        <Keyboard size={14} aria-hidden="true" />
+      </button>
       <span class="text-fg-muted tabular-nums">
         {cutsInside.length
           ? t('clips.trim.length_cut', { s: length, cut: cutLength })
@@ -526,6 +563,7 @@
       </button>
     </div>
     <TrimTimeline
+      bind:this={timeline}
       bind:start
       bind:end
       bind:removed
@@ -776,6 +814,8 @@
     </div>
   </div>
 </section>
+
+<ShortcutsDialog bind:this={shortcuts} />
 
 <style>
   .workspace {

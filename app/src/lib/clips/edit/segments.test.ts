@@ -6,6 +6,8 @@ import {
   fromSegments,
   remove,
   segments,
+  setIn,
+  setOut,
   snap,
   split,
   trim,
@@ -140,5 +142,27 @@ describe('snap', () => {
 
   it('ignores the targets with Alt', () => {
     expect(snap(12.04, [12], 0.2, true)).toBeCloseTo(Math.round(12.04 / FRAME) * FRAME);
+  });
+});
+
+describe('in and out points (#303)', () => {
+  const clip: SegmentEdit = { start: 10, end: 40, removed: [[20, 25]], splits: [30] };
+
+  it('sets the start at the playhead and drops what lies before', () => {
+    expect(setIn(clip, 27, 0)).toEqual({ start: 27, end: 40, removed: [], splits: [30] });
+    expect(setIn(clip, 15, 0)).toMatchObject({ start: 15, removed: [[20, 25]] });
+    // In a cut-out range: the next segment is the start
+    expect(setIn(clip, 22, 0)).toMatchObject({ start: 25, removed: [] });
+    // Before the clip it grows, down to the limit
+    expect(setIn(clip, 5, 8)).toMatchObject({ start: 8, end: 40 });
+    // Too close to the end: unchanged
+    expect(setIn(clip, 39.9, 0)).toBe(clip);
+  });
+
+  it('sets the end at the playhead and drops what lies after', () => {
+    expect(setOut(clip, 18, 60)).toEqual({ start: 10, end: 18, removed: [], splits: [] });
+    expect(setOut(clip, 35, 60)).toMatchObject({ end: 35, splits: [30] });
+    expect(setOut(clip, 50, 45)).toMatchObject({ end: 45 });
+    expect(setOut(clip, 10.1, 60)).toBe(clip);
   });
 });

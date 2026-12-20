@@ -13,6 +13,8 @@
     MIN_SEGMENT,
     remove,
     segments,
+    setIn,
+    setOut,
     snap,
     split,
     trim,
@@ -142,22 +144,6 @@
     capturePointer(e.currentTarget as HTMLElement, e.pointerId);
   }
 
-  function keyOnPlayhead(e: KeyboardEvent) {
-    const step = e.shiftKey ? 5 : 0.5;
-    const moves: Record<string, number> = {
-      ArrowLeft: -step,
-      ArrowRight: step,
-      ',': -FRAME,
-      '.': FRAME,
-    };
-    if (e.key === 'Home') playhead = start;
-    else if (e.key === 'End') playhead = end;
-    else if (e.key in moves)
-      playhead = Math.min(Math.max(from, playhead + (moves[e.key] ?? 0)), to);
-    else return;
-    e.preventDefault();
-  }
-
   // Zoomed in, the view follows the playhead.
   $effect(() => {
     const x = (pct(playhead) / 100) * (scroller?.scrollWidth ?? 0);
@@ -240,15 +226,67 @@
     if (selected.length) apply(remove(model, selected));
   }
 
-  /** S or Ctrl/Cmd+B split at the playhead; Delete and Backspace delete the selection. */
-  function keyOnTimeline(e: KeyboardEvent) {
-    if ((e.target as Element).closest('input, textarea, select')) return;
-    const key = e.key.toLowerCase();
+  const seek = (s: number) => (playhead = Math.min(Math.max(from, s), to));
+
+  /**
+   * The editor's timeline keys (#303), called by the panel for keys pressed anywhere in the
+   * editor outside a field. Returns whether the key was one of them.
+   */
+  export function key(e: KeyboardEvent): boolean {
     const mod = e.ctrlKey || e.metaKey;
-    if ((key === 's' && !mod && !e.altKey) || (key === 'b' && mod)) splitHere();
-    else if ((key === 'delete' || key === 'backspace') && selected.length) deleteSelected();
-    else return;
-    e.preventDefault();
+    if (mod || e.altKey) {
+      if (!(mod && !e.altKey && e.key.toLowerCase() === 'b')) return false;
+      splitHere();
+      return true;
+    }
+    const step = e.shiftKey ? 1 : FRAME;
+    const edges = [...new Set(segs.flat())].sort((a, b) => a - b);
+    switch (e.key) {
+      case 'ArrowLeft':
+        seek(playhead - step);
+        break;
+      case 'ArrowRight':
+        seek(playhead + step);
+        break;
+      case ',':
+        seek(playhead - FRAME);
+        break;
+      case '.':
+        seek(playhead + FRAME);
+        break;
+      case 'ArrowUp':
+        seek(edges.filter((s) => s < playhead - 1e-6).at(-1) ?? playhead);
+        break;
+      case 'ArrowDown':
+        seek(edges.find((s) => s > playhead + 1e-6) ?? playhead);
+        break;
+      case 'Home':
+        seek(start);
+        break;
+      case 'End':
+        seek(end);
+        break;
+      case 'i':
+      case 'I':
+        apply(setIn(model, playhead, from));
+        break;
+      case 'o':
+      case 'O':
+        apply(setOut(model, playhead, to));
+        break;
+      case 's':
+      case 'S':
+        splitHere();
+        break;
+      case 'Delete':
+      case 'Backspace':
+        if (!selected.length) return false;
+        deleteSelected();
+        break;
+      default:
+        return false;
+    }
+    return true;
   }
 
   function move(e: PointerEvent) {
@@ -274,7 +312,7 @@
   }
 </script>
 
-<div class="flex flex-col gap-1" onkeydown={keyOnTimeline} role="presentation">
+<div class="flex flex-col gap-1">
   <div class="flex flex-wrap items-center gap-2 text-xs">
     <button type="button" class="btn-secondary px-2" onclick={splitHere}>
       {t('clips.segment.split')}
@@ -455,7 +493,6 @@
           onpointerdown={scrub}
           onpointermove={(e) => scrubbing && (playhead = at(e.clientX))}
           onpointerup={up}
-          onkeydown={keyOnPlayhead}
         ></div>
       </div>
     </div>
