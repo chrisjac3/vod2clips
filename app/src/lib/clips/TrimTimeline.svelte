@@ -7,6 +7,7 @@
   import { t } from '../i18n/index.svelte';
   import { formatTime } from '../vods/review';
   import { capturePointer } from '../pointer';
+  import { fit, maxZoom, tickLabel, tickStep, ticksIn, visible, zoomScroll } from './edit/view';
   import {
     FRAME,
     MIN_SEGMENT,
@@ -72,24 +73,67 @@
   /** How many times wider than the view the timeline is. */
   let zoom = $state(1);
   let scrubbing = $state(false);
+  /** The view's width and scroll position, in pixels (#302). */
+  let viewWidth = $state(0);
+  let scrollLeft = $state(0);
+  /** Up to frame level: at least 100 px per second. */
+  const zoomMax = $derived(maxZoom(to - from, viewWidth));
 
-  /** A labelled tick every `tick` seconds, about ten to the view. */
-  const tick = $derived(
-    [1, 2, 5, 10, 15, 30, 60, 120, 300].find((n) => (to - from) / zoom / n <= 10) ?? 600,
-  );
+  /** The seconds in view, a little wider so nothing pops in at the edges. */
+  const shown = $derived.by(() => {
+    const [a, b] = visible(from, to, zoom, scrollLeft, viewWidth);
+    const pad = (b - a) * 0.25;
+    return [a - pad, b + pad] as const;
+  });
+  const inView = (a: number, b: number) => b >= shown[0] && a <= shown[1];
+  /** A labelled tick every `tick` seconds, about ten to the view; only the ones in view. */
+  const tick = $derived(tickStep((to - from) / zoom));
   const ticks = $derived(
-    Array.from(
-      { length: Math.max(0, Math.floor(to / tick) - Math.ceil(from / tick) + 1) },
-      (_, i) => (Math.ceil(from / tick) + i) * tick,
-    ),
+    ticksIn(Math.max(from, shown[0]), Math.min(to, shown[1]), tick).filter((s) => s >= from),
   );
-  const clock = (s: number) => {
-    const m = Math.floor(s / 60);
-    const ss = String(Math.floor(s % 60)).padStart(2, '0');
-    return m >= 60
-      ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}:${ss}`
-      : `${m}:${ss}`;
-  };
+
+  function setZoom(next: number, x = viewWidth / 2) {
+    const z = Math.min(Math.max(1, next), zoomMax);
+    if (!scroller || z === zoom) return;
+    const left = zoomScroll(zoom, z, x, scroller.scrollLeft, viewWidth);
+    zoom = z;
+    // The content is wider once the new width is laid out
+    requestAnimationFrame(() => {
+      if (scroller) scroller.scrollLeft = left;
+    });
+  }
+
+  function fitClip() {
+    const f = fit(start, end, from, to, viewWidth, zoomMax);
+    zoom = f.zoom;
+    requestAnimationFrame(() => {
+      if (scroller) scroller.scrollLeft = f.scrollLeft;
+    });
+  }
+
+  /** Ctrl+wheel zooms around the pointer; the wheel (also with Shift) scrolls sideways. */
+  function wheel(node: HTMLElement) {
+    const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+        setZoom(zoom * Math.exp(-e.deltaY * 0.002), e.clientX - node.getBoundingClientRect().left);
+      } else if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+        e.preventDefault();
+        node.scrollLeft += e.deltaY;
+      }
+    };
+    const onResize =
+      typeof ResizeObserver === 'undefined'
+        ? null
+        : new ResizeObserver(() => (viewWidth = node.clientWidth));
+    onResize?.observe(node);
+    viewWidth = node.clientWidth;
+    node.addEventListener('wheel', onWheel, { passive: false });
+    return () => {
+      node.removeEventListener('wheel', onWheel);
+      onResize?.disconnect();
+    };
+  }
 
   function scrub(e: PointerEvent) {
     e.preventDefault();
@@ -100,7 +144,12 @@
 
   function keyOnPlayhead(e: KeyboardEvent) {
     const step = e.shiftKey ? 5 : 0.5;
-    const moves: Record<string, number> = { ArrowLeft: -step, ArrowRight: step };
+    const moves: Record<string, number> = {
+      ArrowLeft: -step,
+      ArrowRight: step,
+      ',': -FRAME,
+      '.': FRAME,
+    };
     if (e.key === 'Home') playhead = start;
     else if (e.key === 'End') playhead = end;
     else if (e.key in moves)
@@ -238,9 +287,20 @@
     >
       {t('clips.segment.delete')}
     </button>
-    <label class="text-fg-muted ml-auto flex items-center gap-2">
+    <button type="button" class="btn-secondary ml-auto px-2" onclick={fitClip}>
+      {t('clips.timeline.fit')}
+    </button>
+    <label class="text-fg-muted flex items-center gap-2">
       {t('clips.timeline.zoom')}
-      <input type="range" min="1" max="8" step="0.5" class="w-24" bind:value={zoom} />
+      <input
+        type="range"
+        min="1"
+        max={zoomMax}
+        step="any"
+        class="w-24"
+        value={zoom}
+        oninput={(e) => setZoom(Number(e.currentTarget.value))}
+      />
     </label>
   </div>
   <div class="border-line bg-surface-2 flex overflow-hidden rounded border text-xs">
@@ -254,7 +314,12 @@
       </div>
       <div class="flex h-6 items-center px-2">A1 · {t('clips.timeline.audio')}</div>
     </div>
-    <div bind:this={scroller} class="min-w-0 flex-1 overflow-x-auto">
+    <div
+      bind:this={scroller}
+      class="min-w-0 flex-1 overflow-x-auto"
+      onscroll={() => (scrollLeft = scroller?.scrollLeft ?? 0)}
+      {@attach wheel}
+    >
       <div class="relative" style:width="{zoom * 100}%">
         <div
           class="border-line relative h-6 cursor-text touch-none border-b select-none"
@@ -269,7 +334,7 @@
               class="border-fg-muted/40 text-fg-muted absolute bottom-0 h-full border-l pl-1 font-mono text-[10px] tabular-nums"
               style:left="{pct(s)}%"
             >
-              {clock(s)}
+              {tickLabel(s, tick)}
             </span>
           {/each}
         </div>
@@ -341,17 +406,19 @@
         </div>
         <div class="border-line relative h-6 border-b">
           {#each chunks as c, i (i)}
-            <button
-              type="button"
-              class="bg-accent/25 hover:bg-accent/40 absolute inset-y-1 truncate rounded-sm px-1 text-left text-[10px]"
-              style:left="{pct(c.start)}%"
-              style:width="{Math.max(0.3, pct(c.end) - pct(c.start))}%"
-              title={c.text}
-              tabindex="-1"
-              onclick={() => (playhead = c.start)}
-            >
-              {c.text}
-            </button>
+            {#if inView(c.start, c.end)}
+              <button
+                type="button"
+                class="bg-accent/25 hover:bg-accent/40 absolute inset-y-1 truncate rounded-sm px-1 text-left text-[10px]"
+                style:left="{pct(c.start)}%"
+                style:width="{Math.max(0.3, pct(c.end) - pct(c.start))}%"
+                title={c.text}
+                tabindex="-1"
+                onclick={() => (playhead = c.start)}
+              >
+                {c.text}
+              </button>
+            {/if}
           {/each}
         </div>
         <div class="relative h-6">
