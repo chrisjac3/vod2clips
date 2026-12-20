@@ -113,6 +113,9 @@ export type ClaudeStatus =
   | { state: 'installed'; path: string; version: string | null; auth: ClaudeAuth };
 
 export const setupApi = {
+  /** How many review decisions the selection learns from (#324). */
+  learnedCount: () => invoke<number>('learned_count'),
+  learnedForget: () => invoke<null>('learned_forget'),
   settingsLoad: () => invoke<Settings>('settings_load'),
   settingsSave: (config: Config) => invoke<Settings>('settings_save', { config }),
   pickFolder: () => invoke<string | null>('pick_folder'),

@@ -334,6 +334,7 @@ const pipelineDefaults = {
     channel_name: 'Example',
     title_examples: ['ER KANN DIE UHR NICHT LESEN', 'DER CHAT HATTE RECHT'],
     chat_hints: ['KEKW: lautes Lachen', 'Copium: Hoffnung wider besseres Wissen'],
+    learn_from_review: true,
   },
   transcribe: {
     hotwords: ['Example', 'Creeper'],
@@ -430,7 +431,7 @@ export function installDevMocks() {
       case 'settings_defaults':
         return {
           ...pipelineDefaults,
-          prompt: { channel_name: '', title_examples: [], chat_hints: [] },
+          prompt: { channel_name: '', title_examples: [], chat_hints: [], learn_from_review: true },
           transcribe: { hotwords: [], replacements: [], second_pass: false },
           cuts: { enabled: false, min_pause_seconds: 0.8, padding_seconds: 0.15 },
           camera: { source: '', corner: '' },
@@ -440,6 +441,10 @@ export function installDevMocks() {
       case 'pick_folder':
         return String.raw`D:\Streams\TikTok`;
       case 'twitch_status':
+        return null;
+      case 'learned_count':
+        return 14;
+      case 'learned_forget':
         return null;
       case 'tiktok_status':
         return { client_key: 'demo-client-key', user: { open_id: 'demo', display_name: 'Demo' } };

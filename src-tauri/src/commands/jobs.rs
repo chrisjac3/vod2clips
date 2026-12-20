@@ -333,7 +333,7 @@ pub(super) fn reference_config(platform: &dyn platform::Platform) -> Result<Path
     let settings = setup::load(&setup::store(platform)?)?;
     let paths = core_paths(&local, local.join("data"), None);
     let file = local.join("run").join("reference.json");
-    config::write_core_config(&settings.config.pipeline, &paths, &[], &file)
+    config::write_core_config(&settings.config.pipeline, &paths, &[], &[], &file)
         .map_err(|e| e.to_string())?;
     Ok(file)
 }
@@ -370,7 +370,12 @@ fn prepare_run(
     if let Some(file) = assets::active_overlay(&paths.assets, &pipeline.overlay.file) {
         pipeline.overlay.file = file;
     }
-    config::write_core_config(&pipeline, &paths, &references, &config_file)
+    let learned = if pipeline.prompt.learn_from_review {
+        crate::learned::load(&dirs.local)
+    } else {
+        Vec::new()
+    };
+    config::write_core_config(&pipeline, &paths, &references, &learned, &config_file)
         .map_err(|e| e.to_string())?;
 
     let mut args: Vec<OsString> = ["run", "--json", "--config"].map(OsString::from).to_vec();

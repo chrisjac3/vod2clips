@@ -281,7 +281,7 @@ pub struct CorePaths {
 }
 
 /// Write the resolved settings snapshot for one core run: the pipeline keys plus `paths`
-/// and the style references (#167).
+/// the style references (#167) and the review decisions to learn from (#324).
 ///
 /// # Errors
 /// If the file cannot be written.
@@ -292,11 +292,13 @@ pub fn write_core_config(
     pipeline: &Pipeline,
     paths: &CorePaths,
     references: &[Reference],
+    learned: &[crate::learned::Decision],
     file: &Path,
 ) -> Result<(), ConfigError> {
     let mut value = serde_json::to_value(pipeline).expect("settings serialize");
     value["paths"] = serde_json::to_value(paths).expect("paths serialize");
     value["references"] = json!(references);
+    value["learned"] = json!(learned);
     write_json_atomic(file, &value)
 }
 
