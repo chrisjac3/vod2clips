@@ -179,6 +179,8 @@ pub fn run() {
             commands::review_save,
             commands::review_preview,
             commands::review_proxy,
+            commands::previews_usage,
+            commands::previews_delete,
             commands::jobs_stop,
             commands::jobs_resume,
             commands::vods_list,

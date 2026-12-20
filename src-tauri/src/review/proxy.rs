@@ -70,6 +70,68 @@ pub fn remove_others(folder: &Path, number: usize, keep: &Path) {
     }
 }
 
+/// Removes every proxy of clip `number` in `folder` (the clip was deleted, #299).
+pub fn remove_clip(folder: &Path, number: usize) {
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return;
+    };
+    for path in entries.filter_map(Result::ok).map(|e| e.path()) {
+        if covered(&path, number).is_some() {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+}
+
+/// The `proxy/` folders below the app's `data` folder: one per VOD, and one per Twitch clip in
+/// `clips/`.
+#[must_use]
+pub fn folders(data: &Path) -> Vec<PathBuf> {
+    let subdirs = |dir: &Path| -> Vec<PathBuf> {
+        std::fs::read_dir(dir)
+            .map(|entries| {
+                entries
+                    .filter_map(Result::ok)
+                    .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+                    .map(|e| e.path())
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    subdirs(data)
+        .into_iter()
+        .chain(subdirs(&data.join("clips")))
+        .map(|d| d.join("proxy"))
+        .filter(|p| p.is_dir())
+        .collect()
+}
+
+/// Bytes the proxies below `data` take.
+#[must_use]
+pub fn usage(data: &Path) -> u64 {
+    folders(data)
+        .iter()
+        .filter_map(|f| std::fs::read_dir(f).ok())
+        .flatten()
+        .filter_map(Result::ok)
+        .filter_map(|e| e.metadata().ok())
+        .filter(std::fs::Metadata::is_file)
+        .map(|m| m.len())
+        .sum()
+}
+
+/// Deletes every proxy below `data`; returns the bytes freed. The editor makes them again when a
+/// clip is opened.
+///
+/// # Errors
+/// A proxy folder that cannot be removed.
+pub fn delete_all(data: &Path) -> std::io::Result<u64> {
+    let freed = usage(data);
+    for folder in folders(data) {
+        std::fs::remove_dir_all(folder)?;
+    }
+    Ok(freed)
+}
+
 /// ffmpeg's arguments for `length` seconds of `source` from `seek` seconds into `out`.
 #[must_use]
 pub fn ffmpeg_args(source: &Path, seek: f64, length: f64, out: &Path) -> Vec<OsString> {
@@ -219,5 +281,29 @@ mod tests {
         assert!(text.contains("h264,480"), "{text}");
         let keyframes = text.lines().filter(|l| !l.contains("h264")).count();
         assert!(keyframes >= 4, "a keyframe every half second: {text}");
+    }
+
+    #[test]
+    fn previews_are_counted_and_deleted_per_folder() {
+        let data = tempfile::tempdir().unwrap();
+        let data = data.path();
+        for (dir, name, size) in [
+            ("123/proxy", "01_0_60.mp4", 5),
+            ("123/proxy", "02_0_60.mp4", 7),
+            ("clips/slug/proxy", "01_0_20.mp4", 3),
+        ] {
+            std::fs::create_dir_all(data.join(dir)).unwrap();
+            std::fs::write(data.join(dir).join(name), vec![0; size]).unwrap();
+        }
+        std::fs::write(data.join("123/vod.mp4"), vec![0; 100]).unwrap();
+        assert_eq!(usage(data), 15);
+
+        remove_clip(&data.join("123/proxy"), 1);
+        assert!(!data.join("123/proxy/01_0_60.mp4").exists());
+        assert!(data.join("123/proxy/02_0_60.mp4").exists());
+
+        assert_eq!(delete_all(data).unwrap(), 10);
+        assert_eq!(usage(data), 0);
+        assert!(data.join("123/vod.mp4").exists(), "only proxies go");
     }
 }

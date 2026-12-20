@@ -160,6 +160,10 @@ pub async fn clips_delete(
                 db.delete_clip(&clip.vod_id, clip.index)
                     .map_err(|e| format!("database: {e}"))
             })?;
+            // Its editor previews go with it (#299)
+            if let Ok(dir) = super::review::vod_dir(&clip.vod_id) {
+                crate::review::proxy::remove_clip(&dir.join("proxy"), clip.index as usize);
+            }
             deleted += 1;
         } else {
             tracing::warn!(

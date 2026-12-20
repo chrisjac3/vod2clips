@@ -45,6 +45,7 @@
   import PreviewClipPicker from './PreviewClipPicker.svelte';
   import SubtitlePreview from './SubtitlePreview.svelte';
   import LearnedCard from './LearnedCard.svelte';
+  import PreviewsCard from './PreviewsCard.svelte';
   import TikTokCard from './TikTokCard.svelte';
 
   /** Keys built from field paths; the test checks that every one exists. */
@@ -654,6 +655,9 @@
           {/if}
           {#if group.id === 'claude'}
             <LearnedCard />
+          {/if}
+          {#if group.id === 'channel'}
+            <PreviewsCard />
           {/if}
           {#if group.id === 'subtitles'}
             <div class="mt-4 flex items-start gap-6">

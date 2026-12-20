@@ -8,7 +8,7 @@ use crate::review::{self, ReviewClip};
 use crate::{learned, platform};
 
 /// The data folder of a VOD, or of a Twitch clip (`clip:<slug>`, #237).
-fn vod_dir(vod_id: &str) -> Result<PathBuf, String> {
+pub(super) fn vod_dir(vod_id: &str) -> Result<PathBuf, String> {
     let data = || setup::data_dir(platform::current().as_ref()).map(|d| d.join("data"));
     if let Some(slug) = twitch_clip_slug(vod_id) {
         if !super::valid_slug(slug) {
@@ -92,6 +92,26 @@ pub async fn review_preview(
 
 /// One proxy is made at a time: two requests for the same clip would write the same file.
 static PROXY_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// Bytes the editor's previews take (#299).
+#[tauri::command]
+pub async fn previews_usage() -> Result<u64, String> {
+    let data = setup::data_dir(platform::current().as_ref())?.join("data");
+    tokio::task::spawn_blocking(move || review::proxy::usage(&data))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Delete every editor preview (#299); returns the bytes freed. Waits for a preview being made.
+#[tauri::command]
+pub async fn previews_delete() -> Result<u64, String> {
+    let data = setup::data_dir(platform::current().as_ref())?.join("data");
+    let _one = PROXY_LOCK.lock().await;
+    tokio::task::spawn_blocking(move || review::proxy::delete_all(&data))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| format!("could not delete the previews: {e}"))
+}
 
 /// The editor's proxy of clip `number` (1-based) of a VOD for `start` to `end` seconds (#298):
 /// re-encoded for quick seeking from the local video, or from a 480p section fetched first. An

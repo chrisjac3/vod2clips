@@ -447,6 +447,10 @@ export function installDevMocks() {
         return 14;
       case 'learned_forget':
         return null;
+      case 'previews_usage':
+        return 734_003_200;
+      case 'previews_delete':
+        return 734_003_200;
       case 'tiktok_status':
         return { client_key: 'demo-client-key', user: { open_id: 'demo', display_name: 'Demo' } };
       case 'tiktok_set_app':
