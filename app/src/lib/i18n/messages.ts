@@ -658,6 +658,10 @@ export const en = {
   'settings.learned.count': 'Decisions learned so far: {n}',
   'settings.learned.forget': 'Forget',
   'settings.learned.forgotten': 'Forgotten. Learning starts over with the next review.',
+  'settings.previews.usage': 'Editor previews: {size}',
+  'settings.previews.delete': 'Delete previews',
+  'settings.previews.deleted':
+    '{size} freed. The editor makes a preview again when you open a clip.',
   'settings.pipeline.max_vods_per_run': 'VODs per run',
   'settings.pipeline.max_vods_per_run.help': 'How many new VODs one automatic run processes.',
   'settings.pipeline.look_back_vods': 'Look back',
@@ -1633,6 +1637,10 @@ export const de: Messages = {
   'settings.learned.count': 'Bisher gelernte Entscheidungen: {n}',
   'settings.learned.forget': 'Vergessen',
   'settings.learned.forgotten': 'Vergessen. Das Lernen beginnt mit dem nächsten Review neu.',
+  'settings.previews.usage': 'Editor-Vorschauen: {size}',
+  'settings.previews.delete': 'Vorschauen löschen',
+  'settings.previews.deleted':
+    '{size} frei. Der Editor erstellt eine Vorschau neu, wenn du einen Clip öffnest.',
   'settings.pipeline.max_vods_per_run': 'VODs pro Lauf',
   'settings.pipeline.max_vods_per_run.help':
     'Wie viele neue VODs ein automatischer Lauf verarbeitet.',
