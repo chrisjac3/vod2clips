@@ -12,7 +12,7 @@ Please include:
 
 - what an attacker could do, and under which conditions
 - steps to reproduce, or a proof of concept
-- the app version and Windows version
+- the app version and operating system
 
 Once a fix is released, the report is published as a security advisory, with credit to you if you want it.
 
@@ -21,10 +21,16 @@ Once a fix is released, the report is published as a security advisory, with cre
 In scope:
 
 - the VOD2Clips app (frontend, Rust backend, Python core) and its installer
-- how it stores the Twitch token and runs external programs (FFmpeg, TwitchDownloaderCLI, Claude Code)
-- the downloads made by the setup wizard (for example a missing hash check)
+- how it stores secrets: the Twitch token and the TikTok app keys and tokens in the system keychain
+- how it runs external programs: FFmpeg, TwitchDownloaderCLI, the `claude` and `codex` CLIs
+- what it sends to TikTok and to a local model server, and what it accepts back
+- prompt injection: a transcript or AI answer that makes the app do more than pick and title clips
+- the downloads made by the setup wizard and the signed auto-updater (for example a missing hash check)
+- the release workflow and its signing key
+
+The threat model and the protections that exist are described in [docs/security.md](docs/security.md).
 
 Out of scope:
 
-- vulnerabilities in Twitch, Claude Code, FFmpeg or other third-party tools themselves. Please report those to their maintainers.
-- problems that need an attacker who already controls your Windows account
+- vulnerabilities in Twitch, TikTok, the AI CLIs, FFmpeg or other third-party tools themselves. Please report those to their maintainers.
+- problems that need an attacker who already controls your user account
