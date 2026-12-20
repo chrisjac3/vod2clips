@@ -364,6 +364,9 @@ export const en = {
     'Deleted: {n}. {kept} kept because their files are outside the output folder.',
   'clips.batch.queued': 'Queued to render again: {n}.',
   'clips.batch.sending': 'Sending to TikTok: {i} of {n}…',
+  'clips.batch.send_stopped': 'Stopped after {i} of {n}:',
+  'clips.batch.send_limit':
+    'TikTok takes at most {max} drafts in 24 hours that are not posted yet, so {left} were not sent. Post or delete drafts in the TikTok app, then send the rest.',
   'clips.batch.sent': 'Sent to your TikTok inbox: {n}. The caption is in each clip’s editor.',
   'clips.edit.button': 'Edit',
   'clips.edit.open': 'Edit “{title}”',
@@ -1324,6 +1327,9 @@ export const de: Messages = {
     'Gelöscht: {n}. {kept} behalten, weil ihre Dateien außerhalb des Ausgabeordners liegen.',
   'clips.batch.queued': 'Zum Neu-Rendern eingereiht: {n}.',
   'clips.batch.sending': 'Sende an TikTok: {i} von {n}…',
+  'clips.batch.send_stopped': 'Abgebrochen nach {i} von {n}:',
+  'clips.batch.send_limit':
+    'TikTok nimmt höchstens {max} nicht gepostete Entwürfe in 24 Stunden an, deshalb wurden {left} nicht gesendet. Poste oder lösche Entwürfe in der TikTok-App und sende dann den Rest.',
   'clips.batch.sent':
     'An deine TikTok-Inbox gesendet: {n}. Die Beschreibung steht im Editor des jeweiligen Clips.',
   'clips.edit.button': 'Bearbeiten',

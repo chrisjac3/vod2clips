@@ -462,6 +462,41 @@ describe('clips gallery', () => {
     expect(screen.queryByRole('toolbar')).not.toBeInTheDocument();
   });
 
+  it('sends at most five TikTok drafts at once and says where a refusal stopped (#329)', async () => {
+    const user = userEvent.setup();
+    commands.set('clips_list', () => [1, 2, 3, 4, 5, 6, 7].map((n) => clip(n)));
+    const sent: unknown[] = [];
+    let refuseAfter = Infinity;
+    commands.set('tiktok_upload_draft', (args) => {
+      if (sent.length >= refuseAfter) throw 'TikTok allows at most 5 drafts in 24 hours';
+      sent.push(args?.['path']);
+      return 'id';
+    });
+    render(App);
+    const card = async (n: number) =>
+      screen.findByRole('button', { name: new RegExp(`^(?!Edit).*Clip title ${n}`) });
+    await user.click(await card(1));
+    await user.keyboard('{Shift>}');
+    await user.click(await card(7));
+    await user.keyboard('{/Shift}');
+    const send = within(screen.getByRole('toolbar')).getByRole('button', {
+      name: 'Send as TikTok drafts',
+    });
+
+    await user.click(send);
+    await waitFor(() => expect(sent).toHaveLength(5));
+    expect(
+      await screen.findByText(/Sent to your TikTok inbox: 5\..*so 2 were not sent/),
+    ).toBeInTheDocument();
+
+    sent.length = 0;
+    refuseAfter = 2;
+    await user.click(send);
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Stopped after 2 of 5: TikTok allows at most 5 drafts in 24 hours',
+    );
+  });
+
   it('deletes marked clips for good only after a second click (#329)', async () => {
     const user = userEvent.setup();
     const deleted: unknown[] = [];

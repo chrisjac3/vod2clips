@@ -138,14 +138,27 @@
     return t('clips.batch.queued', { n: list.length });
   }
 
-  /** Send the marked clips to the TikTok inbox one after another; clips without a file are skipped. */
+  /** TikTok takes at most 5 drafts in 24 hours that are not posted yet. */
+  const TIKTOK_OPEN_DRAFTS = 5;
+
+  /** Send the marked clips to the TikTok inbox one after another; clips without a file are
+   * skipped, and never more than TikTok's limit at once. A refusal stops the rest. */
   async function sendDrafts(list: ClipItem[]) {
-    const files = list.map(preferred).filter((f): f is string => f !== null);
+    const all = list.map(preferred).filter((f): f is string => f !== null);
+    const files = all.slice(0, TIKTOK_OPEN_DRAFTS);
     for (const [i, file] of files.entries()) {
       notice = t('clips.batch.sending', { i: i + 1, n: files.length });
-      await tiktokApi.uploadDraft(file);
+      try {
+        await tiktokApi.uploadDraft(file);
+      } catch (e) {
+        notice = '';
+        throw new Error(`${t('clips.batch.send_stopped', { i, n: files.length })} ${errorText(e)}`);
+      }
     }
-    return t('clips.batch.sent', { n: files.length });
+    const sent = t('clips.batch.sent', { n: files.length });
+    return all.length > files.length
+      ? `${sent} ${t('clips.batch.send_limit', { max: TIKTOK_OPEN_DRAFTS, left: all.length - files.length })}`
+      : sent;
   }
 
   /** Delete the marked clips for good, after a second click. */
