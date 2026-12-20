@@ -62,6 +62,14 @@ pub(super) fn inside(dir: &Path, path: &Path) -> bool {
 /// Let the webview play files from the output folder, and nothing else.
 fn allow_output(app: &tauri::AppHandle, dir: &Path) {
     use tauri::Manager;
+    // Older settings files were saved before this was checked (#346).
+    if let Some(why) = crate::config::unsafe_output_dir(dir, std::env::home_dir().as_deref()) {
+        tracing::warn!(
+            "output folder {} not allowed for playback: {why}",
+            dir.display()
+        );
+        return;
+    }
     if let Err(e) = app.asset_protocol_scope().allow_directory(dir, true) {
         tracing::warn!("could not allow the output folder for playback: {e}");
     }
