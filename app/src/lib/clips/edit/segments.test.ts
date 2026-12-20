@@ -1,0 +1,144 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  FRAME,
+  MIN_SEGMENT,
+  fromSegments,
+  remove,
+  segments,
+  snap,
+  split,
+  trim,
+  type SegmentEdit,
+} from './segments';
+
+const edit = (over: Partial<SegmentEdit> = {}): SegmentEdit => ({
+  start: 10,
+  end: 40,
+  removed: [[20, 25]],
+  splits: [],
+  ...over,
+});
+
+describe('segments', () => {
+  it('are the kept parts, divided at the split points', () => {
+    expect(segments(edit())).toEqual([
+      [10, 20],
+      [25, 40],
+    ]);
+    expect(segments(edit({ splits: [30, 15, 22] }))).toEqual([
+      [10, 15],
+      [15, 20],
+      [25, 30],
+      [30, 40],
+    ]);
+  });
+
+  it('turn back into start, end and cuts', () => {
+    const e = edit({ splits: [30] });
+    expect(fromSegments(segments(e))).toEqual(e);
+    expect(fromSegments([])).toBeNull();
+  });
+});
+
+describe('split', () => {
+  it('splits the segment at the playhead, on the frame grid', () => {
+    const e = split(edit(), 30.01);
+    expect(e.splits).toEqual([30]);
+    expect(segments(e)).toHaveLength(3);
+  });
+
+  it('does not split inside a cut or too near an edge', () => {
+    expect(split(edit(), 22)).toEqual(edit());
+    expect(split(edit(), 10 + MIN_SEGMENT / 2)).toEqual(edit());
+    expect(split(edit(), 5)).toEqual(edit());
+  });
+});
+
+describe('remove', () => {
+  it('cuts a middle segment out and closes the gap', () => {
+    const e = remove(edit({ splits: [30, 35] }), [2]);
+    expect(e).toEqual({
+      start: 10,
+      end: 40,
+      removed: [
+        [20, 25],
+        [30, 35],
+      ],
+      splits: [],
+    });
+  });
+
+  it('moves the clip edge when an outer segment goes', () => {
+    expect(remove(edit(), [0])).toEqual({ start: 25, end: 40, removed: [], splits: [] });
+    expect(remove(edit({ splits: [30] }), [2])).toEqual({
+      start: 10,
+      end: 30,
+      removed: [[20, 25]],
+      splits: [],
+    });
+  });
+
+  it('joins the cuts on both sides and keeps the last segment', () => {
+    const e = edit({
+      removed: [
+        [15, 18],
+        [30, 32],
+      ],
+    });
+    expect(remove(e, [1]).removed).toEqual([[15, 32]]);
+    expect(remove(e, [0, 1, 2])).toEqual(e);
+  });
+
+  it('gives the same as the old cut tools', () => {
+    // A cut from 30 to 35 made with the cut button, and by split, split, delete
+    const byCut = {
+      start: 10,
+      end: 40,
+      removed: [
+        [20, 25],
+        [30, 35],
+      ],
+    };
+    const bySegments = remove(split(split(edit(), 30), 35), [2]);
+    expect({ ...bySegments, splits: undefined }).toEqual({ ...byCut, splits: undefined });
+  });
+});
+
+describe('trim', () => {
+  const room: [number, number] = [0, 70];
+
+  it('trims inner edges, opening or closing a cut', () => {
+    const e = edit({ splits: [30] });
+    expect(trim(e, 2, 0, 32, room).removed).toEqual([
+      [20, 25],
+      [30, 32],
+    ]);
+    expect(trim(edit(), 0, 1, 22, room).removed).toEqual([[22, 25]]);
+    expect(trim(edit(), 1, 0, 18, room).removed).toEqual([]); // not past the neighbour;
+  });
+
+  it('extends the outer edges into the source, up to the margin', () => {
+    expect(trim(edit(), 0, 0, 3, room).start).toBe(3);
+    expect(trim(edit(), 0, 0, -5, room).start).toBe(0);
+    expect(trim(edit(), 1, 1, 90, room).end).toBe(70);
+  });
+
+  it('keeps a segment at least MIN_SEGMENT long', () => {
+    expect(trim(edit(), 0, 1, 5, room).removed).toEqual([[10 + MIN_SEGMENT, 25]]);
+    expect(trim(edit(), 1, 0, 45, room).removed).toEqual([[20, 40 - MIN_SEGMENT]]);
+  });
+});
+
+describe('snap', () => {
+  it('goes to the nearest target in reach, else to the frame grid', () => {
+    expect(snap(12.04, [12, 12.1], 0.2)).toBe(12);
+    expect(snap(12.08, [12, 12.1], 0.2)).toBe(12.1);
+    expect(snap(13.01, [12], 0.2)).toBeCloseTo(13);
+    expect(snap(13.01, [12], 0.2) % FRAME).toBeCloseTo(0);
+  });
+
+  it('ignores the targets with Alt', () => {
+    expect(snap(12.04, [12], 0.2, true)).toBeCloseTo(Math.round(12.04 / FRAME) * FRAME);
+  });
+});

@@ -1,17 +1,29 @@
 <script lang="ts">
   // A timeline as in a video editor (#292): a ruler with the playhead, and tracks under it. The
-  // video track shows the clip as a bar on a strip of the VOD around it, with a handle at its start
-  // and its end that can be dragged or moved with the arrow keys (#172); ranges cut out by hand
-  // (#261) are hatched blocks with a handle on each side, and a block can be dragged as a whole.
+  // video track shows the clip as segments on a strip of the VOD around it (#301): split at the
+  // playhead, select and delete segments, drag their edges or move them with the arrow keys; the
+  // outer edges are the clip's start and end (#172). Ranges cut out (#261) show as hatched gaps.
   // The subtitle track shows each part of the subtitles, the audio track the music and effects.
   import { t } from '../i18n/index.svelte';
   import { formatTime } from '../vods/review';
   import { capturePointer } from '../pointer';
+  import {
+    FRAME,
+    MIN_SEGMENT,
+    remove,
+    segments,
+    snap,
+    split,
+    trim,
+    type SegmentEdit,
+  } from './edit/segments';
 
   let {
     start = $bindable(),
     end = $bindable(),
     removed = $bindable([]),
+    splits = $bindable([]),
+    marks = [],
     original,
     length,
     invalid = false,
@@ -24,6 +36,10 @@
     end: number;
     /** Ranges cut out by hand (#261), `[start, end]` in VOD seconds, sorted. */
     removed?: [number, number][];
+    /** Split points without a gap (#301). */
+    splits?: number[];
+    /** Word starts and ends, in VOD seconds: edges snap to them. */
+    marks?: number[];
     /** The rendered clip; the strip shows `PAD` seconds of the VOD on each side of it. */
     original: { start: number; end: number };
     /** The source ends here (a Twitch clip, #237): the strip shows all of it and no more. */
@@ -41,10 +57,8 @@
   } = $props();
 
   const PAD = 30;
-  /** Handles snap to this step, in seconds. */
-  const STEP = 0.5;
-  /** Shortest clip the handles allow; the limits from the settings are checked by the panel. */
-  const MIN_GAP = 1;
+  /** How close an edge has to come to a target to snap to it, in screen pixels. */
+  const SNAP_PX = 6;
 
   // The strip grows when the buttons or the text fields move an edge past it.
   const from = $derived(Math.max(0, Math.min(original.start - PAD, start)));
@@ -102,23 +116,21 @@
     if (x < scroller.scrollLeft || x > scroller.scrollLeft + scroller.clientWidth)
       scroller.scrollLeft = x - scroller.clientWidth / 4;
   });
-  let dragging = $state<'start' | 'end' | null>(null);
-  /** A cut being dragged: its index, which part, and for a move where it was grabbed. */
-  let cutDrag = $state<{ i: number; part: 0 | 1 | 'move'; grab: number } | null>(null);
-  /** Shortest cut, in seconds. */
-  const MIN_CUT = 0.5;
-  /** Length of a new cut, in seconds. */
-  const NEW_CUT = 2;
-  const PARTS = [0, 1] as const;
+
+  // The clip as segments (#301): split, select, delete, trim; stored as start, end and cuts.
+  const model = $derived<SegmentEdit>({ start, end, removed, splits });
+  const segs = $derived(segments(model));
+  function apply(e: SegmentEdit) {
+    ({ start, end, removed, splits } = e);
+  }
+  /** Selected segments, by index; a change of the segments clears it. */
+  let selected = $state<number[]>([]);
+  $effect(() => {
+    void segs.length;
+    selected = [];
+  });
   const HATCH =
     'repeating-linear-gradient(135deg, transparent 0 4px, rgb(239 68 68 / 0.35) 4px 6px)';
-
-  const snap = (s: number) => Math.round(s / STEP) * STEP;
-
-  function set(edge: 'start' | 'end', value: number) {
-    if (edge === 'start') start = Math.min(Math.max(0, snap(value)), end - MIN_GAP);
-    else end = Math.min(Math.max(snap(value), start + MIN_GAP), length ?? Infinity);
-  }
 
   function at(clientX: number): number {
     const rect = strip?.getBoundingClientRect();
@@ -127,109 +139,32 @@
     return from + (x / rect.width) * (to - from);
   }
 
-  function down(edge: 'start' | 'end', e: PointerEvent) {
+  /** Seconds that `SNAP_PX` pixels stand for. */
+  function tolerance(): number {
+    const width = strip?.getBoundingClientRect().width ?? 0;
+    return width > 0 ? (SNAP_PX / width) * (to - from) : 0;
+  }
+
+  /** An edge being dragged: segment and side. */
+  let drag = $state<{ i: number; side: 0 | 1 } | null>(null);
+
+  function moveEdge(i: number, side: 0 | 1, value: number, free: boolean) {
+    const own = segs[i]?.[side];
+    const targets = [playhead, ...segs.flat(), ...marks].filter((t) => t !== own);
+    const v = free ? value : snap(value, targets, tolerance());
+    apply(trim(model, i, side, v, [from, to]));
+  }
+
+  function downOnEdge(i: number, side: 0 | 1, e: PointerEvent) {
     e.preventDefault();
     e.stopPropagation();
-    dragging = edge;
-    capturePointer(e.currentTarget as HTMLElement, e.pointerId);
-    (e.currentTarget as HTMLElement).focus();
-  }
-
-  /** A press on the strip moves the nearer handle there and keeps dragging it. */
-  function downOnStrip(e: PointerEvent) {
-    e.preventDefault();
-    const value = at(e.clientX);
-    const edge = Math.abs(value - start) <= Math.abs(value - end) ? 'start' : 'end';
-    dragging = edge;
-    set(edge, value);
-    capturePointer(strip, e.pointerId);
-    strip?.querySelector<HTMLElement>(`[data-edge="${edge}"]`)?.focus();
-  }
-
-  /** Moves one side of cut `i`, or all of it, keeping it inside the clip and off its neighbours. */
-  function setCut(i: number, part: 0 | 1 | 'move', value: number) {
-    const r = removed[i];
-    if (!r) return;
-    const lo = removed[i - 1]?.[1] ?? start;
-    const hi = removed[i + 1]?.[0] ?? end;
-    let [a, b] = r;
-    if (part === 0) a = Math.min(Math.max(lo, snap(value)), b - MIN_CUT);
-    else if (part === 1) b = Math.max(Math.min(hi, snap(value)), a + MIN_CUT);
-    else {
-      const len = b - a;
-      a = Math.min(Math.max(lo, snap(value)), hi - len);
-      b = a + len;
-    }
-    removed = removed.map((x, k) => (k === i ? [a, b] : x));
-  }
-
-  /** A new cut at the playhead, else in the middle of the largest free part; none without room. */
-  function addCut() {
-    const p = snap(playhead);
-    const clear = (a: number, b: number) => removed.every(([x, y]) => b <= x || a >= y);
-    if (p > start && p + NEW_CUT <= end && clear(p, p + NEW_CUT)) {
-      removed = [...removed, [p, p + NEW_CUT] as [number, number]].sort((x, y) => x[0] - y[0]);
-      return;
-    }
-    const free: [number, number][] = [];
-    let t0 = start;
-    for (const [a, b] of removed) {
-      free.push([t0, a]);
-      t0 = b;
-    }
-    free.push([t0, end]);
-    const room = free
-      .filter(([a, b]) => b - a >= NEW_CUT + 1)
-      .sort((x, y) => y[1] - y[0] - (x[1] - x[0]))[0];
-    if (!room) return;
-    const a = snap((room[0] + room[1] - NEW_CUT) / 2);
-    removed = [...removed, [a, a + NEW_CUT] as [number, number]].sort((x, y) => x[0] - y[0]);
-  }
-
-  function deleteCut(i: number) {
-    removed = removed.filter((_, k) => k !== i);
-  }
-
-  function downOnCut(i: number, part: 0 | 1 | 'move', e: PointerEvent) {
-    e.preventDefault();
-    e.stopPropagation();
-    cutDrag = { i, part, grab: part === 'move' ? at(e.clientX) - (removed[i]?.[0] ?? 0) : 0 };
+    drag = { i, side };
     capturePointer(strip, e.pointerId);
     (e.currentTarget as HTMLElement).focus();
   }
 
-  function keyOnCut(i: number, part: 0 | 1, e: KeyboardEvent) {
-    if (e.key === 'Delete' || e.key === 'Backspace') {
-      e.preventDefault();
-      deleteCut(i);
-      return;
-    }
-    const step = e.shiftKey ? 5 : 1;
-    const moves: Record<string, number> = {
-      ArrowLeft: -step,
-      ArrowDown: -step,
-      ArrowRight: step,
-      ArrowUp: step,
-    };
-    if (!(e.key in moves)) return;
-    e.preventDefault();
-    setCut(i, part, (removed[i]?.[part] ?? 0) + (moves[e.key] ?? 0));
-  }
-
-  function move(e: PointerEvent) {
-    if (cutDrag) setCut(cutDrag.i, cutDrag.part, at(e.clientX) - cutDrag.grab);
-    else if (dragging) set(dragging, at(e.clientX));
-  }
-
-  function up() {
-    dragging = null;
-    cutDrag = null;
-    scrubbing = false;
-  }
-
-  function key(edge: 'start' | 'end', e: KeyboardEvent) {
-    const step = e.shiftKey ? 5 : 1;
-    const value = edge === 'start' ? start : end;
+  function keyOnEdge(i: number, side: 0 | 1, e: KeyboardEvent) {
+    const step = e.shiftKey ? 1 : FRAME;
     const moves: Record<string, number> = {
       ArrowLeft: -step,
       ArrowDown: -step,
@@ -240,37 +175,69 @@
     };
     if (!(e.key in moves)) return;
     e.preventDefault();
-    set(edge, value + (moves[e.key] ?? 0));
+    moveEdge(i, side, (segs[i]?.[side] ?? 0) + (moves[e.key] ?? 0), true);
   }
 
-  const handles = $derived([
-    {
-      edge: 'start' as const,
-      value: start,
-      min: 0,
-      max: end - MIN_GAP,
-      label: t('clips.trim.start'),
-    },
-    { edge: 'end' as const, value: end, min: start + MIN_GAP, max: to, label: t('clips.trim.end') },
-  ]);
+  function select(i: number, add: boolean) {
+    if (!add) selected = [i];
+    else selected = selected.includes(i) ? selected.filter((k) => k !== i) : [...selected, i];
+  }
+
+  function splitHere() {
+    apply(split(model, playhead));
+  }
+
+  function deleteSelected() {
+    if (selected.length) apply(remove(model, selected));
+  }
+
+  /** S or Ctrl/Cmd+B split at the playhead; Delete and Backspace delete the selection. */
+  function keyOnTimeline(e: KeyboardEvent) {
+    if ((e.target as Element).closest('input, textarea, select')) return;
+    const key = e.key.toLowerCase();
+    const mod = e.ctrlKey || e.metaKey;
+    if ((key === 's' && !mod && !e.altKey) || (key === 'b' && mod)) splitHere();
+    else if ((key === 'delete' || key === 'backspace') && selected.length) deleteSelected();
+    else return;
+    e.preventDefault();
+  }
+
+  function move(e: PointerEvent) {
+    if (drag) moveEdge(drag.i, drag.side, at(e.clientX), e.altKey);
+    else if (scrubbing) playhead = at(e.clientX);
+  }
+
+  function up() {
+    drag = null;
+    scrubbing = false;
+  }
+
+  /** Label, range and value of an edge: the outer ones are the clip's start and end. */
+  function edge(i: number, side: 0 | 1) {
+    const [a, b] = segs[i] ?? [0, 0];
+    const outer = (side === 0 && i === 0) || (side === 1 && i === segs.length - 1);
+    const label = outer
+      ? t(side === 0 ? 'clips.trim.start' : 'clips.trim.end')
+      : t(side === 0 ? 'clips.segment.start' : 'clips.segment.end', { n: i + 1 });
+    return side === 0
+      ? { label, outer, value: a, min: segs[i - 1]?.[1] ?? from, max: b - MIN_SEGMENT }
+      : { label, outer, value: b, min: a + MIN_SEGMENT, max: segs[i + 1]?.[0] ?? to };
+  }
 </script>
 
-<div class="flex flex-col gap-1">
+<div class="flex flex-col gap-1" onkeydown={keyOnTimeline} role="presentation">
   <div class="flex flex-wrap items-center gap-2 text-xs">
-    <button type="button" class="btn-secondary px-2" onclick={addCut}>{t('clips.cut.add')}</button>
-    {#each removed as [a, b], i (i)}
-      <span class="bg-surface flex items-center gap-1 rounded px-2 py-0.5 font-mono tabular-nums">
-        {formatTime(a)}–{formatTime(b)}
-        <button
-          type="button"
-          class="text-fg-muted hover:text-danger"
-          aria-label={t('clips.cut.delete', { n: i + 1 })}
-          onclick={() => deleteCut(i)}
-        >
-          ×
-        </button>
-      </span>
-    {/each}
+    <button type="button" class="btn-secondary px-2" onclick={splitHere}>
+      {t('clips.segment.split')}
+    </button>
+    <button
+      type="button"
+      class="btn-secondary px-2"
+      disabled={!selected.length}
+      onclick={deleteSelected}
+    >
+      {t('clips.segment.delete')}
+    </button>
     <label class="text-fg-muted ml-auto flex items-center gap-2">
       {t('clips.timeline.zoom')}
       <input type="range" min="1" max="8" step="0.5" class="w-24" bind:value={zoom} />
@@ -309,7 +276,7 @@
         <div
           bind:this={strip}
           class="border-line bg-surface relative h-10 touch-none border-b select-none"
-          onpointerdown={downOnStrip}
+          onpointerdown={scrub}
           onpointermove={move}
           onpointerup={up}
           onpointercancel={up}
@@ -321,54 +288,55 @@
             style:left="{pct(original.start)}%"
             style:width="{pct(original.end) - pct(original.start)}%"
           ></div>
-          <div
-            class="absolute inset-y-1 rounded {invalid ? 'bg-danger/40' : 'bg-accent/40'}"
-            style:left="{pct(start)}%"
-            style:width="{pct(end) - pct(start)}%"
-          ></div>
           {#each removed as [a, b], i (i)}
             <div
-              class="bg-bg/70 border-danger absolute inset-y-1 cursor-grab border-y-2 border-dashed"
-              style:left="{pct(a)}%"
-              style:width="{pct(b) - pct(a)}%"
+              class="bg-bg/70 border-danger absolute inset-y-1 border-y-2 border-dashed"
+              style:left="{pct(Math.max(a, start))}%"
+              style:width="{pct(Math.min(b, end)) - pct(Math.max(a, start))}%"
               style:background-image={HATCH}
               data-cut={i}
-              role="presentation"
-              onpointerdown={(e) => downOnCut(i, 'move', e)}
             ></div>
-            {#each PARTS as part (part)}
+          {/each}
+          {#each segs as [a, b], i (i)}
+            {@const on = selected.includes(i)}
+            <button
+              type="button"
+              aria-pressed={on}
+              aria-label={t('clips.segment.label', {
+                n: i + 1,
+                from: formatTime(a),
+                to: formatTime(b),
+              })}
+              class="absolute inset-y-1 rounded border-2 outline-offset-2 {invalid
+                ? 'bg-danger/40'
+                : 'bg-accent/40'} {on ? 'border-fg' : 'border-transparent'}"
+              style:left="{pct(a)}%"
+              style:width="{pct(b) - pct(a)}%"
+              onpointerdown={(e) => e.stopPropagation()}
+              onclick={(e) => select(i, e.shiftKey)}
+            ></button>
+            {#each [0, 1] as const as side (side)}
+              {@const h = edge(i, side)}
               <div
                 role="slider"
                 tabindex="0"
-                aria-label={t(part === 0 ? 'clips.cut.start' : 'clips.cut.end', { n: i + 1 })}
-                aria-valuemin={part === 0 ? (removed[i - 1]?.[1] ?? start) : a + MIN_CUT}
-                aria-valuemax={part === 0 ? b - MIN_CUT : (removed[i + 1]?.[0] ?? end)}
-                aria-valuenow={part === 0 ? a : b}
-                aria-valuetext={formatTime(part === 0 ? a : b)}
-                class="bg-danger absolute inset-y-1 w-2 -translate-x-1/2 cursor-ew-resize rounded outline-offset-2"
-                style:left="{pct(part === 0 ? a : b)}%"
-                onpointerdown={(e) => downOnCut(i, part, e)}
-                onkeydown={(e) => keyOnCut(i, part, e)}
+                data-edge={h.outer ? (side === 0 ? 'start' : 'end') : undefined}
+                aria-label={h.label}
+                aria-valuemin={h.min}
+                aria-valuemax={h.max}
+                aria-valuenow={h.value}
+                aria-valuetext={formatTime(h.value)}
+                class="absolute inset-y-0 -translate-x-1/2 cursor-ew-resize rounded outline-offset-2 {h.outer
+                  ? 'w-3'
+                  : 'w-1.5'} {invalid ? 'bg-danger' : 'bg-accent'} {drag?.i === i &&
+                drag.side === side
+                  ? 'ring-fg ring-2'
+                  : ''}"
+                style:left="{pct(h.value)}%"
+                onpointerdown={(e) => downOnEdge(i, side, e)}
+                onkeydown={(e) => keyOnEdge(i, side, e)}
               ></div>
             {/each}
-          {/each}
-          {#each handles as h (h.edge)}
-            <div
-              role="slider"
-              tabindex="0"
-              data-edge={h.edge}
-              aria-label={h.label}
-              aria-valuemin={h.min}
-              aria-valuemax={h.max}
-              aria-valuenow={h.value}
-              aria-valuetext={formatTime(h.value)}
-              class="absolute inset-y-0 w-3 -translate-x-1/2 cursor-ew-resize rounded outline-offset-2 {invalid
-                ? 'bg-danger'
-                : 'bg-accent'} {dragging === h.edge ? 'ring-fg ring-2' : ''}"
-              style:left="{pct(h.value)}%"
-              onpointerdown={(e) => down(h.edge, e)}
-              onkeydown={(e) => key(h.edge, e)}
-            ></div>
           {/each}
         </div>
         <div class="border-line relative h-6 border-b">

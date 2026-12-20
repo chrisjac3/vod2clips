@@ -149,7 +149,7 @@ describe('clips gallery', () => {
     await user.click(await screen.findByRole('button', { name: 'Edit “Clip title 1”' }));
     const trim = screen.getByRole('region', { name: 'Edit and render again' });
     const monitor = within(trim).getByRole('group', { name: 'Live preview of the edited clip' });
-    const timeline = within(trim).getByRole('button', { name: 'Add cut' });
+    const timeline = within(trim).getByRole('button', { name: 'Split' });
     const tabs = within(trim).getByRole('tablist', { name: 'Editor panels' });
     // Focus order: monitor, timeline, panel
     expect(
@@ -222,7 +222,7 @@ describe('clips gallery', () => {
     expect(saved[0]).toMatchObject([{ music: 'calm.mp3', music_lufs: -22 }]);
   });
 
-  it('cuts a range out of a clip on the timeline (#261)', async () => {
+  it('cuts a range out of a clip with segments on the timeline (#261, #301)', async () => {
     const user = userEvent.setup();
     const saved: unknown[] = [];
     commands.set('settings_load', () => ({ config: { pipeline: {} } }));
@@ -236,32 +236,37 @@ describe('clips gallery', () => {
     await user.click(await screen.findByRole('button', { name: 'Edit “Clip title 1”' }));
     const trim = screen.getByRole('region', { name: 'Edit and render again' });
     await within(trim).findByRole('tab', { name: 'Audio' });
-    await user.click(within(trim).getByRole('button', { name: 'Add cut' }));
-    const cutEnd = within(trim).getByRole('slider', { name: 'End of cut 1' });
-    expect(within(trim).getByRole('slider', { name: 'Start of cut 1' })).toHaveAttribute(
+    // Split at 3739 and 3742 s, then delete the middle segment by keyboard (#301)
+    const playhead = within(trim).getByRole('slider', { name: 'Playhead' });
+    playhead.focus();
+    await user.keyboard('{Shift>}{ArrowRight}{ArrowRight}{/Shift}' + '{ArrowRight}'.repeat(8));
+    expect(playhead).toHaveAttribute('aria-valuenow', '3739');
+    await user.keyboard('s');
+    playhead.focus();
+    await user.keyboard('{ArrowRight}'.repeat(6) + '{Control>}b{/Control}');
+    expect(within(trim).getByRole('slider', { name: 'End of segment 2' })).toHaveAttribute(
       'aria-valuenow',
-      '3739',
+      '3742',
     );
-    cutEnd.focus();
-    await user.keyboard('{ArrowRight}');
-    expect(cutEnd).toHaveAttribute('aria-valuenow', '3742');
+    const middle = within(trim).getByRole('button', { name: /^Segment 2,/ });
+    await user.click(middle);
+    expect(middle).toHaveAttribute('aria-pressed', 'true');
+    await user.keyboard('{Delete}');
+    expect(within(trim).getAllByRole('button', { name: /^Segment \d,/ })).toHaveLength(2);
     expect(within(trim).getByText('Length 30 s, 27 s after the cuts')).toBeInTheDocument();
 
-    // A second cut goes into the largest free part, before the first; deleted with its button
-    await user.click(within(trim).getByRole('button', { name: 'Add cut' }));
-    expect(within(trim).getByRole('slider', { name: 'Start of cut 1' })).toHaveAttribute(
-      'aria-valuenow',
-      '3731',
-    );
-    await user.click(within(trim).getByRole('button', { name: 'Delete cut 1' }));
-    expect(within(trim).queryByRole('slider', { name: 'Start of cut 2' })).toBeNull();
+    // Undo brings the segment back, redo deletes it again
+    await user.keyboard('{Control>}z{/Control}');
+    expect(within(trim).getAllByRole('button', { name: /^Segment \d,/ })).toHaveLength(3);
+    await user.keyboard('{Control>}y{/Control}');
+    expect(within(trim).getAllByRole('button', { name: /^Segment \d,/ })).toHaveLength(2);
 
     await user.click(within(trim).getByRole('button', { name: 'Render again' }));
     expect(await within(trim).findByRole('status')).toHaveTextContent('Queued.');
     expect(saved[0]).toMatchObject([{ removed: [[3739, 3742]] }]);
   });
 
-  it('cuts at the playhead and loads the live preview (#292)', async () => {
+  it('splits at the playhead and loads the live preview (#292)', async () => {
     const user = userEvent.setup();
     const asked: unknown[] = [];
     commands.set('settings_load', () => ({ config: { pipeline: {} } }));
@@ -283,8 +288,8 @@ describe('clips gallery', () => {
     playhead.focus();
     await user.keyboard('{Shift>}{ArrowRight}{/Shift}');
     expect(playhead).toHaveAttribute('aria-valuenow', '3730');
-    await user.click(within(trim).getByRole('button', { name: 'Add cut' }));
-    expect(within(trim).getByRole('slider', { name: 'Start of cut 1' })).toHaveAttribute(
+    await user.click(within(trim).getByRole('button', { name: 'Split' }));
+    expect(within(trim).getByRole('slider', { name: 'Start of segment 2' })).toHaveAttribute(
       'aria-valuenow',
       '3730',
     );
@@ -298,7 +303,7 @@ describe('clips gallery', () => {
       `asset://localhost/${encodeURIComponent('D:/data/7/proxy/01_3695_3785.mp4')}`,
     );
     expect(within(trim).getByRole('button', { name: 'Play' })).toBeEnabled();
-    expect(within(trim).getByText('0:05.0 / 0:28.0')).toBeInTheDocument();
+    expect(within(trim).getByText('0:05.0 / 0:30.0')).toBeInTheDocument();
   });
 
   it('edits the sound effects and plays a track before choosing it (#223)', async () => {
@@ -800,47 +805,58 @@ describe('clips gallery', () => {
       toJSON: () => ({}),
     });
     await fireEvent.pointerDown(end, { pointerId: 1, clientX: 700 });
-    await fireEvent.pointerMove(strip, { pointerId: 1, clientX: 803 }); // 3765.3 s → 3765.5
+    await fireEvent.pointerMove(strip, { pointerId: 1, clientX: 803 }); // 3765.3 s, on a frame
     await fireEvent.pointerUp(strip, { pointerId: 1 });
-    expect(end).toHaveAttribute('aria-valuenow', '3765.5');
-    expect(within(trim).getByText('Length 40.5 s')).toBeInTheDocument();
+    const now = (el: HTMLElement) => Number(el.getAttribute('aria-valuenow'));
+    expect(now(end)).toBeCloseTo(3765.3);
     expect(
       await within(trim).findByText(/^Longer than the maximum clip length \(40 s\)\./),
     ).toBeVisible();
 
-    // A handle cannot pass the other one.
+    // An edge cannot pass the other one: a segment stays 0.2 s long.
     await fireEvent.pointerDown(start, { pointerId: 2, clientX: 400 });
     await fireEvent.pointerMove(strip, { pointerId: 2, clientX: 990 });
     await fireEvent.pointerUp(strip, { pointerId: 2 });
-    expect(start).toHaveAttribute('aria-valuenow', '3764.5');
+    expect(now(start)).toBeCloseTo(3765.1);
 
-    // A press on the strip moves the nearer handle (here the start) and keeps dragging it.
-    await fireEvent.pointerDown(strip, { pointerId: 3, clientX: 300 });
-    expect(start).toHaveAttribute('aria-valuenow', '3715');
-    await fireEvent.pointerMove(strip, { pointerId: 3, clientX: 350 });
+    // Near the playhead, an edge snaps to it; with Alt it does not (#301).
+    await fireEvent.pointerDown(start, { pointerId: 3, clientX: 900 });
+    await fireEvent.pointerMove(strip, { pointerId: 3, clientX: 403 }); // 3725.3 s
     await fireEvent.pointerUp(strip, { pointerId: 3 });
-    expect(start).toHaveAttribute('aria-valuenow', '3720');
+    expect(now(start)).toBe(3725);
+    await fireEvent.pointerDown(start, { pointerId: 4, clientX: 400 });
+    await fireEvent.pointerMove(strip, { pointerId: 4, clientX: 403, altKey: true });
+    await fireEvent.pointerUp(strip, { pointerId: 4 });
+    expect(now(start)).toBeCloseTo(3725.3);
+
+    // A press on the strip moves the playhead.
+    await fireEvent.pointerDown(strip, { pointerId: 5, clientX: 300 });
+    await fireEvent.pointerUp(strip, { pointerId: 5 });
+    expect(within(trim).getByRole('slider', { name: 'Playhead' })).toHaveAttribute(
+      'aria-valuenow',
+      '3715',
+    );
 
     await user.click(within(trim).getByRole('button', { name: 'Reset' }));
     start.focus();
+    // A frame, then a second
     await user.keyboard('{ArrowRight}{Shift>}{ArrowRight}{/Shift}');
-    expect(start).toHaveAttribute('aria-valuenow', '3731');
-    expect(within(trim).getByText('Length 24 s')).toBeInTheDocument();
+    expect(now(start)).toBeCloseTo(3726 + 1 / 30);
 
     // Undo and redo (#296): each key press is a step, a drag is one step however far it goes,
     // and the reset can be undone too.
     await user.keyboard('{Control>}z{/Control}');
-    expect(start).toHaveAttribute('aria-valuenow', '3726');
+    expect(now(start)).toBeCloseTo(3725 + 1 / 30);
     await user.keyboard('{Control>}z{/Control}{Control>}z{/Control}');
-    expect(start).toHaveAttribute('aria-valuenow', '3720');
-    expect(end).toHaveAttribute('aria-valuenow', '3765.5');
+    expect(now(start)).toBeCloseTo(3725.3);
+    expect(now(end)).toBeCloseTo(3765.3);
     await user.click(within(trim).getByRole('button', { name: 'Undo' }));
-    expect(start).toHaveAttribute('aria-valuenow', '3764.5');
+    expect(now(start)).toBe(3725);
     await user.keyboard('{Control>}y{/Control}');
-    expect(start).toHaveAttribute('aria-valuenow', '3720');
+    expect(now(start)).toBeCloseTo(3725.3);
     await user.keyboard('{Control>}{Shift>}z{/Shift}{/Control}');
-    expect(start).toHaveAttribute('aria-valuenow', '3725');
-    expect(end).toHaveAttribute('aria-valuenow', '3755');
+    expect(now(start)).toBe(3725);
+    expect(now(end)).toBe(3755);
   });
 
   it('keeps the native undo in text fields and joins typing into one step (#296)', async () => {

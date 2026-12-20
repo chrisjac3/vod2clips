@@ -77,6 +77,8 @@
   let stored = $state<ReviewClip | null>(null);
   /** Ranges cut out by hand (#261); start as stored. */
   let removed = $state<[number, number][]>([]);
+  /** Split points on the timeline (#301); only while the editor is open. */
+  let splits = $state<number[]>([]);
   /** Centres of hook and subtitles moved by hand (#225); null takes the settings. */
   let hookY = $state<number | null>(null);
   let subtitleY = $state<number | null>(null);
@@ -123,6 +125,7 @@
       stored = (await reviewApi.load(clip.vod_id))[clip.index - 1] ?? null;
       useWords(stored?.words ?? []);
       removed = $state.snapshot(stored?.removed ?? []) as [number, number][];
+      splits = [];
       hookY = stored?.hook_y ?? null;
       subtitleY = stored?.subtitle_y ?? null;
       music = { name: stored?.music ?? '', none: !!stored?.no_music };
@@ -140,6 +143,7 @@
     start,
     end,
     removed,
+    splits,
     hook,
     text,
     timed,
@@ -190,7 +194,20 @@
 
   function restore(s: Snapshot | null) {
     if (!s) return;
-    ({ start, end, removed, hook, text, timed, hookY, subtitleY, music, musicLufs, effects } = s);
+    ({
+      start,
+      end,
+      removed,
+      splits,
+      hook,
+      text,
+      timed,
+      hookY,
+      subtitleY,
+      music,
+      musicLufs,
+      effects,
+    } = s);
     canUndo = history.canUndo;
     canRedo = history.canRedo;
   }
@@ -491,6 +508,7 @@
             hook = clip.hook;
             useWords(stored?.words ?? []);
             removed = $state.snapshot(stored?.removed ?? []) as [number, number][];
+            splits = [];
             hookY = stored?.hook_y ?? null;
             subtitleY = stored?.subtitle_y ?? null;
           }}
@@ -511,7 +529,9 @@
       bind:start
       bind:end
       bind:removed
+      bind:splits
       bind:playhead
+      marks={words.flatMap((w) => [w.start, w.end])}
       original={clip}
       length={sourceEnd}
       invalid={!!problem}
