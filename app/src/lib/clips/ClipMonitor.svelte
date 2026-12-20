@@ -1,15 +1,17 @@
 <script lang="ts">
   // The edited clip played live, without rendering (#292): the source section drawn in the
   // vertical layout from the settings, skipping the ranges cut out, with the chosen music and
-  // the hook and subtitles laid over it. Approximate on purpose: no per-VOD facecam detection,
-  // no ducking, no sound effects. It fills the height it is given (#297); the canvas follows the
-  // screen's pixel ratio, at most the 1080×1920 frame.
+  // the hook and subtitles laid over it, gapless over the cuts (#300). Approximate on purpose:
+  // no per-VOD facecam detection, no ducking, no sound effects. It fills the height it is given
+  // (#297); the canvas follows the screen's pixel ratio, at most the 1080×1920 frame.
   import { convertFileSrc } from '@tauri-apps/api/core';
   import { Pause, Play, SkipBack } from '@lucide/svelte';
-  import type { Snippet } from 'svelte';
+  import { untrack, type Snippet } from 'svelte';
 
   import { errorText, reviewApi } from '../api';
   import { t } from '../i18n/index.svelte';
+  import { PiecePlayer } from './edit/playback';
+  import { pieces, toOutput } from './edit/time';
 
   let {
     vodId,
@@ -61,7 +63,11 @@
   const PW = $derived(Math.min(1080, Math.round(CW * (globalThis.devicePixelRatio || 1))));
   const PH = $derived(Math.round((PW * 16) / 9));
 
-  let video = $state<HTMLVideoElement>();
+  /** Two videos of the section take turns over the cuts; `shown` is the one drawn. */
+  let videos = $state<HTMLVideoElement[]>([]);
+  let shown = $state(0);
+  const video = $derived(videos[shown]);
+  let player: PiecePlayer<HTMLVideoElement> | null = null;
   let audio = $state<HTMLAudioElement>();
   let canvas = $state<HTMLCanvasElement>();
   /** The loaded section: its file, the VOD second at its time 0, and the VOD range it covers. */
@@ -71,10 +77,9 @@
   let raf = 0;
 
   const stale = $derived(!!source && (start < source.from || end > source.to));
-  const cutTotal = (until: number) =>
-    cuts.reduce((n, [a, b]) => n + Math.max(0, Math.min(b, until) - a), 0);
+  const kept = $derived(pieces(start, end, cuts));
   /** Seconds into the rendered clip for a VOD second. */
-  const outTime = (s: number) => Math.max(0, s - start - cutTotal(s));
+  const outTime = (s: number) => toOutput(kept, s);
   const clock = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
 
   const layout = $derived.by(() => {
@@ -156,15 +161,10 @@
   }
 
   function tick() {
-    const v = video;
-    if (!v || !source || !playing) return;
-    let at = source.offset + v.currentTime;
-    const cut = cuts.find(([a, b]) => at >= a && at < b);
-    if (cut) {
-      v.currentTime = cut[1] - source.offset;
-      at = cut[1];
-    }
-    if (at >= end) {
+    if (!player || !playing) return;
+    const at = player.step();
+    shown = videos.indexOf(player.video);
+    if (at === null) {
       pause();
       playhead = end;
     } else {
@@ -174,28 +174,38 @@
     if (playing) raf = requestAnimationFrame(tick);
   }
 
-  async function play() {
-    const v = video;
-    if (!v || !source) return;
-    if (playhead < start || playhead >= end - 0.05) playhead = start;
-    v.currentTime = playhead - source.offset;
-    if (audio) {
-      audio.currentTime = outTime(playhead);
-      audio.volume = volume;
-    }
+  /** Plays from VOD second `at` on (inside a cut: from the next piece). */
+  async function playFrom(at: number) {
+    const [a, b] = videos;
+    if (!a || !b || !source) return;
+    player?.pause();
+    player = new PiecePlayer([a, b], source.offset, kept);
     try {
-      await v.play();
-      void audio?.play().catch(() => {}); // the clip still plays without its music
+      const from = (await player.start(at)) ?? (await player.start(start));
+      if (from === null) return;
+      shown = videos.indexOf(player.video);
+      playhead = from;
+      if (audio) {
+        audio.currentTime = outTime(from);
+        audio.volume = volume;
+        void audio.play().catch(() => {}); // the clip still plays without its music
+      }
       playing = true;
+      cancelAnimationFrame(raf);
       raf = requestAnimationFrame(tick);
     } catch (e) {
       error = errorText(e);
     }
   }
 
+  function play() {
+    void playFrom(playhead < start || playhead >= end - 0.05 ? start : playhead);
+  }
+
   function pause() {
     cancelAnimationFrame(raf);
-    video?.pause();
+    player?.pause();
+    for (const v of videos) v?.pause();
     audio?.pause();
     playing = false;
   }
@@ -207,13 +217,22 @@
     const at = playhead;
     if (!v || !source) return;
     const time = at - source.offset;
-    if (Math.abs(v.currentTime - time) > (playing ? 0.3 : 0.04)) {
+    if (Math.abs(v.currentTime - time) <= (playing ? 0.3 : 0.04)) {
+      if (!playing) draw();
+    } else if (playing) {
+      void playFrom(at);
+    } else {
       v.currentTime = time;
       if (audio) audio.currentTime = outTime(at);
-    } else if (!playing) draw();
+    }
   });
   $effect(() => {
     if (audio) audio.volume = volume;
+  });
+  // An edit while playing (a new cut, a trim) goes on with the new pieces.
+  $effect(() => {
+    void kept;
+    if (untrack(() => playing)) void playFrom(untrack(() => playhead));
   });
   // A new size clears the canvas: draw the frame again.
   $effect(() => {
@@ -243,18 +262,23 @@
         >
           {@render children?.()}
         </div>
-        <!-- svelte-ignore a11y_media_has_caption (the subtitles are drawn over it) -->
-        <video
-          bind:this={video}
-          src={source.src}
-          preload="auto"
-          playsinline
-          class="pointer-events-none absolute h-px w-px opacity-0"
-          onloadedmetadata={() => {
-            if (video && source) video.currentTime = playhead - source.offset;
-          }}
-          onseeked={draw}
-        ></video>
+        {#each [0, 1] as n (n)}
+          <video
+            bind:this={videos[n]}
+            src={source.src}
+            preload="auto"
+            playsinline
+            muted={n !== shown}
+            class="pointer-events-none absolute h-px w-px opacity-0"
+            onloadedmetadata={() => {
+              const v = videos[n];
+              if (v && source && n === shown) v.currentTime = playhead - source.offset;
+            }}
+            onseeked={() => {
+              if (n === shown) draw();
+            }}
+          ></video>
+        {/each}
         {#if music}
           <audio bind:this={audio} src={convertFileSrc(music)} preload="auto"></audio>
         {/if}
