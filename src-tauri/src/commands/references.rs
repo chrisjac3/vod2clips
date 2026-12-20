@@ -44,6 +44,9 @@ pub async fn references_add(
     path: PathBuf,
 ) -> Result<Vec<Reference>, String> {
     super::ensure_no_job(&jobs.snapshot().state)?;
+    if !is_local_video(&path) {
+        return Err("only a video file on this computer can be added".into());
+    }
     let name = path
         .file_name()
         .ok_or("not a file")?
@@ -64,6 +67,16 @@ pub async fn references_note(name: String, note: String) -> Result<Vec<Reference
 #[tauri::command]
 pub async fn references_remove(name: String) -> Result<Vec<Reference>, String> {
     references::remove(&dir()?, &name)
+}
+
+/// An absolute path to an existing file with a video extension. ffmpeg also reads URLs and
+/// protocols such as `concat:`, which must not come from the webview (#345).
+fn is_local_video(path: &Path) -> bool {
+    path.is_absolute()
+        && path.is_file()
+        && path
+            .extension()
+            .is_some_and(|e| VIDEO_EXTENSIONS.iter().any(|v| e.eq_ignore_ascii_case(v)))
 }
 
 /// `vod2clips-core reference --config <file> --video <path>` in the app's runtime.
@@ -100,6 +113,26 @@ fn parse(success: bool, stdout: &[u8], stderr: &[u8]) -> Result<Profile, String>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_local_video_files_are_analysed() {
+        let dir = tempfile::tempdir().unwrap();
+        let video = dir.path().join("clip.MP4");
+        std::fs::write(&video, b"x").unwrap();
+        let text = dir.path().join("notes.txt");
+        std::fs::write(&text, b"x").unwrap();
+        assert!(is_local_video(&video));
+        assert!(!is_local_video(&text));
+        assert!(!is_local_video(&dir.path().join("missing.mp4")));
+        assert!(!is_local_video(dir.path()));
+        for bad in [
+            "clip.mp4",
+            "https://example.com/a.mp4",
+            "concat:a.mp4|b.mp4",
+        ] {
+            assert!(!is_local_video(Path::new(bad)), "{bad}");
+        }
+    }
 
     #[test]
     fn the_profile_or_the_reason_comes_from_the_core() {
