@@ -8,7 +8,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from . import assets, cuts, events, paths, providers, references
+from . import assets, cuts, events, learned, paths, providers, references
 from .util import claude_cli, hms, log
 
 
@@ -134,6 +134,7 @@ def build_input(
     parts = [
         head,
         *references.prompt_lines(cfg, lang),
+        *learned.prompt_lines(cfg, lang),
         text["music"],
         "\n".join(mus) or text["no_music"],
         text["sfx"],

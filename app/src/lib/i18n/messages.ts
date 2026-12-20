@@ -649,6 +649,12 @@ export const en = {
   'settings.pipeline.prompt.chat_hints': 'Emotes and slang',
   'settings.pipeline.prompt.chat_hints.help':
     "One per line. What the channel's emotes and in-jokes mean.",
+  'settings.pipeline.prompt.learn_from_review': 'Learn from the review',
+  'settings.pipeline.prompt.learn_from_review.help':
+    'Shows the AI which suggestions you kept or discarded in earlier reviews, so new suggestions get closer to your taste. Stays on this computer; it only goes to your AI program as part of the prompt.',
+  'settings.learned.count': 'Decisions learned so far: {n}',
+  'settings.learned.forget': 'Forget',
+  'settings.learned.forgotten': 'Forgotten. Learning starts over with the next review.',
   'settings.pipeline.max_vods_per_run': 'VODs per run',
   'settings.pipeline.max_vods_per_run.help': 'How many new VODs one automatic run processes.',
   'settings.pipeline.look_back_vods': 'Look back',
@@ -1615,6 +1621,12 @@ export const de: Messages = {
   'settings.pipeline.prompt.chat_hints': 'Emotes und Slang',
   'settings.pipeline.prompt.chat_hints.help':
     'Eine pro Zeile. Was die Emotes und Insider des Kanals bedeuten.',
+  'settings.pipeline.prompt.learn_from_review': 'Aus dem Review lernen',
+  'settings.pipeline.prompt.learn_from_review.help':
+    'Zeigt der KI, welche Vorschläge du in früheren Reviews behalten oder verworfen hast, damit neue Vorschläge besser zu deinem Geschmack passen. Bleibt auf diesem Computer und geht nur als Teil des Prompts an dein KI-Programm.',
+  'settings.learned.count': 'Bisher gelernte Entscheidungen: {n}',
+  'settings.learned.forget': 'Vergessen',
+  'settings.learned.forgotten': 'Vergessen. Das Lernen beginnt mit dem nächsten Review neu.',
   'settings.pipeline.max_vods_per_run': 'VODs pro Lauf',
   'settings.pipeline.max_vods_per_run.help':
     'Wie viele neue VODs ein automatischer Lauf verarbeitet.',

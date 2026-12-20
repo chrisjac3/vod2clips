@@ -9,6 +9,7 @@ pub mod config;
 pub mod db;
 pub mod jobs;
 pub mod keychain;
+pub mod learned;
 pub mod local_ai;
 pub mod logs;
 mod notify;
@@ -164,6 +165,8 @@ pub fn run() {
             commands::clip_thumbnail,
             commands::clip_reveal,
             commands::clips_delete,
+            commands::learned_count,
+            commands::learned_forget,
             commands::clip_editors,
             commands::clip_open_in,
             commands::jobs_state,

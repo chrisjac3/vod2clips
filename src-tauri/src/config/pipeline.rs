@@ -353,15 +353,29 @@ pub struct Toggle {
     pub extra: Extra,
 }
 
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct PromptStyle {
     /// Display name in the prompt; empty means the channel login.
     pub channel_name: String,
     pub title_examples: Vec<String>,
     pub chat_hints: Vec<String>,
+    /// Show the AI which suggestions were kept or discarded in earlier reviews (#324).
+    pub learn_from_review: bool,
     #[serde(flatten)]
     pub extra: Extra,
+}
+
+impl Default for PromptStyle {
+    fn default() -> Self {
+        Self {
+            channel_name: String::new(),
+            title_examples: Vec::new(),
+            chat_hints: Vec::new(),
+            learn_from_review: true, // maintainer decision of 2026-12-20
+            extra: Extra::new(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, JsonSchema)]

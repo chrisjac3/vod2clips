@@ -4,8 +4,8 @@ use std::path::PathBuf;
 
 use super::setup;
 use crate::db::twitch_clip_slug;
-use crate::platform;
 use crate::review::{self, ReviewClip};
+use crate::{learned, platform};
 
 /// The data folder of a VOD, or of a Twitch clip (`clip:<slug>`, #237).
 fn vod_dir(vod_id: &str) -> Result<PathBuf, String> {
@@ -35,9 +35,34 @@ pub async fn review_load(vod_id: String) -> Result<Vec<ReviewClip>, String> {
 #[tauri::command]
 pub async fn review_save(vod_id: String, clips: Vec<ReviewClip>) -> Result<(), String> {
     let dir = vod_dir(&vod_id)?;
-    tokio::task::spawn_blocking(move || review::save(&dir, &clips))
-        .await
-        .map_err(|e| e.to_string())?
+    let root = setup::data_dir(platform::current().as_ref())?;
+    tokio::task::spawn_blocking(move || {
+        review::save(&dir, &clips)?;
+        // Only highlights of a VOD teach the selection; Twitch clips were picked by hand.
+        if twitch_clip_slug(&vod_id).is_none() {
+            let now = chrono::Utc::now().timestamp_millis();
+            if let Err(e) = learned::record(&root, &vod_id, &clips, now) {
+                tracing::warn!("could not keep the review decisions: {e}");
+            }
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// How many review decisions the selection learns from (#324).
+#[tauri::command]
+pub async fn learned_count() -> Result<usize, String> {
+    let root = setup::data_dir(platform::current().as_ref())?;
+    Ok(learned::load(&root).len())
+}
+
+/// Forget all review decisions (#324).
+#[tauri::command]
+pub async fn learned_forget() -> Result<(), String> {
+    let root = setup::data_dir(platform::current().as_ref())?;
+    learned::forget(&root).map_err(|e| format!("could not forget the decisions: {e}"))
 }
 
 /// Where to play clip `number` (1-based) of a VOD from, for the times shown in the review

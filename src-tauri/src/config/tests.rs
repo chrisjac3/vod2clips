@@ -244,7 +244,7 @@ fn core_snapshot_has_pipeline_keys_and_paths() {
         ffmpeg: Some("D:/v2c/tools/ffmpeg.exe".into()),
         ..CorePaths::default()
     };
-    write_core_config(&Pipeline::default(), &paths, &[], &file).unwrap();
+    write_core_config(&Pipeline::default(), &paths, &[], &[], &file).unwrap();
     let snap: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
     assert_eq!(snap["clips_per_vod"], json!(10));
     assert_eq!(snap["references"], json!([]));
