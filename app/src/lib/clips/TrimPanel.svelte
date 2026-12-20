@@ -38,6 +38,7 @@
   import SfxList from './SfxList.svelte';
   import ShortcutsDialog from './ShortcutsDialog.svelte';
   import TrimTimeline from './TrimTimeline.svelte';
+  import { loadWaveform, type Waveform } from './edit/waveform';
 
   let {
     clip,
@@ -216,6 +217,20 @@
   let monitor: ClipMonitor | undefined = $state();
   let timeline: TrimTimeline | undefined = $state();
   let shortcuts: ShortcutsDialog | undefined = $state();
+
+  // What happens where (#304): the sound once the preview is loaded, and the chat.
+  let wave = $state<Waveform | null>(null);
+  let chat = $state<{ from: number; counts: number[] } | null>(null);
+  async function showWave(src: string, offset: number) {
+    wave = await loadWaveform(src, offset);
+  }
+  onMount(() => {
+    const from = Math.floor(Math.max(0, clip.start - 30));
+    reviewApi
+      .chatActivity(clip.vod_id, from, sourceEnd ?? clip.end + 30)
+      .then((counts) => (chat = { from, counts }))
+      .catch(() => {}); // the timeline works without it
+  });
 
   /** Undo and redo, and the editor keys (#303): anywhere in the panel, but not in a field. */
   function shortcut(e: KeyboardEvent) {
@@ -446,6 +461,7 @@
   <div class="min-h-0" style:grid-area="monitor">
     <ClipMonitor
       bind:this={monitor}
+      onsource={showWave}
       vodId={clip.vod_id}
       index={clip.index}
       {start}
@@ -580,6 +596,8 @@
       }))}
       music={music.none ? '' : music.name}
       sfx={effects.map((e) => start + e.at)}
+      {wave}
+      {chat}
     />
   </div>
 

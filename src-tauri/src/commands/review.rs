@@ -65,6 +65,15 @@ pub async fn learned_forget() -> Result<(), String> {
     learned::forget(&root).map_err(|e| format!("could not forget the decisions: {e}"))
 }
 
+/// Chat messages per second of a VOD from `from` to `to` (#304): counts only.
+#[tauri::command]
+pub async fn review_chat_activity(vod_id: String, from: f64, to: f64) -> Result<Vec<u32>, String> {
+    let file = vod_dir(&vod_id)?.join("chat.json");
+    tokio::task::spawn_blocking(move || review::chat::activity(&file, from, to))
+        .await
+        .map_err(|e| e.to_string())
+}
+
 /// Where to play clip `number` (1-based) of a VOD from, for the times shown in the review
 /// (#169). Without a local `vod.mp4`, a 480p section around the clip is downloaded first.
 #[tauri::command]

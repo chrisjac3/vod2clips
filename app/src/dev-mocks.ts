@@ -562,6 +562,12 @@ export function installDevMocks() {
       }
       case 'review_save':
         return null;
+      case 'review_chat_activity': {
+        const { from, to } = args as { from: number; to: number };
+        return Array.from({ length: Math.max(0, Math.ceil(to - from)) }, (_, i) =>
+          Math.round(3 + 2 * Math.sin(i / 4) + (i % 37 === 0 ? 25 : 0)),
+        );
+      }
       case 'review_preview':
       case 'review_proxy':
         // A section from Twitch takes a few seconds; the file does not exist in the browser
