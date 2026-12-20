@@ -17,6 +17,7 @@ use windows::Win32::System::JobObjects::{
     SetInformationJobObject, TerminateJobObject,
 };
 use windows::Win32::System::Power::{ES_CONTINUOUS, ES_SYSTEM_REQUIRED, SetThreadExecutionState};
+use windows::Win32::System::SystemInformation::GetSystemDirectoryW;
 use windows::Win32::System::Threading::{OpenThread, ResumeThread, THREAD_SUSPEND_RESUME};
 
 use super::{Editor, Guard, Launch, Platform, ProcessGroup, ensure_not_legacy, newest_premiere};
@@ -32,10 +33,25 @@ pub struct Windows;
 /// The per-user autostart entries.
 const RUN_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
 
+/// A program of Windows itself, by its full path in the system folder. A bare name is looked up in
+/// the app's own folder first, which a per-user install leaves writable (#345).
+fn system_program(name: &str) -> PathBuf {
+    let mut buf = [0u16; 260];
+    // SAFETY: the buffer is valid for its whole length; the call writes at most that many units
+    // and returns the length without the terminating zero (0 on failure, more if too small).
+    let len = unsafe { GetSystemDirectoryW(Some(&mut buf)) } as usize;
+    let dir = if (1..buf.len()).contains(&len) {
+        PathBuf::from(String::from_utf16_lossy(&buf[..len]))
+    } else {
+        PathBuf::from(r"C:\Windows\System32")
+    };
+    dir.join(name)
+}
+
 /// Run a short system tool without a console window; an error carries its output.
 fn system_tool(program: &str, args: &[&str]) -> io::Result<String> {
     use std::os::windows::process::CommandExt as _;
-    let out = std::process::Command::new(program)
+    let out = std::process::Command::new(system_program(program))
         .args(args)
         .stdin(std::process::Stdio::null())
         .creation_flags(CREATE_NO_WINDOW)
@@ -362,7 +378,7 @@ impl Platform for Windows {
             line.push_str(arg);
         }
         line.push('"');
-        tokio::process::Command::new("cmd.exe")
+        tokio::process::Command::new(system_program("cmd.exe"))
             .raw_arg(line)
             .creation_flags(CREATE_NEW_CONSOLE)
             .spawn()
@@ -389,6 +405,20 @@ impl Platform for Windows {
 mod tests {
     use super::*;
     use crate::platform::LEGACY_TASK;
+
+    #[test]
+    fn system_programs_come_from_the_system_folder() {
+        for name in ["cmd.exe", "reg.exe", "schtasks.exe"] {
+            let path = system_program(name);
+            assert!(path.is_absolute() && path.is_file(), "{}", path.display());
+            assert!(
+                path.parent()
+                    .is_some_and(|d| d.ends_with("System32") || d.ends_with("system32")),
+                "{}",
+                path.display()
+            );
+        }
+    }
 
     /// The original pipeline's task as XML, or `None` when it does not exist (read only).
     fn legacy_task_xml() -> Option<String> {
