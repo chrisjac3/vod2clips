@@ -152,7 +152,12 @@
         await tiktokApi.uploadDraft(file);
       } catch (e) {
         notice = '';
-        throw new Error(`${t('clips.batch.send_stopped', { i, n: files.length })} ${errorText(e)}`);
+        throw new Error(
+          `${t('clips.batch.send_stopped', { i, n: files.length })} ${errorText(e)}`,
+          {
+            cause: e,
+          },
+        );
       }
     }
     const sent = t('clips.batch.sent', { n: files.length });
