@@ -261,10 +261,15 @@ mod tests {
         let saved = save(&store, &config).unwrap();
         assert!(saved.exists);
         assert_eq!(saved.config.pipeline.channel, "examplechannel");
-        config.app.output_dir = "D:/Clips".into();
+        let clips = if cfg!(windows) {
+            "D:/Clips"
+        } else {
+            "/mnt/clips"
+        };
+        config.app.output_dir = clips.into();
         assert_eq!(
             save(&store, &config).unwrap().output_dir,
-            Some(PathBuf::from("D:/Clips"))
+            Some(PathBuf::from(clips))
         );
         assert_eq!(load(&store).unwrap().config, config);
     }

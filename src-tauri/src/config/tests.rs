@@ -464,3 +464,37 @@ fn a_logo_is_placed_with_both_coordinates_inside_the_frame() {
         ]
     );
 }
+
+#[test]
+fn output_folder_must_not_open_the_whole_disk() {
+    let (root, home, system) = if cfg!(windows) {
+        (r"D:\", r"C:\Users\Demo", r"C:\Windows\Temp")
+    } else {
+        ("/", "/home/demo", "/etc/clips")
+    };
+    let home = Path::new(home);
+    let refused = |dir: &str| unsafe_output_dir(Path::new(dir), Some(home));
+    assert!(refused(root).is_some());
+    assert!(refused(&home.display().to_string()).is_some());
+    assert!(refused(&format!("{}/.", home.display())).is_some());
+    assert!(refused(&home.parent().unwrap().display().to_string()).is_some());
+    assert!(refused(system).is_some());
+    assert!(refused("clips").is_some());
+    assert_eq!(
+        refused(&home.join("Videos").join("VOD2Clips").display().to_string()),
+        None
+    );
+    if cfg!(windows) {
+        assert!(
+            refused(r"c:\users\demo").is_some(),
+            "Windows paths ignore case"
+        );
+        assert_eq!(refused(r"E:\Clips"), None);
+    }
+
+    let mut config = Config::default();
+    config.app.output_dir = root.into();
+    assert!(validate(&config).iter().any(|e| e.path == "app.output_dir"));
+    config.app.output_dir = String::new();
+    assert!(!validate(&config).iter().any(|e| e.path == "app.output_dir"));
+}

@@ -357,7 +357,90 @@ pub fn validate(config: &Config) -> Vec<FieldError> {
             message: "must be a time like 06:00".into(),
         });
     }
+    let output = config.app.output_dir.trim();
+    if !output.is_empty()
+        && let Some(message) = unsafe_output_dir(Path::new(output), std::env::home_dir().as_deref())
+    {
+        errors.push(FieldError {
+            path: "app.output_dir".into(),
+            message: message.into(),
+        });
+    }
     errors
+}
+
+/// Why `dir` must not be the output folder, if it must not. The app lets its window read every
+/// file below the output folder (to play clips), so that folder must not hold the whole drive,
+/// the home folder or the system's own files (#346).
+#[must_use]
+pub fn unsafe_output_dir(dir: &Path, home: Option<&Path>) -> Option<&'static str> {
+    if !dir.is_absolute() {
+        return Some("must be a full path");
+    }
+    let dir = normalized(dir);
+    if dir.parent().is_none() {
+        return Some("must not be a whole drive; choose a folder on it");
+    }
+    if let Some(home) = home.map(normalized)
+        && home.starts_with(&dir)
+    {
+        return Some("must not be your home folder or above it; choose a folder in it");
+    }
+    if system_dirs().iter().any(|s| dir.starts_with(normalized(s))) {
+        return Some("must not be a system folder");
+    }
+    None
+}
+
+/// `path` without `.` parts and trailing separators, lower case on Windows (its paths ignore case).
+fn normalized(path: &Path) -> PathBuf {
+    let clean: PathBuf = path
+        .components()
+        .filter(|c| !matches!(c, std::path::Component::CurDir))
+        .collect();
+    if cfg!(windows) {
+        PathBuf::from(clean.to_string_lossy().to_lowercase())
+    } else {
+        clean
+    }
+}
+
+/// Folders of the system and of installed programs.
+fn system_dirs() -> Vec<PathBuf> {
+    if cfg!(windows) {
+        [
+            "SystemRoot",
+            "ProgramFiles",
+            "ProgramFiles(x86)",
+            "ProgramData",
+        ]
+        .iter()
+        .filter_map(std::env::var_os)
+        .map(PathBuf::from)
+        .chain([
+            PathBuf::from(r"C:\Windows"),
+            PathBuf::from(r"C:\Program Files"),
+        ])
+        .collect()
+    } else {
+        [
+            "/bin",
+            "/boot",
+            "/dev",
+            "/etc",
+            "/lib",
+            "/proc",
+            "/sbin",
+            "/sys",
+            "/usr",
+            "/System",
+            "/Library",
+            "/Applications",
+        ]
+        .iter()
+        .map(PathBuf::from)
+        .collect()
+    }
 }
 
 fn check_source(p: &Pipeline, c: &mut Checker) {
