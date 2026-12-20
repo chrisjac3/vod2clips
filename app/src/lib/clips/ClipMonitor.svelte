@@ -25,6 +25,7 @@
     volume = 1,
     playhead = $bindable(),
     playing = $bindable(false),
+    onsource,
     children,
   }: {
     vodId: string;
@@ -44,6 +45,8 @@
     /** VOD seconds. */
     playhead: number;
     playing?: boolean;
+    /** The loaded preview: its URL and the VOD second at its time 0 (#304). */
+    onsource?: (src: string, offset: number) => void;
     /** Hook and subtitles, drawn over the video. */
     children?: Snippet;
   } = $props();
@@ -97,6 +100,7 @@
     try {
       const p = await reviewApi.proxy(vodId, index, from, to);
       source = { src: convertFileSrc(p.file), offset: from - p.start, from, to };
+      onsource?.(source.src, source.offset);
     } catch (e) {
       error = errorText(e);
     } finally {

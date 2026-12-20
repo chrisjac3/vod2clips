@@ -7,6 +7,7 @@
   import { t } from '../i18n/index.svelte';
   import { formatTime } from '../vods/review';
   import { capturePointer } from '../pointer';
+  import { wavePath, type Waveform } from './edit/waveform';
   import { fit, maxZoom, tickLabel, tickStep, ticksIn, visible, zoomScroll } from './edit/view';
   import {
     FRAME,
@@ -34,6 +35,8 @@
     chunks = [],
     music = '',
     sfx = [],
+    wave = null,
+    chat = null,
   }: {
     start: number;
     end: number;
@@ -57,6 +60,10 @@
     music?: string;
     /** Sound effects, in VOD seconds. */
     sfx?: number[];
+    /** The source's sound as peaks, once the preview is loaded (#304). */
+    wave?: Waveform | null;
+    /** Chat messages per second from VOD second `from` (#304). */
+    chat?: { from: number; counts: number[] } | null;
   } = $props();
 
   const PAD = 30;
@@ -226,6 +233,18 @@
     if (selected.length) apply(remove(model, selected));
   }
 
+  /** Chat activity as bars, one per second, scaled to the busiest second. */
+  const chatPath = $derived.by(() => {
+    if (!chat) return '';
+    const top = Math.max(0, ...chat.counts);
+    if (!top) return '';
+    return chat.counts
+      .map((n, i) =>
+        n ? `M${chat.from + i} 1h1V${(1 - (0.15 + (0.85 * n) / top)).toFixed(3)}h-1z` : '',
+      )
+      .join('');
+  });
+
   const seek = (s: number) => (playhead = Math.min(Math.max(from, s), to));
 
   /**
@@ -350,7 +369,10 @@
       <div class="border-line flex h-6 items-center border-b px-2">
         T1 · {t('clips.timeline.text')}
       </div>
-      <div class="flex h-6 items-center px-2">A1 · {t('clips.timeline.audio')}</div>
+      <div class="border-line flex h-6 items-center border-b px-2">
+        A1 · {t('clips.timeline.audio')}
+      </div>
+      <div class="flex h-4 items-center px-2 text-[10px]">{t('clips.timeline.chat')}</div>
     </div>
     <div
       bind:this={scroller}
@@ -460,6 +482,21 @@
           {/each}
         </div>
         <div class="relative h-6">
+          {#if wave}
+            <svg
+              class="text-fg-muted pointer-events-none absolute inset-0 h-full w-full"
+              viewBox="{from} 0 {to - from} 1"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
+              <path
+                d={wavePath(wave, shown[0], shown[1])}
+                stroke="currentColor"
+                stroke-width="1"
+                vector-effect="non-scaling-stroke"
+              />
+            </svg>
+          {/if}
           {#if music}
             <div
               class="bg-success/25 absolute inset-y-1 truncate rounded-sm px-1 text-[10px]"
@@ -475,6 +512,18 @@
               style:left="{pct(s)}%"
             ></div>
           {/each}
+        </div>
+        <div class="border-line relative h-4 border-t">
+          {#if chatPath}
+            <svg
+              class="text-accent/60 pointer-events-none absolute inset-0 h-full w-full"
+              viewBox="{from} 0 {to - from} 1"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
+              <path d={chatPath} fill="currentColor" />
+            </svg>
+          {/if}
         </div>
         <div
           class="bg-danger pointer-events-none absolute top-0 bottom-0 w-px"

@@ -501,6 +501,9 @@ export const reviewApi = {
    * the local video or a 480p section downloaded first. */
   proxy: (vodId: string, number: number, start: number, end: number) =>
     invoke<ClipPreview>('review_proxy', { vodId, number, start, end }),
+  /** Chat messages per second from `from` (whole seconds) to `to` (#304). */
+  chatActivity: (vodId: string, from: number, to: number) =>
+    invoke<number[]>('review_chat_activity', { vodId, from, to }),
 };
 
 /** A font installed on the computer (#162). */
