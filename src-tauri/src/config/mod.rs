@@ -374,8 +374,12 @@ pub fn validate(config: &Config) -> Vec<FieldError> {
 /// the home folder or the system's own files (#346).
 #[must_use]
 pub fn unsafe_output_dir(dir: &Path, home: Option<&Path>) -> Option<&'static str> {
-    if !dir.is_absolute() {
-        return Some("must be a full path");
+    if !dir.is_absolute()
+        || dir
+            .components()
+            .any(|c| matches!(c, std::path::Component::ParentDir))
+    {
+        return Some("must be a full path without ..");
     }
     let dir = normalized(dir);
     if dir.parent().is_none() {

@@ -480,6 +480,8 @@ fn output_folder_must_not_open_the_whole_disk() {
     assert!(refused(&home.parent().unwrap().display().to_string()).is_some());
     assert!(refused(system).is_some());
     assert!(refused("clips").is_some());
+    let up = home.join("Videos").join("..").join("..");
+    assert!(refused(&up.display().to_string()).is_some());
     assert_eq!(
         refused(&home.join("Videos").join("VOD2Clips").display().to_string()),
         None
