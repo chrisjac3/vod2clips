@@ -756,3 +756,22 @@ def test_a_remix_puts_the_effects_on_the_cut_timeline(tmp_path, cfg, monkeypatch
     assert not main._remix(
         c, key, info, clean, tmp_path / "out.mp4", dict(cfg, resolve_export={"enabled": True})
     )
+
+
+def test_rendered_clips_get_an_editor_proxy_that_the_cleanup_keeps(config, fake_pipeline, proxies, capsys):
+    """#299: one proxy per rendered clip from the local video; ``proxy/`` survives the cleanup."""
+    data = config.parent / "data" / VOD
+    (data / "proxy").mkdir(parents=True, exist_ok=True)
+    (data / "proxy" / "01_0_55.mp4").write_bytes(b"proxy")
+    assert cli(["run", "--config", str(config), "--vod", VOD, "--json"]) == 0
+    capsys.readouterr()
+    assert proxies == [(1, data / "vod.mp4"), (2, data / "vod.mp4")]
+    assert (data / "proxy" / "01_0_55.mp4").exists()
+
+
+def test_no_editor_proxy_when_switched_off(config, fake_pipeline, proxies, capsys):
+    cfg = json.loads(config.read_text(encoding="utf-8"))
+    config.write_text(json.dumps(dict(cfg, keep_editor_previews=False)), encoding="utf-8")
+    assert cli(["run", "--config", str(config), "--vod", VOD, "--json"]) == 0
+    capsys.readouterr()
+    assert proxies == []

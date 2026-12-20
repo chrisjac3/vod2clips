@@ -258,6 +258,7 @@ const pipelineDefaults = {
   parallel_renders: 0,
   download_audio_only: true,
   keep_vod: false,
+  keep_editor_previews: true,
   clips_per_vod: 10,
   clips_max_per_vod: 20,
   clip_min_seconds: 15,

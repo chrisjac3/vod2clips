@@ -10,6 +10,10 @@ type Extra = Map<String, Value>;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent on/off settings stored as JSON booleans"
+)]
 pub struct Pipeline {
     /// Twitch channel login name.
     pub channel: String,
@@ -22,6 +26,9 @@ pub struct Pipeline {
     /// download of its own section (#160). On by default, also when the key is missing.
     pub download_audio_only: bool,
     pub keep_vod: bool,
+    /// Make the editor's preview of each clip right after rendering and keep it in `proxy/`, so
+    /// the editor opens offline and after the VOD was deleted (#299). On by default.
+    pub keep_editor_previews: bool,
     pub clips_per_vod: u32,
     pub clips_max_per_vod: u32,
     pub clip_min_seconds: u32,
@@ -87,6 +94,7 @@ impl Default for Pipeline {
             download_threads: 6,
             download_audio_only: true,
             keep_vod: false,
+            keep_editor_previews: true,
             clips_per_vod: 10,
             clips_max_per_vod: 20,
             clip_min_seconds: 15,

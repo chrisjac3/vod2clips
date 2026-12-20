@@ -115,6 +115,7 @@ export const CATEGORIES: Category[] = [
           p('quality', { type: 'select', options: QUALITIES }),
           adv(p('download_threads', int(1, 32))),
           p('keep_vod', bool),
+          p('keep_editor_previews', bool),
         ],
       },
       {

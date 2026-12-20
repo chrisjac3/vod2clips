@@ -30,6 +30,7 @@ from . import (
     paths,
     platform,
     providers,
+    proxy,
     render,
     resolve_export,
     transcribe,
@@ -321,6 +322,8 @@ def process_vod(
                 )
             except Exception:  # noqa: BLE001  (finished MP4s matter more than the Resolve package)
                 log.exception("Resolve package for %s failed", name)
+        if cfg.get("keep_editor_previews", True):
+            proxy.make(vod_id, d, i, c, None if from_sections else video, cfg)
         em.clip_done(
             index=i,
             title=c.get("title", ""),
