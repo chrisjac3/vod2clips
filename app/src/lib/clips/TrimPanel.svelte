@@ -221,7 +221,9 @@
   // What happens where (#304): the sound once the preview is loaded, and the chat.
   let wave = $state<Waveform | null>(null);
   let chat = $state<{ from: number; counts: number[] } | null>(null);
+  let preview = $state<{ src: string; offset: number } | null>(null);
   async function showWave(src: string, offset: number) {
+    preview = { src, offset };
     wave = await loadWaveform(src, offset);
   }
   onMount(() => {
@@ -598,6 +600,7 @@
       sfx={effects.map((e) => start + e.at)}
       {wave}
       {chat}
+      {preview}
     />
   </div>
 

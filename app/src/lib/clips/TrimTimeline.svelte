@@ -8,6 +8,9 @@
   import { formatTime } from '../vods/review';
   import { capturePointer } from '../pointer';
   import { wavePath, type Waveform } from './edit/waveform';
+  import { grabFrame, ThumbMaker, thumbStep, thumbTimes } from './edit/thumbs';
+  import { untrack } from 'svelte';
+  import { SvelteMap } from 'svelte/reactivity';
   import { fit, maxZoom, tickLabel, tickStep, ticksIn, visible, zoomScroll } from './edit/view';
   import {
     FRAME,
@@ -37,6 +40,7 @@
     sfx = [],
     wave = null,
     chat = null,
+    preview = null,
   }: {
     start: number;
     end: number;
@@ -64,6 +68,8 @@
     wave?: Waveform | null;
     /** Chat messages per second from VOD second `from` (#304). */
     chat?: { from: number; counts: number[] } | null;
+    /** The loaded preview, for thumbnails on the video track (#304). */
+    preview?: { src: string; offset: number } | null;
   } = $props();
 
   const PAD = 30;
@@ -232,6 +238,39 @@
   function deleteSelected() {
     if (selected.length) apply(remove(model, selected));
   }
+
+  // Thumbnails (#304): grabbed from a hidden copy of the preview, for the visible range only.
+  const thumbs = new SvelteMap<number, HTMLCanvasElement>();
+  let maker: ThumbMaker<HTMLVideoElement, HTMLCanvasElement> | null = null;
+  $effect(() => {
+    thumbs.clear();
+    maker = null;
+    if (!preview) return;
+    const video = document.createElement('video');
+    video.muted = true;
+    video.preload = 'auto';
+    video.src = preview.src;
+    maker = new ThumbMaker(video, preview.offset, grabFrame, (at, image) => thumbs.set(at, image));
+    return () => {
+      maker = null;
+      video.removeAttribute('src');
+      video.load(); // lets the browser drop the file
+    };
+  });
+  const thumbEvery = $derived(thumbStep((viewWidth * zoom) / (to - from)));
+  const thumbList = $derived(
+    preview ? thumbTimes(Math.max(from, shown[0]), Math.min(to, shown[1]), thumbEvery) : [],
+  );
+  $effect(() => {
+    const times = thumbList;
+    void preview;
+    untrack(() => maker?.want(times));
+  });
+  /** Puts a grabbed frame into its place on the track. */
+  const showThumb = (image: HTMLCanvasElement) => (el: HTMLElement) => {
+    image.className = 'h-full w-full object-cover';
+    el.replaceChildren(image);
+  };
 
   /** Chat activity as bars, one per second, scaled to the busiest second. */
   const chatPath = $derived.by(() => {
@@ -407,6 +446,17 @@
           onpointercancel={up}
           role="presentation"
         >
+          {#each thumbList as at (at)}
+            {@const image = thumbs.get(at)}
+            {#if image}
+              <div
+                class="pointer-events-none absolute inset-y-0 overflow-hidden opacity-40"
+                style:left="{pct(at)}%"
+                style:width="{pct(at + thumbEvery) - pct(at)}%"
+                {@attach showThumb(image)}
+              ></div>
+            {/if}
+          {/each}
           <!-- Where the clip was before the change. -->
           <div
             class="border-fg-muted/40 absolute inset-y-2 rounded border border-dashed"
