@@ -27,7 +27,13 @@ export function thumbTimes(from: number, to: number, step: number): number[] {
 /** What the maker needs of an `HTMLVideoElement`. */
 export interface SeekableVideo {
   currentTime: number;
-  addEventListener(type: 'seeked' | 'error', fn: () => void, opts?: { once?: boolean }): void;
+  /** At least 1 (HAVE_METADATA) before a seek fires `seeked`. */
+  readyState: number;
+  addEventListener(
+    type: 'seeked' | 'error' | 'loadedmetadata',
+    fn: () => void,
+    opts?: { once?: boolean },
+  ): void;
 }
 
 /**
@@ -75,12 +81,20 @@ export class ThumbMaker<V extends SeekableVideo, T> {
     }
   }
 
-  #seek(time: number): Promise<boolean> {
+  async #seek(time: number): Promise<boolean> {
+    if (time < 0) return false;
+    // Before its metadata a video takes the time as its start and fires no `seeked`
+    if (this.video.readyState < 1 && !(await this.#once('loadedmetadata'))) return false;
+    const seeked = this.#once('seeked');
+    this.video.currentTime = time;
+    return seeked;
+  }
+
+  /** Whether `type` came before an error. */
+  #once(type: 'seeked' | 'loadedmetadata'): Promise<boolean> {
     return new Promise((resolve) => {
-      if (time < 0) return resolve(false);
-      this.video.addEventListener('seeked', () => resolve(true), { once: true });
+      this.video.addEventListener(type, () => resolve(true), { once: true });
       this.video.addEventListener('error', () => resolve(false), { once: true });
-      this.video.currentTime = time;
     });
   }
 }

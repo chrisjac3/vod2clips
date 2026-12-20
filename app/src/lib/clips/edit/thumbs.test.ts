@@ -5,7 +5,9 @@ import { THUMB_WIDTH, ThumbMaker, thumbStep, thumbTimes, type SeekableVideo } fr
 /** A video that finishes each seek when told to. */
 class FakeVideo implements SeekableVideo {
   seeks: number[] = [];
+  readyState = 1;
   #seeked: (() => void)[] = [];
+  #loaded: (() => void)[] = [];
   #time = 0;
   get currentTime() {
     return this.#time;
@@ -14,8 +16,16 @@ class FakeVideo implements SeekableVideo {
     this.#time = t;
     this.seeks.push(t);
   }
-  addEventListener(type: 'seeked' | 'error', fn: () => void) {
+  addEventListener(type: 'seeked' | 'error' | 'loadedmetadata', fn: () => void) {
     if (type === 'seeked') this.#seeked.push(fn);
+    if (type === 'loadedmetadata') this.#loaded.push(fn);
+  }
+  /** The metadata arrives. */
+  async load() {
+    this.readyState = 1;
+    for (const fn of this.#loaded.splice(0)) fn();
+    await Promise.resolve();
+    await Promise.resolve();
   }
   /** Finishes the pending seek. */
   async finish() {
@@ -62,5 +72,24 @@ describe('thumbnails', () => {
     // Before the video's start: skipped
     maker.want([99]);
     expect(video.seeks).toHaveLength(3);
+  });
+
+  it('waits for the metadata before the first seek', async () => {
+    const video = new FakeVideo();
+    video.readyState = 0;
+    const made: number[] = [];
+    const maker = new ThumbMaker(
+      video,
+      0,
+      () => 'frame',
+      (at) => made.push(at),
+    );
+    maker.want([2]);
+    await Promise.resolve();
+    expect(video.seeks).toEqual([]);
+    await video.load();
+    expect(video.seeks).toEqual([2]);
+    await video.finish();
+    expect(made).toEqual([2]);
   });
 });
