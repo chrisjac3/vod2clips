@@ -430,15 +430,22 @@ describe('clips gallery', () => {
     expect(within(trim).queryByRole('img', { name: zone })).toBeNull();
     await user.selectOptions(within(trim).getByLabelText('Post on'), 'YouTube Shorts');
     expect(within(trim).getByRole('img', { name: zone })).toBeInTheDocument();
-    expect(within(trim).queryByText('YouTube Shorts takes at most 180 s.')).toBeNull();
+    expect(localStorage.getItem('vod2clips.platform')).toBe('shorts');
+    expect(
+      within(trim).queryByText('Longer than recommended for YouTube Shorts (180 s).'),
+    ).toBeNull();
 
     const end = within(trim).getByLabelText('End in the VOD', { selector: 'input' });
     await user.clear(end);
     await user.type(end, '1:06:00');
     await user.tab();
-    expect(await within(trim).findByText('YouTube Shorts takes at most 180 s.')).toBeVisible();
+    expect(
+      await within(trim).findByText('Longer than recommended for YouTube Shorts (180 s).'),
+    ).toBeVisible();
     await user.selectOptions(within(trim).getByLabelText('Post on'), 'No guide');
-    expect(within(trim).queryByText('YouTube Shorts takes at most 180 s.')).toBeNull();
+    expect(
+      within(trim).queryByText('Longer than recommended for YouTube Shorts (180 s).'),
+    ).toBeNull();
     localStorage.clear();
   });
 

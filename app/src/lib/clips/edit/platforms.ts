@@ -1,4 +1,4 @@
-// Where a clip is posted (#326): how long it may be, and which part of the 1080×1920 frame the
+// Where a clip is posted (#326): how long it should be, and which part of the 1080×1920 frame the
 // platform covers with its own buttons and text. The rendered video is the same for all of them.
 
 import { H, W, type Box } from './layout';
@@ -8,7 +8,7 @@ export type Margins = { top: number; right: number; bottom: number; left: number
 export type Platform = {
   /** The platform's own name, the same in every language. */
   name: string;
-  /** Longest clip it takes, in seconds. */
+  /** Longest clip it takes or still recommends to others, in seconds. */
   max: number;
   margins: Margins;
 };

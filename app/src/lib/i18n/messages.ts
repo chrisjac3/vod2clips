@@ -511,7 +511,7 @@ export const en = {
   'clips.platform.help':
     'Shows which part of the picture the app of this platform covers. A rough guide: it does not change the clip.',
   'clips.platform.zone': 'Area {name} leaves free',
-  'clips.platform.long': '{name} takes at most {max} s.',
+  'clips.platform.long': 'Longer than recommended for {name} ({max} s).',
   'clips.trim.long':
     'Longer than the maximum clip length ({max} s). That is fine: the limit is only for clips chosen automatically.',
   'clips.trim.sfx_outside': 'A sound effect lies after the end of the clip.',
@@ -1576,7 +1576,7 @@ export const de: Messages = {
   'clips.platform.help':
     'Zeigt, welchen Teil des Bildes die App dieser Plattform verdeckt. Nur ein Richtwert: Am Clip ändert sich nichts.',
   'clips.platform.zone': 'Bereich, den {name} frei lässt',
-  'clips.platform.long': '{name} erlaubt höchstens {max} s.',
+  'clips.platform.long': 'Länger als für {name} empfohlen ({max} s).',
   'clips.trim.long':
     'Länger als die maximale Cliplänge ({max} s). Das ist in Ordnung: die Grenze gilt nur für automatisch gewählte Clips.',
   'clips.trim.sfx_outside': 'Ein Soundeffekt liegt nach dem Ende des Clips.',
