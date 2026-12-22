@@ -13,7 +13,7 @@ A short threat model for VOD2Clips: what is worth protecting, where untrusted in
 
 ## Untrusted input
 
-- **Transcripts.** Speech in a VOD includes text-to-speech donations, guests and game audio. It reaches the AI prompt as text.
+- **Transcripts.** Speech in a VOD includes text-to-speech donations, guests and game audio. It reaches the AI prompt as text. So do the stream title and the names of the games, each cut to one line of 200 characters.
 - **Twitch chat and metadata.** Chat reaches the prompt only as counts of hype matches. VOD titles and ids come from Twitch.
 - **AI answers.** Titles, timestamps and scores from the model.
 - **Downloaded tools and updates.** FFmpeg, TwitchDownloaderCLI, the core runtime, app updates.
