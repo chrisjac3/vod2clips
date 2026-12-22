@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatTime, moveWord, parseTime, retext, subtitleChunks, wordsText } from './review';
+import {
+  dragWord,
+  formatTime,
+  moveWord,
+  parseTime,
+  retext,
+  subtitleChunks,
+  wordsText,
+} from './review';
 
 const words = [
   { start: 10, end: 10.4, word: ' hello' },
@@ -85,5 +93,33 @@ describe('review helpers', () => {
     expect(moveWord(words, 0, 'start', 11, clip)[0]).toMatchObject({ start: 10.35, end: 10.4 });
     expect(moveWord(words, 1, 'end', 99, clip)[1]).toMatchObject({ end: 12 });
     expect(moveWord(words, 1, 'end', NaN, clip)).toBe(words);
+  });
+});
+
+describe('dragWord', () => {
+  const clip = { start: 10, end: 20 };
+  const words = [
+    { start: 11, end: 11.5, word: ' a' },
+    { start: 11.5, end: 12, word: ' b' },
+    { start: 13, end: 13.5, word: ' c' },
+  ];
+  const times = (w: typeof words) => w.map((x) => [x.start, x.end]);
+
+  it('moves the edge two touching words share as one', () => {
+    const right = dragWord(words, 1, 'start', 11.8, clip);
+    expect(times(right).slice(0, 2)).toEqual([
+      [11, 11.8],
+      [11.8, 12],
+    ]);
+    expect(times(dragWord(right, 0, 'end', 11.3, clip)).slice(0, 2)).toEqual([
+      [11, 11.3],
+      [11.3, 12],
+    ]);
+  });
+
+  it('leaves a pause between words alone, and the words given', () => {
+    expect(times(dragWord(words, 2, 'start', 13.2, clip))[1]).toEqual([11.5, 12]);
+    expect(dragWord(words, 1, 'start', NaN, clip)).toBe(words);
+    expect(words[1]).toEqual({ start: 11.5, end: 12, word: ' b' });
   });
 });

@@ -1018,6 +1018,42 @@ describe('clips gallery', () => {
     });
   });
 
+  it('moves word times on the subtitle track and opens a word from there (#312)', async () => {
+    const user = userEvent.setup();
+    const word = (t: number, w: string) => ({ start: t, end: t + 0.4, word: ` ${w}` });
+    const words = [word(3726, 'hello'), word(3726.5, 'there'), word(3728, 'chat')];
+    const saved: unknown[] = [];
+    commands.set('settings_load', () => ({
+      config: { pipeline: { subtitles: { enabled: true, words_per_chunk: 2 } } },
+    }));
+    commands.set('review_load', () => [
+      { start: 3725, end: 3755, hook: 'Hook 1', words: structuredClone(words) },
+    ]);
+    commands.set('review_save', (args) => saved.push(args?.['clips']));
+    commands.set('jobs_render_clips', () => null);
+    render(App);
+    await user.click(await screen.findByRole('button', { name: 'Edit “Clip title 1”' }));
+    const edit = screen.getByRole('region', { name: 'Edit and render again' });
+    const end = await within(edit).findByRole('slider', { name: 'Subtitle end of “there”' });
+    end.focus();
+    await user.keyboard('{ArrowRight}{ArrowRight}');
+    expect(end).toHaveAttribute('aria-valuenow', '3726.96');
+    expect(end).toHaveFocus();
+    // A second further it stops at the next word and shortens it
+    await user.keyboard('{Shift>}{ArrowRight}{ArrowRight}{/Shift}');
+    expect(within(edit).getByRole('slider', { name: 'Subtitle end of “there”' })).toHaveFocus();
+    await user.click(within(edit).getByRole('button', { name: 'Undo' }));
+
+    const block = within(edit).getByRole('button', { name: 'hello there' });
+    block.focus();
+    await user.keyboard('{Enter}');
+    expect(within(edit).getByLabelText('Start of “hello”')).toHaveFocus();
+
+    await user.click(within(edit).getByRole('button', { name: 'Render again' }));
+    expect(await within(edit).findByRole('status')).toHaveTextContent('Queued.');
+    expect((saved[0] as Record<string, unknown>[])[0]).toMatchObject({ words_edited: true });
+  });
+
   it('drags the start and end of a clip on the timeline and moves them with the keys (#172)', async () => {
     const user = userEvent.setup();
     commands.set('settings_load', () => ({

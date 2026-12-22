@@ -106,3 +106,20 @@ export function moveWord(
   if (edge === 'end' && after) after.start = Math.max(after.start, word.end);
   return out;
 }
+
+/** As `moveWord`, but the neighbour's edge comes along where the two words touch (#312). */
+export function dragWord(
+  words: ReviewWord[],
+  i: number,
+  edge: 'start' | 'end',
+  to: number,
+  clip: { start: number; end: number },
+): ReviewWord[] {
+  const out = moveWord(words, i, edge, to, clip);
+  if (out === words) return words;
+  const [other, back] = edge === 'start' ? ([i - 1, 'end'] as const) : ([i + 1, 'start'] as const);
+  const [was, touched, now, next] = [words[i], words[other], out[i], out[other]];
+  if (was && touched && now && next && Math.abs(was[edge] - touched[back]) < 1e-6)
+    next[back] = now[edge];
+  return out;
+}
