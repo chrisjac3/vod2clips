@@ -1,0 +1,424 @@
+[
+  {
+    "name": "split with the facecam from the settings",
+    "layout": "split",
+    "params": {},
+    "config": {
+      "split_cam_height": 620,
+      "blur_fg_zoom": 1.25,
+      "crop_center_x": 0.5,
+      "facecam": {
+        "x": 1440,
+        "y": 0,
+        "w": 480,
+        "h": 270
+      }
+    },
+    "source": [1920, 1080],
+    "draws": [
+      {
+        "src": [1444.8387, 0, 470.3226, 270],
+        "dst": [0, 0, 1080, 620],
+        "blur": 0,
+        "brightness": 0.0
+      },
+      {
+        "src": [511.3846, 0, 897.2308, 1080],
+        "dst": [0, 620, 1080, 1300],
+        "blur": 0,
+        "brightness": 0.0
+      }
+    ]
+  },
+  {
+    "name": "split with a planned facecam",
+    "layout": "split",
+    "params": {
+      "x": 12,
+      "y": 640,
+      "w": 500,
+      "h": 288
+    },
+    "config": {
+      "split_cam_height": 620,
+      "blur_fg_zoom": 1.25,
+      "crop_center_x": 0.5,
+      "facecam": {
+        "x": 1440,
+        "y": 0,
+        "w": 480,
+        "h": 270
+      }
+    },
+    "source": [1920, 1080],
+    "draws": [
+      {
+        "src": [12, 640.4815, 500, 287.037],
+        "dst": [0, 0, 1080, 620],
+        "blur": 0,
+        "brightness": 0.0
+      },
+      {
+        "src": [511.3846, 0, 897.2308, 1080],
+        "dst": [0, 620, 1080, 1300],
+        "blur": 0,
+        "brightness": 0.0
+      }
+    ]
+  },
+  {
+    "name": "split with a facecam taller than its box",
+    "layout": "split",
+    "params": {
+      "x": 0,
+      "y": 100,
+      "w": 300,
+      "h": 400
+    },
+    "config": {
+      "split_cam_height": 620,
+      "blur_fg_zoom": 1.25,
+      "crop_center_x": 0.5,
+      "facecam": {
+        "x": 1440,
+        "y": 0,
+        "w": 480,
+        "h": 270
+      }
+    },
+    "source": [1920, 1080],
+    "draws": [
+      {
+        "src": [0, 213.8889, 300, 172.2222],
+        "dst": [0, 0, 1080, 620],
+        "blur": 0,
+        "brightness": 0.0
+      },
+      {
+        "src": [511.3846, 0, 897.2308, 1080],
+        "dst": [0, 620, 1080, 1300],
+        "blur": 0,
+        "brightness": 0.0
+      }
+    ]
+  },
+  {
+    "name": "split with a high camera part",
+    "layout": "split",
+    "params": {},
+    "config": {
+      "split_cam_height": 960,
+      "blur_fg_zoom": 1.25,
+      "crop_center_x": 0.5,
+      "facecam": {
+        "x": 1440,
+        "y": 0,
+        "w": 480,
+        "h": 270
+      }
+    },
+    "source": [1920, 1080],
+    "draws": [
+      {
+        "src": [1528.125, 0, 303.75, 270],
+        "dst": [0, 0, 1080, 960],
+        "blur": 0,
+        "brightness": 0.0
+      },
+      {
+        "src": [352.5, 0, 1215.0, 1080],
+        "dst": [0, 960, 1080, 960],
+        "blur": 0,
+        "brightness": 0.0
+      }
+    ]
+  },
+  {
+    "name": "split of a 4:3 source",
+    "layout": "split",
+    "params": {
+      "x": 0,
+      "y": 0,
+      "w": 400,
+      "h": 300
+    },
+    "config": {
+      "split_cam_height": 620,
+      "blur_fg_zoom": 1.25,
+      "crop_center_x": 0.5,
+      "facecam": {
+        "x": 1440,
+        "y": 0,
+        "w": 480,
+        "h": 270
+      }
+    },
+    "source": [1440, 1080],
+    "draws": [
+      {
+        "src": [0, 35.1852, 400, 229.6296],
+        "dst": [0, 0, 1080, 620],
+        "blur": 0,
+        "brightness": 0.0
+      },
+      {
+        "src": [271.3846, 0, 897.2308, 1080],
+        "dst": [0, 620, 1080, 1300],
+        "blur": 0,
+        "brightness": 0.0
+      }
+    ]
+  },
+  {
+    "name": "blur",
+    "layout": "blur",
+    "params": {},
+    "config": {
+      "split_cam_height": 620,
+      "blur_fg_zoom": 1.25,
+      "crop_center_x": 0.5,
+      "facecam": {
+        "x": 1440,
+        "y": 0,
+        "w": 480,
+        "h": 270
+      }
+    },
+    "source": [1920, 1080],
+    "draws": [
+      {
+        "src": [656.25, 0, 607.5, 1080],
+        "dst": [0, 0, 1080, 1920],
+        "blur": 30,
+        "brightness": -0.1
+      },
+      {
+        "src": [192.0, 0, 1536.0, 1080],
+        "dst": [0.0, 580.3125, 1080, 759.375],
+        "blur": 0,
+        "brightness": 0.0
+      }
+    ]
+  },
+  {
+    "name": "blur without zoom",
+    "layout": "blur",
+    "params": {},
+    "config": {
+      "split_cam_height": 620,
+      "blur_fg_zoom": 1.0,
+      "crop_center_x": 0.5,
+      "facecam": {
+        "x": 1440,
+        "y": 0,
+        "w": 480,
+        "h": 270
+      }
+    },
+    "source": [1920, 1080],
+    "draws": [
+      {
+        "src": [656.25, 0, 607.5, 1080],
+        "dst": [0, 0, 1080, 1920],
+        "blur": 30,
+        "brightness": -0.1
+      },
+      {
+        "src": [0.0, 0, 1920.0, 1080],
+        "dst": [0.0, 656.25, 1080, 607.5],
+        "blur": 0,
+        "brightness": 0.0
+      }
+    ]
+  },
+  {
+    "name": "blur with a zoom that gives an odd width",
+    "layout": "blur",
+    "params": {},
+    "config": {
+      "split_cam_height": 620,
+      "blur_fg_zoom": 1.33,
+      "crop_center_x": 0.5,
+      "facecam": {
+        "x": 1440,
+        "y": 0,
+        "w": 480,
+        "h": 270
+      }
+    },
+    "source": [1920, 1080],
+    "draws": [
+      {
+        "src": [656.25, 0, 607.5, 1080],
+        "dst": [0, 0, 1080, 1920],
+        "blur": 30,
+        "brightness": -0.1
+      },
+      {
+        "src": [237.9944, 0, 1444.0111, 1080],
+        "dst": [0.0, 556.125, 1080, 807.75],
+        "blur": 0,
+        "brightness": 0.0
+      }
+    ]
+  },
+  {
+    "name": "blur of an upright source",
+    "layout": "blur",
+    "params": {},
+    "config": {
+      "split_cam_height": 620,
+      "blur_fg_zoom": 1.25,
+      "crop_center_x": 0.5,
+      "facecam": {
+        "x": 1440,
+        "y": 0,
+        "w": 480,
+        "h": 270
+      }
+    },
+    "source": [1080, 1920],
+    "draws": [
+      {
+        "src": [0, 0.0, 1080, 1920.0],
+        "dst": [0, 0, 1080, 1920],
+        "blur": 30,
+        "brightness": -0.1
+      },
+      {
+        "src": [108.0, 0, 864.0, 1920],
+        "dst": [0.0, -240.0, 1080, 2400.0],
+        "blur": 0,
+        "brightness": 0.0
+      }
+    ]
+  },
+  {
+    "name": "crop in the middle",
+    "layout": "crop",
+    "params": {},
+    "config": {
+      "split_cam_height": 620,
+      "blur_fg_zoom": 1.25,
+      "crop_center_x": 0.5,
+      "facecam": {
+        "x": 1440,
+        "y": 0,
+        "w": 480,
+        "h": 270
+      }
+    },
+    "source": [1920, 1080],
+    "draws": [
+      {
+        "src": [656.25, 0, 607.5, 1080],
+        "dst": [0, 0, 1080, 1920],
+        "blur": 0,
+        "brightness": 0.0
+      }
+    ]
+  },
+  {
+    "name": "crop off the middle",
+    "layout": "crop",
+    "params": {},
+    "config": {
+      "split_cam_height": 620,
+      "blur_fg_zoom": 1.25,
+      "crop_center_x": 0.7,
+      "facecam": {
+        "x": 1440,
+        "y": 0,
+        "w": 480,
+        "h": 270
+      }
+    },
+    "source": [1920, 1080],
+    "draws": [
+      {
+        "src": [1040.25, 0, 607.5, 1080],
+        "dst": [0, 0, 1080, 1920],
+        "blur": 0,
+        "brightness": 0.0
+      }
+    ]
+  },
+  {
+    "name": "crop at the left edge",
+    "layout": "crop",
+    "params": {},
+    "config": {
+      "split_cam_height": 620,
+      "blur_fg_zoom": 1.25,
+      "crop_center_x": 0.0,
+      "facecam": {
+        "x": 1440,
+        "y": 0,
+        "w": 480,
+        "h": 270
+      }
+    },
+    "source": [1920, 1080],
+    "draws": [
+      {
+        "src": [0, 0, 607.5, 1080],
+        "dst": [0, 0, 1080, 1920],
+        "blur": 0,
+        "brightness": 0.0
+      }
+    ]
+  },
+  {
+    "name": "crop at the right edge",
+    "layout": "crop",
+    "params": {},
+    "config": {
+      "split_cam_height": 620,
+      "blur_fg_zoom": 1.25,
+      "crop_center_x": 1.0,
+      "facecam": {
+        "x": 1440,
+        "y": 0,
+        "w": 480,
+        "h": 270
+      }
+    },
+    "source": [1920, 1080],
+    "draws": [
+      {
+        "src": [1312.5, 0, 607.5, 1080],
+        "dst": [0, 0, 1080, 1920],
+        "blur": 0,
+        "brightness": 0.0
+      }
+    ]
+  },
+  {
+    "name": "fullcam",
+    "layout": "fullcam",
+    "params": {
+      "x": 700,
+      "w": 608
+    },
+    "config": {
+      "split_cam_height": 620,
+      "blur_fg_zoom": 1.25,
+      "crop_center_x": 0.5,
+      "facecam": {
+        "x": 1440,
+        "y": 0,
+        "w": 480,
+        "h": 270
+      }
+    },
+    "source": [1920, 1080],
+    "draws": [
+      {
+        "src": [700, 0, 608, 1080],
+        "dst": [0, 0, 1080, 1920],
+        "blur": 0,
+        "brightness": 0.0
+      }
+    ]
+  }
+]

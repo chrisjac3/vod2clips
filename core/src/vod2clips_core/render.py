@@ -7,13 +7,12 @@ from functools import lru_cache
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from . import fonts, paths, platform
+from . import fonts, geometry, paths, platform
+from .geometry import H, W
 from .util import ffmpeg, log, run, run_ffmpeg
 
 if TYPE_CHECKING:
     from .logo import Logo
-
-W, H = 1080, 1920
 
 
 def fonts_dir() -> Path:
@@ -245,9 +244,9 @@ def denoise_filter(cfg: dict, workdir: Path) -> str:
 def seam_y(layout: str, cfg: dict) -> int:
     """Height of the line between camera and game (or the matching spot without a game)."""
     if layout == "blur":
-        fg_h = int(W * cfg.get("blur_fg_zoom", 1.0) * 9 / 16)
+        fg_h = int(W * geometry.blur_fg_zoom(cfg) * 9 / 16)
         return (H - fg_h) // 2
-    return cfg.get("split_cam_height", 620)
+    return geometry.split_cam_height(cfg)
 
 
 def warn_missing_files(cfg: dict) -> None:
@@ -373,15 +372,17 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 
 
 def _chain(layout: str, params: dict, cfg: dict, inp: str, out: str, k: int) -> str:
-    """Filter chain for one layout from label inp to label out."""
+    """Filter chain for one layout from label inp to label out, from the steps in ``geometry.py``."""
+    ops = geometry.layout_ops(layout, params, cfg)
     if layout == "crop":
-        cx = cfg.get("crop_center_x", 0.5)
+        cx = ops[0].center_x
         return f"[{inp}]scale=-2:{H},crop={W}:{H}:'min(max(iw*{cx}-{W}/2,0),iw-{W})':0,setsar=1[{out}]"
     if layout == "fullcam":
-        return f"[{inp}]crop={params['w']}:ih:{params['x']}:0,scale={W}:{H},setsar=1[{out}]"
+        src = ops[0].src
+        return f"[{inp}]crop={src['w']}:ih:{src['x']}:0,scale={W}:{H},setsar=1[{out}]"
     if layout == "split":
-        fc, ch = params or cfg["facecam"], cfg.get("split_cam_height", 640)
-        gh = H - ch
+        cam, game = ops
+        fc, ch, gh = cam.src, cam.box[3], game.box[3]
         return (
             f"[{inp}]split=2[a{k}][b{k}];"
             f"[a{k}]crop={fc['w']}:{fc['h']}:{fc['x']}:{fc['y']},"
@@ -389,13 +390,12 @@ def _chain(layout: str, params: dict, cfg: dict, inp: str, out: str, k: int) -> 
             f"[b{k}]scale=-2:{gh},crop={W}:{gh}[game{k}];"
             f"[cam{k}][game{k}]vstack,setsar=1[{out}]"
         )
-    zoom = cfg.get("blur_fg_zoom", 1.0)
-    fw = int(W * zoom) // 2 * 2
+    back, front = ops
     return (
         f"[{inp}]split=2[bg{k}][fg{k}];"
         f"[bg{k}]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
-        f"gblur=sigma=30,eq=brightness=-0.1[bgb{k}];"
-        f"[fg{k}]scale={fw}:-2,crop='min(iw,{W})':ih[fgs{k}];"
+        f"gblur=sigma={back.blur},eq=brightness={back.brightness}[bgb{k}];"
+        f"[fg{k}]scale={front.zoomed}:-2,crop='min(iw,{W})':ih[fgs{k}];"
         f"[bgb{k}][fgs{k}]overlay=(W-w)/2:(H-h)/2,setsar=1[{out}]"
     )
 
@@ -477,9 +477,7 @@ def plan_layout(video: Path, clip: dict, cfg: dict) -> list[dict]:
         from .facecam import plan_segments
 
         try:
-            return plan_segments(
-                video, clip["start"], clip["end"], cfg, W, H, cfg.get("split_cam_height", 640)
-            )
+            return plan_segments(video, clip["start"], clip["end"], cfg, W, H, geometry.split_cam_height(cfg))
         except Exception as e:  # noqa: BLE001
             log.warning("Camera detection failed (%s), using blur", str(e)[:200])
             layout = "blur"

@@ -10,6 +10,7 @@
 
   import { errorText, reviewApi } from '../api';
   import { t } from '../i18n/index.svelte';
+  import { layoutDraws, W } from './edit/layout';
   import { PiecePlayer } from './edit/playback';
   import { pieces, toOutput } from './edit/time';
 
@@ -115,60 +116,24 @@
     }
   }
 
-  type Box = [number, number, number, number];
-  /** Draws `sw`×`sh` of the video at (`sx`, `sy`) into the box, cropped to the box's shape. */
-  function cover(
-    ctx: CanvasRenderingContext2D,
-    v: HTMLVideoElement,
-    [sx, sy, sw, sh]: Box,
-    [dx, dy, dw, dh]: Box,
-  ) {
-    const r = dw / dh;
-    if (sw / sh > r) {
-      sx += (sw - sh * r) / 2;
-      sw = sh * r;
-    } else {
-      sy += (sh - sw / r) / 2;
-      sh = sw / r;
-    }
-    ctx.drawImage(v, sx, sy, sw, sh, dx, dy, dw, dh);
-  }
-
-  /** The current frame in the layout, as `render._chain` builds it. */
+  /** The current frame in the layout, in the steps the render takes (#307). */
   function draw() {
     const v = video;
     const ctx = canvas?.getContext('2d');
     if (!v || !ctx || v.readyState < 2 || !v.videoWidth) return;
-    const [vw, vh] = [v.videoWidth, v.videoHeight];
-    const [W, H] = [PW, PH];
-    const S = W / 1080;
     ctx.filter = 'none';
     ctx.fillStyle = '#000';
-    ctx.fillRect(0, 0, W, H);
-    if (layout === 'split') {
-      // The facecam rectangle is in pixels of the 1920 px wide VOD.
-      const k = vw / 1920;
-      const fc = (pipeline['facecam'] ?? { x: 1440, y: 0, w: 480, h: 270 }) as Record<
-        string,
-        number
-      >;
-      const camH = Number(pipeline['split_cam_height'] ?? 620) * S;
-      const cam: Box = [fc['x'] ?? 0, fc['y'] ?? 0, fc['w'] ?? 0, fc['h'] ?? 0];
-      cover(ctx, v, cam.map((n) => n * k) as Box, [0, 0, W, camH]);
-      cover(ctx, v, [0, 0, vw, vh], [0, camH, W, H - camH]);
-    } else if (layout === 'crop') {
-      const sw = (vh * W) / H;
-      const cx = Number(pipeline['crop_center_x'] ?? 0.5);
-      ctx.drawImage(v, Math.min(Math.max(vw * cx - sw / 2, 0), vw - sw), 0, sw, vh, 0, 0, W, H);
-    } else {
-      ctx.filter = `blur(${Math.round(32 * S)}px) brightness(0.9)`;
-      cover(ctx, v, [0, 0, vw, vh], [0, 0, W, H]);
-      ctx.filter = 'none';
-      const fw = W * Number(pipeline['blur_fg_zoom'] ?? 1.25);
-      const sw = Math.min(vw, (vw * W) / fw);
-      const [dw, dh] = [(sw * fw) / vw, (fw * vh) / vw];
-      ctx.drawImage(v, (vw - sw) / 2, 0, sw, vh, (W - dw) / 2, (H - dh) / 2, dw, dh);
+    ctx.fillRect(0, 0, PW, PH);
+    // The preview is smaller than the VOD: the facecam is in pixels of the 1920 px wide VOD.
+    const k = v.videoWidth / 1920;
+    const S = PW / W;
+    for (const d of layoutDraws(layout, {}, pipeline, 1920, v.videoHeight / k)) {
+      ctx.filter = d.blur ? `blur(${d.blur * S}px) brightness(${1 + d.brightness})` : 'none';
+      const [sx, sy, sw, sh] = d.src;
+      const [dx, dy, dw, dh] = d.dst;
+      ctx.drawImage(v, sx * k, sy * k, sw * k, sh * k, dx * S, dy * S, dw * S, dh * S);
     }
+    ctx.filter = 'none';
   }
 
   function tick() {
