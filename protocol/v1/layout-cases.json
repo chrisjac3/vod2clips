@@ -420,5 +420,147 @@
         "brightness": 0.0
       }
     ]
+  },
+  {
+    "name": "fullcam with a chosen part",
+    "layout": "fullcam",
+    "params": {
+      "x": 700,
+      "y": 40,
+      "w": 600,
+      "h": 800
+    },
+    "config": {
+      "split_cam_height": 620,
+      "blur_fg_zoom": 1.25,
+      "crop_center_x": 0.5,
+      "facecam": {
+        "x": 1440,
+        "y": 0,
+        "w": 480,
+        "h": 270
+      }
+    },
+    "source": [1920, 1080],
+    "draws": [
+      {
+        "src": [775.0, 40, 450.0, 800],
+        "dst": [0, 0, 1080, 1920],
+        "blur": 0,
+        "brightness": 0.0
+      }
+    ]
+  },
+  {
+    "name": "split with a chosen facecam and game part",
+    "layout": "split",
+    "params": {
+      "x": 0,
+      "y": 0,
+      "w": 480,
+      "h": 270,
+      "game": {
+        "x": 600,
+        "y": 200,
+        "w": 700,
+        "h": 800
+      }
+    },
+    "config": {
+      "split_cam_height": 620,
+      "blur_fg_zoom": 1.25,
+      "crop_center_x": 0.5,
+      "facecam": {
+        "x": 1440,
+        "y": 0,
+        "w": 480,
+        "h": 270
+      }
+    },
+    "source": [1920, 1080],
+    "draws": [
+      {
+        "src": [4.8387, 0, 470.3226, 270],
+        "dst": [0, 0, 1080, 620],
+        "blur": 0,
+        "brightness": 0.0
+      },
+      {
+        "src": [617.6923, 200, 664.6154, 800],
+        "dst": [0, 620, 1080, 1300],
+        "blur": 0,
+        "brightness": 0.0
+      }
+    ]
+  },
+  {
+    "name": "split with only a chosen game part",
+    "layout": "split",
+    "params": {
+      "game": {
+        "x": 0,
+        "y": 0,
+        "w": 960,
+        "h": 540
+      }
+    },
+    "config": {
+      "split_cam_height": 620,
+      "blur_fg_zoom": 1.25,
+      "crop_center_x": 0.5,
+      "facecam": {
+        "x": 1440,
+        "y": 0,
+        "w": 480,
+        "h": 270
+      }
+    },
+    "source": [1920, 1080],
+    "draws": [
+      {
+        "src": [1444.8387, 0, 470.3226, 270],
+        "dst": [0, 0, 1080, 620],
+        "blur": 0,
+        "brightness": 0.0
+      },
+      {
+        "src": [255.6923, 0, 448.6154, 540],
+        "dst": [0, 620, 1080, 1300],
+        "blur": 0,
+        "brightness": 0.0
+      }
+    ]
+  },
+  {
+    "name": "crop with a chosen part",
+    "layout": "crop",
+    "params": {
+      "game": {
+        "x": 100,
+        "y": 60,
+        "w": 900,
+        "h": 900
+      }
+    },
+    "config": {
+      "split_cam_height": 620,
+      "blur_fg_zoom": 1.25,
+      "crop_center_x": 0.5,
+      "facecam": {
+        "x": 1440,
+        "y": 0,
+        "w": 480,
+        "h": 270
+      }
+    },
+    "source": [1920, 1080],
+    "draws": [
+      {
+        "src": [296.875, 60, 506.25, 900],
+        "dst": [0, 0, 1080, 1920],
+        "blur": 0,
+        "brightness": 0.0
+      }
+    ]
   }
 ]

@@ -17,8 +17,15 @@ export type Draw = {
   /** Added to the brightness, -1 to 1. */
   brightness: number;
 };
-/** A part of the source; the full height without `y` and `h`. */
-export type Params = { x?: number; y?: number; w?: number; h?: number };
+/** A part of the source: the camera, at full height without `y` and `h`; `game` is the part chosen
+ * for the game area (#306). */
+export type Params = {
+  x?: number;
+  y?: number;
+  w?: number;
+  h?: number;
+  game?: { x: number; y: number; w: number; h: number };
+};
 
 /** The largest part of `src` in the shape of `dst`; `centerX` says which part of the width stays. */
 function cover([x, y, w, h]: Box, dst: Box, centerX = 0.5): Draw {
@@ -44,8 +51,13 @@ export function layoutDraws(
 ): Draw[] {
   const all: Box = [0, 0, width, height];
   const full: Box = [0, 0, W, H];
-  if (layout === 'crop') return [cover(all, full, Number(config['crop_center_x'] ?? 0.5))];
+  const g = params.game;
+  const game: Box | null = g ? [g.x, g.y, g.w, g.h] : null;
+  if (layout === 'crop') {
+    return [game ? cover(game, full) : cover(all, full, Number(config['crop_center_x'] ?? 0.5))];
+  }
   if (layout === 'fullcam') {
+    if (params.h) return [cover([params.x ?? 0, params.y ?? 0, params.w ?? width, params.h], full)];
     const src: Box = [params.x ?? 0, 0, params.w ?? width, height];
     return [{ src, dst: full, blur: 0, brightness: 0 }];
   }
@@ -53,7 +65,7 @@ export function layoutDraws(
     const cam = Number(config['split_cam_height'] ?? 620);
     const own = params.w ? params : ((config['facecam'] ?? {}) as Params);
     const face: Box = [own.x ?? 1440, own.y ?? 0, own.w ?? 480, own.h ?? 270];
-    return [cover(face, [0, 0, W, cam]), cover(all, [0, cam, W, H - cam])];
+    return [cover(face, [0, 0, W, cam]), cover(game ?? all, [0, cam, W, H - cam])];
   }
   const zoomed = Math.floor(Math.trunc(W * Number(config['blur_fg_zoom'] ?? 1.25)) / 2) * 2;
   const shown = Math.min(zoomed, W);

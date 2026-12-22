@@ -15,7 +15,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .util import ffmpeg, run
+from .util import ffmpeg, log, run
 
 DEFAULTS = {"enabled": False, "min_pause_seconds": 0.8, "padding_seconds": 0.15}
 # With cuts on, Claude may pick a window this much longer than clip_max_seconds; the clip is
@@ -33,6 +33,9 @@ WORD_HEAD_SECONDS = 0.3
 # Loudness values per second for the cuts (#259): whole seconds are too coarse, since a short
 # pause shares its seconds with the speech around it and then never looks quiet.
 FRAME_RATE = 10
+
+# Times are stored with two decimals: closer than this they are the same.
+_SAME = 0.011
 
 Piece = tuple[float, float]
 
@@ -205,6 +208,42 @@ def subtract(pieces: Sequence[Piece], removed: Iterable[Sequence[float]]) -> lis
     return [(round(s, 2), round(e, 2)) for s, e in out if e - s >= 0.05]
 
 
+def edited(clip: dict) -> dict:
+    """The clip with the editor's ``segments`` (#306) if they still say the same as ``start``,
+    ``end`` and ``removed``, else without them.
+
+    An older app version changes only the times and leaves the segments as they were; then the
+    times count. Segments must be in time order and must not overlap.
+    """
+    segs = clip.get("segments")
+    plain = {k: v for k, v in clip.items() if k not in ("segments", "cuts_decided")}
+    if not segs:
+        return plain if "segments" in clip or "cuts_decided" in clip else clip
+    gaps = [[a["end"], b["start"]] for a, b in zip(segs, segs[1:], strict=False)]
+    bounds = [segs[0]["start"], *(t for g in gaps if g[1] - g[0] > _SAME for t in g), segs[-1]["end"]]
+    times = [clip["start"], *(t for r in sorted(clip.get("removed") or []) for t in r), clip["end"]]
+    ordered = all(s["end"] > s["start"] for s in segs) and all(b >= a - _SAME for a, b in gaps)
+    if (
+        not ordered
+        or len(bounds) != len(times)
+        or any(abs(a - b) > _SAME for a, b in zip(bounds, times, strict=True))
+    ):
+        log.warning("The segments of clip '%s' do not match its times: ignored", clip.get("title", ""))
+        return plain
+    return clip
+
+
+def decided_pieces(clip: dict) -> list[Piece]:
+    """The kept pieces exactly as set in the editor: its segments, joined where they touch."""
+    out: list[Piece] = []
+    for s in clip["segments"]:
+        if out and s["start"] - out[-1][1] <= _SAME:
+            out[-1] = (out[-1][0], s["end"])
+        else:
+            out.append((s["start"], s["end"]))
+    return out
+
+
 def duration(pieces: Sequence[Piece]) -> float:
     """Length of the clip after cutting."""
     return round(sum(e - s for s, e in pieces), 2)
@@ -274,7 +313,23 @@ def remap(clip: dict, words: Sequence[dict], pieces: Sequence[Piece]) -> tuple[d
         at = to_clip_time(clip["start"] + x["at"], pieces)
         if at is not None:
             sfx.append({**x, "at": round(at, 2)})
-    return {**clip, "start": 0.0, "end": duration(pieces), "sfx_paths": sfx}, out_words
+    out = {**clip, "start": 0.0, "end": duration(pieces), "sfx_paths": sfx}
+    if clip.get("segments"):
+        out["segments"] = _remap_segments(clip["segments"], pieces)
+    return out, out_words
+
+
+def _remap_segments(segments: Sequence[dict], pieces: Sequence[Piece]) -> list[dict]:
+    """The editor's segments (#306) on the timeline of the joined pieces."""
+    out = []
+    offset = 0.0
+    for s, e in pieces:
+        for seg in segments:
+            a, b = max(s, seg["start"]), min(e, seg["end"])
+            if b - a > _SAME:
+                out.append({**seg, "start": round(offset + a - s, 3), "end": round(offset + b - s, 3)})
+        offset += e - s
+    return out
 
 
 def cut_source(video: Path, pieces: Sequence[Piece], out: Path) -> Path:

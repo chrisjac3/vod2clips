@@ -165,6 +165,7 @@ def process_clip(slug: str, cfg: dict, title: str = "") -> Path:
     em.stage("render", "start")
     highlights.resolve_assets(clip)
     highlights.ensure_music(clip, cfg)
+    clip = cuts.edited(clip)
     # A Twitch clip is short: clip_min_seconds must not stop the jump cuts from shortening it.
     ccfg = {**cfg, "clip_min_seconds": min(cfg["clip_min_seconds"], length / 2)}
     peaks = analyze.peak_seconds(loud, None, 0) if cuts.settings(cfg)["enabled"] else set()
@@ -192,6 +193,7 @@ def process_clip(slug: str, cfg: dict, title: str = "") -> Path:
                     work / "resolve",
                     cfg,
                     pieces=pieces,
+                    source_segments=clip.get("segments"),
                 )
                 resolve_export.write_index(out_dir / "resolve", f"clip_{slug}", [package])
             except Exception:  # noqa: BLE001  (finished MP4s matter more than the Resolve package)

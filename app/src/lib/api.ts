@@ -458,6 +458,16 @@ export type AddReport = {
 };
 
 export type ReviewWord = { start: number; end: number; word: string };
+/** A rectangle in 0–1 of the source frame. */
+export type CropRect = { x: number; y: number; w: number; h: number };
+export type ClipSegment = {
+  /** Seconds in the VOD. */
+  start: number;
+  end: number;
+  /** Missing: automatic. */
+  layout?: 'crop' | 'split' | 'fullcam' | 'blur';
+  crop?: { facecam?: CropRect; game?: CropRect };
+};
 /** One selected clip in the review before rendering (#33); times in seconds of the VOD. */
 export type ReviewClip = {
   start: number;
@@ -485,6 +495,11 @@ export type ReviewClip = {
   discarded?: boolean;
   /** Ranges cut out by hand (#261), `[start, end]` in VOD seconds. */
   removed?: [number, number][];
+  /** The kept parts with an optional layout each, in time order (#306); empty: not edited. `start`,
+   * `end` and `removed` are derived from them. */
+  segments?: ClipSegment[];
+  /** Pause cuts were decided in the editor: the segments are taken as they are. */
+  cuts_decided?: boolean;
   /** Centre of the hook moved by hand (#225), in px of the 1920 px frame; null follows the seam. */
   hook_y?: number | null;
   /** Centre of the subtitles moved by hand (#225); null takes `subtitles.y`. */

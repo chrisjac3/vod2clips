@@ -1,0 +1,7 @@
+{"start": 100.0, "end": 140.0, "title": "unknown layout", "segments": [{"start": 100.0, "end": 140.0, "layout": "zoom"}]}
+{"start": 100.0, "end": 140.0, "title": "crop in pixels", "segments": [{"start": 100.0, "end": 140.0, "layout": "split", "crop": {"facecam": {"x": 0.75, "y": 0, "w": 480, "h": 0.25}}}]}
+{"start": 100.0, "end": 140.0, "title": "crop without layout", "segments": [{"start": 100.0, "end": 140.0, "crop": {"game": {"x": 0.75, "y": 0, "w": 0.25, "h": 0.25}}}]}
+{"start": 100.0, "end": 140.0, "title": "no segments", "segments": []}
+{"start": 100.0, "end": 140.0, "title": "segment without end", "segments": [{"start": 100.0}]}
+{"start": 100.0, "end": 140.0, "title": "decided without segments", "cuts_decided": true}
+{"start": 100.0, "title": "no end"}
