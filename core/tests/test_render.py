@@ -263,6 +263,7 @@ def test_the_music_starts_in_the_track_only_when_chosen(tmp_path, monkeypatch):
         Path(cmd[-1]).write_bytes(b"x")
 
     monkeypatch.setattr(render, "run", run)
+    monkeypatch.setattr(render, "ffmpeg", lambda: "ffmpeg")
     clip = {"start": 0, "end": 10, "music_path": str(tmp_path / "m.mp3")}
     for offset in ({}, {"music_offset": 0}, {"music_offset": 20}):
         assert render.add_music(tmp_path / "clean.mp4", {**clip, **offset}, tmp_path / "out.mp4", {})
