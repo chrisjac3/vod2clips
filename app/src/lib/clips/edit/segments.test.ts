@@ -4,12 +4,16 @@ import {
   FRAME,
   MIN_SEGMENT,
   fromSegments,
+  fromStored,
+  looksOf,
   remove,
   segments,
   setIn,
+  setLook,
   setOut,
   snap,
   split,
+  toStored,
   trim,
   type SegmentEdit,
 } from './segments';
@@ -164,5 +168,48 @@ describe('in and out points (#303)', () => {
     expect(setOut(clip, 35, 60)).toMatchObject({ end: 35, splits: [30] });
     expect(setOut(clip, 50, 45)).toMatchObject({ end: 45 });
     expect(setOut(clip, 10.1, 60)).toBe(clip);
+  });
+});
+
+describe('looks', () => {
+  const layouts = (e: SegmentEdit) => looksOf(e).map((l) => l.layout);
+  // [10, 20], [25, 30], [30, 40]
+  const three = setLook(edit({ splits: [30] }), [1], { layout: 'fullcam' });
+
+  it('are chosen per segment and can go back to automatic', () => {
+    expect(layouts(three)).toEqual([undefined, 'fullcam', undefined]);
+    expect(layouts(setLook(three, [0, 2], { layout: 'blur' }))).toEqual([
+      'blur',
+      'fullcam',
+      'blur',
+    ]);
+    expect(setLook(three, [1], {}).looks).toEqual([]);
+  });
+
+  it('stay with their segment through every edit', () => {
+    expect(layouts(split(three, 27))).toEqual([undefined, 'fullcam', 'fullcam', undefined]);
+    expect(layouts(remove(three, [0]))).toEqual(['fullcam', undefined]);
+    // Into the gap before it, past the first segment's old end
+    expect(layouts(trim(three, 1, 0, 20, [0, 60]))).toEqual([undefined, 'fullcam', undefined]);
+    expect(layouts(setIn(three, 26, 0))).toEqual(['fullcam', undefined]);
+    expect(layouts(setOut(three, 28, 60))).toEqual([undefined, 'fullcam']);
+    // The start and end typed in the Clip tab
+    const ends = setLook(three, [0, 2], { layout: 'crop' });
+    expect(layouts({ ...ends, start: 2, end: 55 })).toEqual(['crop', 'fullcam', 'crop']);
+  });
+
+  it('are stored as segments and come back', () => {
+    const crop = { facecam: { x: 0.75, y: 0, w: 0.25, h: 0.25 } };
+    const e = setLook(split(three, 35), [0], { layout: 'split', crop });
+    const stored = toStored(e);
+    expect(stored).toEqual([
+      { start: 10, end: 20, layout: 'split', crop },
+      { start: 25, end: 30, layout: 'fullcam' },
+      { start: 30, end: 40 },
+    ]);
+    const { splits, looks } = fromStored(stored);
+    expect(splits).toEqual([30]);
+    expect(looks).toEqual(e.looks);
+    expect(fromStored([])).toEqual({ splits: [], looks: [] });
   });
 });

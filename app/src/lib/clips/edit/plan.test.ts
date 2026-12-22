@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 
 import type { PlanSegment } from '../../api';
-import { layoutAt, planPixels, plannedCuts } from './plan';
+import { chooseLook, layoutAt, lookPixels, planPixels, plannedCuts } from './plan';
 
 const plan: PlanSegment[] = [
   { start: 10, end: 20, layout: 'split', params: {} },
@@ -34,4 +34,14 @@ test('a cut at the planned end goes when the times change', () => {
   ];
   expect(plannedCuts(cuts, planned, 10, 60)).toEqual(cuts);
   expect(plannedCuts(cuts, planned, 10, 70)).toEqual([[20, 22]]);
+});
+
+test('a chosen camera layout takes the camera the render found', () => {
+  expect(chooseLook(undefined, plan, 12)).toEqual({});
+  expect(chooseLook('blur', plan, 12)).toEqual({ layout: 'blur' });
+  expect(chooseLook('split', plan, 12)).toEqual({ layout: 'split' }); // no camera known
+  const look = chooseLook('fullcam', plan, 12);
+  expect(look).toEqual({ layout: 'fullcam', crop: { facecam: { x: 0.25, y: 0, w: 0.5, h: 1 } } });
+  expect(lookPixels(look, 1920, 1080)).toEqual({ x: 480, y: 0, w: 960, h: 1080 });
+  expect(lookPixels({ layout: 'fullcam' }, 1920, 1080)).toEqual({ x: 656.25, w: 607.5 });
 });

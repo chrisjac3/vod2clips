@@ -164,6 +164,8 @@ describe('clips gallery', () => {
     await within(tabs).findByRole('tab', { name: 'Audio' });
     clipTab.focus();
     await user.keyboard('{ArrowRight}');
+    expect(within(tabs).getByRole('tab', { name: 'Layout' })).toHaveFocus();
+    await user.keyboard('{ArrowRight}');
     expect(within(tabs).getByRole('tab', { name: 'Text' })).toHaveFocus();
     expect(within(trim).getByLabelText('Hook')).toHaveValue('Hook 1');
     await user.keyboard('{ArrowRight}');
@@ -808,6 +810,45 @@ describe('clips gallery', () => {
     ]);
     expect(clip).not.toHaveProperty('cut_seconds', null);
     expect((saved[0] as Record<string, unknown>[])[0]).toMatchObject({ hook: 'Hook 1' });
+  });
+
+  it('chooses a layout for two selected segments (#309)', async () => {
+    const user = userEvent.setup();
+    const saved: Record<string, unknown>[][] = [];
+    commands.set('settings_load', () => ({ config: { pipeline: { clip_min_seconds: 15 } } }));
+    commands.set('review_load', () => [
+      { start: 3725, end: 3755, title: 't1' },
+      { start: 3725, end: 3755, title: 't2', removed: [[3735, 3740]] },
+    ]);
+    commands.set('review_save', (args) => saved.push(args?.['clips'] as Record<string, unknown>[]));
+    commands.set('jobs_render_clips', () => null);
+    render(App);
+    await user.click(await screen.findByRole('button', { name: 'Edit “Clip title 2”' }));
+    const edit = screen.getByRole('region', { name: 'Edit and render again' });
+    await user.click(await within(edit).findByRole('tab', { name: 'Layout' }));
+    expect(within(edit).getByText('Layout of segment 1')).toBeVisible();
+    const first = within(edit).getByRole('button', { name: /^Segment 1/ });
+    const second = within(edit).getByRole('button', { name: /^Segment 2/ });
+    await user.click(first);
+    await user.keyboard('{Shift>}');
+    await user.click(second);
+    await user.keyboard('{/Shift}');
+    expect(within(edit).getByText('Layout of segments 1, 2')).toBeVisible();
+    await user.click(within(edit).getByRole('button', { name: 'Blurred background' }));
+    // Still selected: only the second one becomes the full camera
+    expect(first).toHaveAttribute('aria-pressed', 'true');
+    expect(first).toHaveAccessibleName(/Blurred background$/);
+    await user.click(second);
+    await user.click(within(edit).getByRole('button', { name: 'Full camera' }));
+    await user.click(within(edit).getByRole('button', { name: 'Undo' }));
+    expect(second).toHaveAccessibleName(/Blurred background$/);
+    await user.click(within(edit).getByRole('button', { name: 'Redo' }));
+    await user.click(within(edit).getByRole('button', { name: 'Render again' }));
+    expect(await within(edit).findByRole('status')).toHaveTextContent('Queued.');
+    expect(saved[0]?.[1]?.['segments']).toEqual([
+      { start: 3725, end: 3735, layout: 'blur' },
+      { start: 3740, end: 3755, layout: 'fullcam' },
+    ]);
   });
 
   it('drags the hook in the monitor, before the preview is loaded, as one step (#305)', async () => {

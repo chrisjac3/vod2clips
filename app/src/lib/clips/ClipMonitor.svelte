@@ -12,7 +12,8 @@
   import { errorText, reviewApi, type PlanSegment } from '../api';
   import { t } from '../i18n/index.svelte';
   import { layoutDraws, W } from './edit/layout';
-  import { layoutAt, planPixels } from './edit/plan';
+  import { layoutAt, lookPixels, planPixels } from './edit/plan';
+  import { lookAt, type LookStep } from './edit/segments';
   import { PiecePlayer } from './edit/playback';
   import { pieces, toOutput } from './edit/time';
 
@@ -25,6 +26,7 @@
     range,
     pipeline,
     plan = [],
+    looks = [],
     music = null,
     volume = 1,
     playhead = $bindable(),
@@ -44,6 +46,8 @@
     pipeline: Record<string, unknown>;
     /** The layouts of the last render, used where the settings say automatic. */
     plan?: PlanSegment[];
+    /** The layouts chosen in the editor (#309); they win over the rest. */
+    looks?: LookStep[];
     /** The music file to play along, or null. */
     music?: string | null;
     /** Music volume, 0–1. */
@@ -133,9 +137,14 @@
     const k = v.videoWidth / 1920;
     const S = PW / W;
     const height = v.videoHeight / k;
+    const chosen = lookAt(looks, playhead);
     const found = layout === 'auto' ? layoutAt(plan, playhead) : undefined;
-    const params = found ? planPixels(found.params, 1920, height) : {};
-    const shape = found?.layout ?? (layout === 'auto' ? 'split' : layout);
+    let shape = found?.layout ?? (layout === 'auto' ? 'split' : layout);
+    let params = found ? planPixels(found.params, 1920, height) : {};
+    if (chosen.layout) {
+      shape = chosen.layout;
+      params = lookPixels(chosen, 1920, height);
+    }
     for (const d of layoutDraws(shape, params, pipeline, 1920, height)) {
       ctx.filter = d.blur ? `blur(${d.blur * S}px) brightness(${1 + d.brightness})` : 'none';
       const [sx, sy, sw, sh] = d.src;
