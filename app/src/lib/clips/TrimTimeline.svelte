@@ -3,10 +3,13 @@
   // video track shows the clip as segments on a strip of the VOD around it (#301): split at the
   // playhead, select and delete segments, drag their edges or move them with the arrow keys; the
   // outer edges are the clip's start and end (#172). Ranges cut out (#261) show as hatched gaps.
-  // The subtitle track shows each part of the subtitles, the audio track the music and effects.
+  // The subtitle track (`SubtitleTrack`) shows each part of the subtitles, the audio track the
+  // music and effects.
+  import type { ReviewWord } from '../api';
   import { t } from '../i18n/index.svelte';
   import { formatTime } from '../vods/review';
   import { capturePointer } from '../pointer';
+  import SubtitleTrack from './SubtitleTrack.svelte';
   import { wavePath, type Waveform } from './edit/waveform';
   import { grabFrame, ThumbMaker, thumbStep, thumbTimes } from './edit/thumbs';
   import { untrack } from 'svelte';
@@ -40,6 +43,8 @@
     invalid = false,
     playhead = $bindable(),
     chunks = [],
+    onwords = () => {},
+    onopen = () => {},
     music = '',
     sfx = [],
     wave = null,
@@ -66,8 +71,12 @@
     invalid?: boolean;
     /** VOD seconds. */
     playhead: number;
-    /** The parts of the subtitles, in VOD seconds. */
-    chunks?: { start: number; end: number; text: string }[];
+    /** The words by the part of the subtitles they are shown in. */
+    chunks?: ReviewWord[][];
+    /** The words with a time moved on the subtitle track (#312). */
+    onwords?: (words: ReviewWord[]) => void;
+    /** A word was clicked there, by index. */
+    onopen?: (word: number) => void;
     /** Name of the music shown on the audio track; empty for none. */
     music?: string;
     /** Sound effects, in VOD seconds. */
@@ -533,23 +542,19 @@
             {/each}
           {/each}
         </div>
-        <div class="border-line relative h-6 border-b">
-          {#each chunks as c, i (i)}
-            {#if inView(c.start, c.end)}
-              <button
-                type="button"
-                class="bg-accent/25 hover:bg-accent/40 absolute inset-y-1 truncate rounded-sm px-1 text-left text-[10px]"
-                style:left="{pct(c.start)}%"
-                style:width="{Math.max(0.3, pct(c.end) - pct(c.start))}%"
-                title={c.text}
-                tabindex="-1"
-                onclick={() => (playhead = c.start)}
-              >
-                {c.text}
-              </button>
-            {/if}
-          {/each}
-        </div>
+        <SubtitleTrack
+          {chunks}
+          clip={{ start, end }}
+          {playhead}
+          targets={[playhead, ...segs.flat()]}
+          {tolerance}
+          pxPerSecond={(viewWidth * zoom) / (to - from)}
+          {pct}
+          {at}
+          {inView}
+          {onwords}
+          {onopen}
+        />
         <div class="relative h-6">
           {#if wave}
             <svg

@@ -105,6 +105,7 @@
               type="number"
               step="0.05"
               class="input w-20 text-center font-mono text-xs"
+              data-word={edge === 'start' ? firstWord + n : undefined}
               aria-label={t(`clips.edit.word_${edge}`, { word: word.word.trim() })}
               value={fromStart(word[edge])}
               onchange={(e) => moved(firstWord + n, edge, e.currentTarget)}

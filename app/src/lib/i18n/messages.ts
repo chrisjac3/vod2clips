@@ -440,6 +440,8 @@ export const en = {
     'Load the preview to see the picture here. Drag an area to move it, its corner to resize it.',
   'clips.crop.all': 'Apply to all segments with this layout',
   'clips.edit.tab.transcript': 'Transcript',
+  'clips.subtitle.start': 'Subtitle start of “{word}”',
+  'clips.subtitle.end': 'Subtitle end of “{word}”',
   'clips.words.help':
     'Click a word to go there, Shift+click for more. Delete cuts the selected words out of the video. To change only the subtitles, use the Text tab.',
   'clips.words.cut': 'Cut words',
@@ -1478,6 +1480,8 @@ export const de: Messages = {
     'Lade die Vorschau, um hier das Bild zu sehen. Ziehe einen Bereich, um ihn zu verschieben, oder seine Ecke, um die Größe zu ändern.',
   'clips.crop.all': 'Auf alle Segmente mit diesem Layout anwenden',
   'clips.edit.tab.transcript': 'Transkript',
+  'clips.subtitle.start': 'Untertitel-Start von „{word}“',
+  'clips.subtitle.end': 'Untertitel-Ende von „{word}“',
   'clips.words.help':
     'Klicke auf ein Wort, um dorthin zu springen, mit Umschalt+Klick wählst du mehrere. Entf schneidet die gewählten Wörter aus dem Video. Nur die Untertitel änderst du im Tab „Text“.',
   'clips.words.cut': 'Wörter ausschneiden',

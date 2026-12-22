@@ -6,7 +6,7 @@
   // tabs, and the timeline across the full width at the bottom. It holds the edit and its undo
   // history; the tabs and the text over the video are components of their own (#305).
   import { Keyboard, Redo2, Undo2 } from '@lucide/svelte';
-  import { onMount, untrack, type Snippet } from 'svelte';
+  import { onMount, tick, untrack, type Snippet } from 'svelte';
 
   import {
     assetNames,
@@ -383,6 +383,14 @@
     text = wordsText(next);
   }
 
+  /** A word clicked on the subtitle track: its times in the Text tab. */
+  async function openWord(i: number) {
+    playhead = words[i]?.start ?? playhead;
+    tab = 'text';
+    await tick();
+    document.querySelector<HTMLInputElement>(`#edit-panel [data-word="${i}"]`)?.focus();
+  }
+
   async function renderAgain() {
     busy = true;
     error = '';
@@ -561,11 +569,9 @@
       original={clip}
       length={sourceEnd}
       invalid={!!problem}
-      chunks={chunks.map((c) => ({
-        start: c[0]?.start ?? 0,
-        end: c.at(-1)?.end ?? 0,
-        text: wordsText(c),
-      }))}
+      {chunks}
+      onwords={useWords}
+      onopen={openWord}
       music={music.none ? '' : music.name}
       sfx={effects.map((e) => start + e.at)}
       {wave}
