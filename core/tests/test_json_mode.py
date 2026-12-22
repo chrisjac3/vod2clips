@@ -12,7 +12,7 @@ import jsonschema
 import numpy as np
 import pytest
 
-from vod2clips_core import analyze, assets, events, highlights, main, render, transcribe, twitch, util
+from vod2clips_core import analyze, assets, events, highlights, main, proxy, render, transcribe, twitch, util
 from vod2clips_core.__main__ import main as cli
 
 SCHEMA = json.loads(
@@ -534,6 +534,35 @@ def test_audio_only_downloads_the_sound_and_renders_from_sections(config, fake_p
     assert not (data / "vod.mp4").exists()
     assert not (data / "audio.m4a").exists(), "deleted with keep_vod = false"
     assert (data / "selection.json").exists() and (data / "transcript.json").exists()
+
+
+def test_the_next_section_downloads_while_a_clip_renders(config, fake_pipeline, capsys, monkeypatch):
+    """#369: and the editor previews come after the last finished clip."""
+    cfg = json.loads(config.read_text(encoding="utf-8"))
+    config.write_text(json.dumps(dict(cfg, download_audio_only=True, parallel_renders=1)), encoding="utf-8")
+    order, second = [], threading.Event()
+
+    def download_section(vid, out, start, end, quality, threads):
+        order.append(f"section {out.name[:2]}")
+        out.write_bytes(b"section")
+        if out.name.startswith("02"):
+            second.set()
+
+    def spy(video, clip, words, out, *a, **kw):
+        assert second.wait(5), "the second section must not wait for the first clip"
+        order.append(f"render {video.name[:2]}")
+        out.write_bytes(b"mp4")
+        return [{"start": 0.0, "end": clip["end"] - clip["start"], "layout": "blur", "params": {}}]
+
+    monkeypatch.setattr(twitch, "download_video", lambda vid, out, q, t: out.write_bytes(b"audio"))
+    monkeypatch.setattr(twitch, "download_section", download_section)
+    monkeypatch.setattr(render, "render_clip", spy)
+    monkeypatch.setattr(proxy, "make", lambda vid, d, number, *a: order.append(f"preview {number}"))
+    assert cli(["run", "--config", str(config), "--vod", VOD, "--json"]) == 0
+    assert order == ["section 01", "section 02", "render 01", "render 02", "preview 1", "preview 2"]
+    evs = parse(capsys.readouterr().out)
+    pct = [e["pct"] for e in evs if e["type"] == "progress" and e["stage"] == "render"]
+    assert pct == sorted(pct)
 
 
 def test_a_full_video_from_an_earlier_run_is_used_with_audio_only(config, fake_pipeline, capsys, monkeypatch):

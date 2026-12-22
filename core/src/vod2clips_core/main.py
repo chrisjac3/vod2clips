@@ -39,6 +39,7 @@ from . import (
     triggers,
     twitch,
 )
+from .ahead import Ahead
 from .util import hms, load_config, log, read_json, setup_logging, write_json
 
 
@@ -260,6 +261,10 @@ def process_vod(
     peaks = analyze.peak_seconds(loud, chat, len(msgs)) if use_cuts and not sections else set()
     names = {i: f"{i:02d}_{slug(c['title'])}.mp4" for i, c in enumerate(clips, 1)}
     done_pct = dict.fromkeys(todo, 0.0)
+    rendered: list[int] = []  # without the clips that only got new music
+
+    def info_path(i: int) -> Path:
+        return d / "rendered" / f"{Path(names[i]).stem}.json"
 
     def render_one(i: int, c: dict) -> dict | None:
         """Render clip ``i``; returns its Resolve package, if any. Runs in a worker thread."""
@@ -274,7 +279,7 @@ def process_vod(
         highlights.resolve_assets(c)
         highlights.ensure_music(c, cfg)
         c = cuts.edited(c)
-        key, info_file = _video_key(c, cfg), d / "rendered" / f"{Path(name).stem}.json"
+        key, info_file = _video_key(c, cfg), info_path(i)
         if only and both and _remix(c, key, info_file, clean_dir / name, music_dir / name, cfg):
             clip_progress(100)
             em.clip_done(
@@ -292,7 +297,8 @@ def process_vod(
         clean = clean_dir / name if both else work / "clean.mp4"
         clip_words = c.get("words") or words
         if from_sections:
-            source, c_loud, c_peaks, rc0, clip_words = _section(vod_id, d, i, c, clip_words, msgs, cfg)
+            ahead.take(i)
+            source, c_loud, c_peaks, rc0, clip_words = _section(d, i, c, clip_words, msgs, cfg)
         else:
             source, c_loud, c_peaks, rc0 = video, fine, peaks, c
         src, rc, rwords, pieces = _apply_cuts(source, rc0, clip_words, c_loud, c_peaks, work, cfg)
@@ -331,8 +337,7 @@ def process_vod(
                 )
             except Exception:  # noqa: BLE001  (finished MP4s matter more than the Resolve package)
                 log.exception("Resolve package for %s failed", name)
-        if cfg.get("keep_editor_previews", True):
-            proxy.make(vod_id, d, i, c, None if from_sections else video, cfg)
+        rendered.append(i)
         em.clip_done(
             index=i,
             title=c.get("title", ""),
@@ -347,7 +352,17 @@ def process_vod(
     workers = _workers(cfg, len(todo))
     if workers > 1:
         log.info("Rendering %d clips, %d at once", len(todo), workers)
-    results = _run_all(lambda i: render_one(i, clips[i - 1]), todo, workers)
+
+    def fetch(i: int) -> None:
+        em.check_cancel()
+        file, offset, end = _section_file(d, i, clips[i - 1])
+        twitch.download_section(vod_id, file, offset, end, cfg["quality"], cfg["download_threads"])
+
+    # The next clips' sections download while the current ones render (#369). A clip that was
+    # rendered before may only need new music: its section is downloaded when it turns out to be needed.
+    likely = [i for i in todo if not (only and both and info_path(i).exists())]
+    with Ahead(fetch, likely if from_sections else [], workers) as ahead:
+        results = _run_all(lambda i: render_one(i, clips[i - 1]), todo, workers)
     for i, c in enumerate(clips, 1):
         if i in results:
             notes.append(_note(names[i], c))
@@ -363,6 +378,8 @@ def process_vod(
         music_dir.rmdir()  # no music or effect files present
     (out_dir / "captions.md").write_text("\n".join(notes), encoding="utf-8")
     em.stage("cleanup", "start")
+    if cfg.get("keep_editor_previews", True):
+        _editor_previews(vod_id, d, clips, sorted(rendered), None if from_sections else video, cfg)
     shutil.rmtree(d / "work", ignore_errors=True)
     shutil.rmtree(d / "sections", ignore_errors=True)
     shutil.rmtree(d / "preview", ignore_errors=True)  # review previews (#169)
@@ -457,18 +474,40 @@ def shift(c: dict, words: list[dict], offset: int) -> tuple[dict, list[dict]]:
     return moved_clip, moved
 
 
-def _section(vod_id: str, d: Path, i: int, c: dict, words: list[dict], msgs, cfg: dict):
-    """Source, loudness for the cuts, peaks, clip and words of one clip from a section download (#128).
+def _editor_previews(
+    vod_id: str, d: Path, clips: list[dict], numbers: list[int], video: Path | None, cfg: dict
+) -> None:
+    """The editor's proxies, after all clips are finished (#369).
 
-    Loudness and peaks only see the section, so peak protection may differ slightly from a render
-    from the whole VOD.
+    A cancel stops them at once and only costs the missing ones: the VOD still counts as done.
     """
+    em = events.current()
+    for done, i in enumerate(numbers):
+        em.progress("cleanup", 100 * done / len(numbers))
+        try:
+            em.check_cancel()
+            proxy.make(vod_id, d, i, clips[i - 1], video, cfg)
+        except events.Cancelled:
+            log.info("Cancelled: %d editor previews are left out", len(numbers) - done)
+            return
+
+
+def _section_file(d: Path, i: int, c: dict) -> tuple[Path, int, int]:
+    """File of the section of clip ``i`` and the seconds of the VOD it covers."""
     offset = max(0, int(c["start"]) - SECTION_MARGIN)
     end = math.ceil(c["end"]) + SECTION_MARGIN
     sec_dir = d / "sections"
     sec_dir.mkdir(exist_ok=True)
-    video = sec_dir / f"{i:02d}_{offset}_{end}.mp4"
-    twitch.download_section(vod_id, video, offset, end, cfg["quality"], cfg["download_threads"])
+    return sec_dir / f"{i:02d}_{offset}_{end}.mp4", offset, end
+
+
+def _section(d: Path, i: int, c: dict, words: list[dict], msgs, cfg: dict):
+    """Source, loudness for the cuts, peaks, clip and words of one clip from its downloaded section (#128).
+
+    Loudness and peaks only see the section, so peak protection may differ slightly from a render
+    from the whole VOD.
+    """
+    video, offset, _ = _section_file(d, i, c)
     fine = peaks = None
     if cuts.settings(cfg)["enabled"]:
         wav = video.with_suffix(".wav")

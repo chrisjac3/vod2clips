@@ -106,7 +106,9 @@ def run(cmd: list, **kw) -> subprocess.CompletedProcess:
 
 
 def run_ffmpeg(cmd: list, duration: float, on_pct: Callable[[float], None], **kw) -> None:
-    """Like :func:`run` for ffmpeg, reporting progress (0-100) from ``-progress pipe:1``."""
+    """Like :func:`run` for ffmpeg, reporting progress (0-100) from ``-progress pipe:1``.
+
+    What ``on_pct`` raises, such as a cancel, stops ffmpeg."""
     full = [str(cmd[0]), "-progress", "pipe:1", "-nostats", *map(str, cmd[1:])]
     log.debug("run: %s", " ".join(full))
     # stderr goes to a file: a full pipe would block ffmpeg while we read stdout.
@@ -122,10 +124,15 @@ def run_ffmpeg(cmd: list, duration: float, on_pct: Callable[[float], None], **kw
             **kw,
         )
         assert proc.stdout is not None
-        for line in proc.stdout:
-            key, _, value = line.strip().partition("=")
-            if key == "out_time_us" and value.isdigit() and duration > 0:
-                on_pct(min(100.0, int(value) / 1e6 / duration * 100))
+        try:
+            for line in proc.stdout:
+                key, _, value = line.strip().partition("=")
+                if key == "out_time_us" and value.isdigit() and duration > 0:
+                    on_pct(min(100.0, int(value) / 1e6 / duration * 100))
+        except BaseException:
+            proc.kill()
+            proc.wait()  # until then Windows keeps its files locked
+            raise
         if proc.wait() != 0:
             err.seek(0)
             raise RuntimeError(f"Command failed ({proc.returncode}): {cmd[0]}\n{err.read()[-2000:]}")
