@@ -340,6 +340,7 @@ const pipelineDefaults = {
     title_examples: ['ER KANN DIE UHR NICHT LESEN', 'DER CHAT HATTE RECHT'],
     chat_hints: ['KEKW: lautes Lachen', 'Copium: Hoffnung wider besseres Wissen'],
     learn_from_review: true,
+    viewer_clips: true,
   },
   transcribe: {
     hotwords: ['Example', 'Creeper'],
@@ -436,7 +437,13 @@ export function installDevMocks() {
       case 'settings_defaults':
         return {
           ...pipelineDefaults,
-          prompt: { channel_name: '', title_examples: [], chat_hints: [], learn_from_review: true },
+          prompt: {
+            channel_name: '',
+            title_examples: [],
+            chat_hints: [],
+            learn_from_review: true,
+            viewer_clips: true,
+          },
           transcribe: { hotwords: [], replacements: [], second_pass: false },
           cuts: { enabled: false, min_pause_seconds: 0.8, padding_seconds: 0.15 },
           camera: { source: '', corner: '' },

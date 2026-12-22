@@ -9,6 +9,10 @@ use super::{HTTP_TIMEOUT, Secret};
 pub const HELIX_BASE: &str = "https://api.twitch.tv/helix";
 /// Helix returns at most this many videos per page.
 const PAGE: usize = 100;
+/// Pages of clips asked for; they come with the most viewed first.
+const CLIP_PAGES: usize = 5;
+/// Clips made up to this long after the stream still count.
+const CLIPS_AFTER_S: i64 = 24 * 3600;
 
 /// A past broadcast. Also what `vod2clips-core list` prints.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -20,6 +24,17 @@ pub struct VodInfo {
     pub duration_s: Option<i64>,
     /// The stream is still running; its VOD is not finished yet.
     pub live: bool,
+}
+
+/// A clip a viewer made of a VOD (#370), as the core gets it.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ViewerClip {
+    /// Second of the VOD where the clip starts.
+    pub offset: i64,
+    pub seconds: f64,
+    /// Written by a viewer: only ever data.
+    pub title: String,
+    pub views: i64,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -62,6 +77,17 @@ struct Video {
     created_at: String,
     duration: String,
     stream_id: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct ClipRow {
+    /// Empty when the VOD is not available.
+    video_id: String,
+    /// Not known for some minutes after the clip was made, and without a VOD.
+    vod_offset: Option<i64>,
+    duration: f64,
+    title: String,
+    view_count: i64,
 }
 
 #[derive(Deserialize)]
@@ -113,6 +139,67 @@ impl Helix {
         }
     }
 
+    async fn user_id(&self, token: &Secret, channel: &str) -> Result<String, HelixError> {
+        let users: Page<User> = self.get(token, "users", &[("login", channel)]).await?;
+        let user = users.data.into_iter().next();
+        user.map(|u| u.id)
+            .ok_or_else(|| HelixError::ChannelNotFound(channel.to_owned()))
+    }
+
+    /// The clips viewers made of the VOD `vod_id`, which started at `created_at` (UTC
+    /// milliseconds), during the stream and the day after it.
+    ///
+    /// # Errors
+    /// Unknown channel, a rejected token or network errors.
+    pub async fn viewer_clips(
+        &self,
+        token: &Secret,
+        channel: &str,
+        vod_id: &str,
+        created_at: i64,
+        duration_s: Option<i64>,
+    ) -> Result<Vec<ViewerClip>, HelixError> {
+        let time = |ms: i64| {
+            chrono::DateTime::from_timestamp_millis(ms)
+                .map(|t| t.to_rfc3339_opts(chrono::SecondsFormat::Secs, true))
+                .ok_or_else(|| HelixError::Http("the VOD has no valid start time".into()))
+        };
+        let length = duration_s.unwrap_or(48 * 3600); // the longest stream Twitch keeps as one VOD
+        let started_at = time(created_at)?;
+        let ended_at = time(created_at + (length + CLIPS_AFTER_S) * 1000)?;
+        let user_id = self.user_id(token, channel).await?;
+        let first = PAGE.to_string();
+        let mut clips = Vec::new();
+        let mut cursor: Option<String> = None;
+        for _ in 0..CLIP_PAGES {
+            let mut query = vec![
+                ("broadcaster_id", user_id.as_str()),
+                ("started_at", started_at.as_str()),
+                ("ended_at", ended_at.as_str()),
+                ("first", first.as_str()),
+            ];
+            if let Some(after) = &cursor {
+                query.push(("after", after));
+            }
+            let page: Page<ClipRow> = self.get(token, "clips", &query).await?;
+            let done = page.data.is_empty();
+            clips.extend(page.data.into_iter().filter_map(|c| {
+                Some(ViewerClip {
+                    offset: c.vod_offset.filter(|_| c.video_id == vod_id)?,
+                    seconds: c.duration,
+                    title: c.title,
+                    views: c.view_count,
+                })
+            }));
+            // An empty cursor also means the last page
+            cursor = page.pagination.cursor.filter(|c| !c.is_empty());
+            if done || cursor.is_none() {
+                break;
+            }
+        }
+        Ok(clips)
+    }
+
     /// The newest `limit` past broadcasts of `channel`, newest first.
     ///
     /// # Errors
@@ -123,13 +210,7 @@ impl Helix {
         channel: &str,
         limit: usize,
     ) -> Result<Vec<VodInfo>, HelixError> {
-        let users: Page<User> = self.get(token, "users", &[("login", channel)]).await?;
-        let user_id = users
-            .data
-            .into_iter()
-            .next()
-            .ok_or_else(|| HelixError::ChannelNotFound(channel.to_owned()))?
-            .id;
+        let user_id = self.user_id(token, channel).await?;
         let streams: Page<Stream> = self.get(token, "streams", &[("user_id", &user_id)]).await?;
         let live_stream = streams.data.into_iter().next().map(|s| s.id);
 

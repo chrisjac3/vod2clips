@@ -281,7 +281,8 @@ pub struct CorePaths {
 }
 
 /// Write the resolved settings snapshot for one core run: the pipeline keys plus `paths`
-/// the style references (#167) and the review decisions to learn from (#324).
+/// the style references (#167) the review decisions to learn from (#324) and
+/// the viewers' clips of the VOD (#370).
 ///
 /// # Errors
 /// If the file cannot be written.
@@ -293,12 +294,14 @@ pub fn write_core_config(
     paths: &CorePaths,
     references: &[Reference],
     learned: &[crate::learned::Decision],
+    viewer_clips: &[crate::twitch::ViewerClip],
     file: &Path,
 ) -> Result<(), ConfigError> {
     let mut value = serde_json::to_value(pipeline).expect("settings serialize");
     value["paths"] = serde_json::to_value(paths).expect("paths serialize");
     value["references"] = json!(references);
     value["learned"] = json!(learned);
+    value["viewer_clips"] = json!(viewer_clips);
     write_json_atomic(file, &value)
 }
 

@@ -119,8 +119,10 @@ def build_input(
     full: bool,
     marks: list[str] | None = None,
     about: list[str] | None = None,
+    viewers: list[str] | None = None,
 ) -> str:
-    """The prompt with its material; ``about`` is the section on the stream (#371)."""
+    """The prompt with its material; ``about`` is the section on the stream (#371),
+    ``viewers`` the one on the viewers' clips (#370)."""
     tmpl, lang = prompt_template(cfg)
     text = INPUT_TEXT[lang]
     acfg = cfg.get("audio", {})
@@ -147,6 +149,7 @@ def build_input(
         text["heat"],
         "\n".join(heat) or text["no_heat"],
         *([text["marks"], "\n".join(marks)] if marks else []),
+        *(viewers or []),
         text["transcript"],
     ]
     if full:

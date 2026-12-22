@@ -275,6 +275,7 @@ export const CATEGORIES: Category[] = [
           p('prompt.title_examples', list),
           p('prompt.chat_hints', list),
           p('prompt.learn_from_review', bool),
+          p('prompt.viewer_clips', bool),
           adv(p('claude_timeout_seconds', int(30, undefined, 's'))),
         ],
       },
