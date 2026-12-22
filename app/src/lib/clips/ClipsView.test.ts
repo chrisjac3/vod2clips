@@ -851,6 +851,42 @@ describe('clips gallery', () => {
     ]);
   });
 
+  it('moves the game area and applies it to all segments with the layout (#310)', async () => {
+    const user = userEvent.setup();
+    const saved: Record<string, unknown>[][] = [];
+    const segment = (start: number, end: number) => ({ start, end, layout: 'crop' });
+    commands.set('settings_load', () => ({ config: { pipeline: { clip_min_seconds: 15 } } }));
+    commands.set('review_load', () => [
+      { start: 3725, end: 3755, title: 't1' },
+      {
+        start: 3725,
+        end: 3755,
+        title: 't2',
+        removed: [[3735, 3740]],
+        segments: [segment(3725, 3735), segment(3740, 3755)],
+      },
+    ]);
+    commands.set('review_save', (args) => saved.push(args?.['clips'] as Record<string, unknown>[]));
+    commands.set('jobs_render_clips', () => null);
+    render(App);
+    await user.click(await screen.findByRole('button', { name: 'Edit “Clip title 2”' }));
+    const edit = screen.getByRole('region', { name: 'Edit and render again' });
+    await user.click(await within(edit).findByRole('tab', { name: 'Layout' }));
+    expect(within(edit).getByRole('button', { name: 'Render again' })).toBeDisabled();
+    const area = within(edit).getByRole('button', { name: /^Game area/ });
+    area.focus();
+    await user.keyboard('{ArrowLeft}{Shift>}{ArrowLeft}{/Shift}');
+    expect(area).toHaveFocus();
+    await user.click(
+      within(edit).getByRole('button', { name: 'Apply to all segments with this layout' }),
+    );
+    await user.click(within(edit).getByRole('button', { name: 'Render again' }));
+    expect(await within(edit).findByRole('status')).toHaveTextContent('Queued.');
+    const [first, second] = saved[0]?.[1]?.['segments'] as { crop: { game: { x: number } } }[];
+    expect(first?.crop.game).toMatchObject({ x: 0.3318, y: 0, w: 0.30641 });
+    expect(second?.crop).toEqual(first?.crop);
+  });
+
   it('drags the hook in the monitor, before the preview is loaded, as one step (#305)', async () => {
     const user = userEvent.setup();
     commands.set('settings_load', () => ({

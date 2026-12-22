@@ -429,6 +429,16 @@ export const en = {
   'clips.layout.segments': 'Layout of segments {n}',
   'clips.layout.help':
     'Applies to the segments selected on the timeline (Shift+click for more), otherwise to the one at the playhead. Split the clip to change the layout partway.',
+  'clips.crop.label': 'Parts of the picture',
+  'clips.crop.facecam': 'Camera area (arrow keys move, Shift+arrow keys resize)',
+  'clips.crop.facecam_short': 'Camera',
+  'clips.crop.game': 'Game area (arrow keys move, Shift+arrow keys resize)',
+  'clips.crop.game_short': 'Game',
+  'clips.crop.help':
+    'Drag an area to move it, its corner to resize it. The shape stays the same as in the clip.',
+  'clips.crop.no_preview':
+    'Load the preview to see the picture here. Drag an area to move it, its corner to resize it.',
+  'clips.crop.all': 'Apply to all segments with this layout',
   'clips.edit.tab.text': 'Text',
   'clips.edit.tab.audio': 'Audio',
   'clips.trim.drag':
@@ -1443,6 +1453,18 @@ export const de: Messages = {
   'clips.layout.segments': 'Layout der Segmente {n}',
   'clips.layout.help':
     'Gilt für die auf der Timeline ausgewählten Segmente (mehrere mit Umschalt+Klick), sonst für das an der Abspielposition. Teile den Clip, um das Layout mittendrin zu wechseln.',
+  'clips.crop.label': 'Bildausschnitte',
+  'clips.crop.facecam':
+    'Kamerabereich (Pfeiltasten verschieben, Umschalt+Pfeiltasten ändern die Größe)',
+  'clips.crop.facecam_short': 'Kamera',
+  'clips.crop.game':
+    'Spielbereich (Pfeiltasten verschieben, Umschalt+Pfeiltasten ändern die Größe)',
+  'clips.crop.game_short': 'Spiel',
+  'clips.crop.help':
+    'Ziehe einen Bereich, um ihn zu verschieben, oder seine Ecke, um die Größe zu ändern. Die Form bleibt wie im Clip.',
+  'clips.crop.no_preview':
+    'Lade die Vorschau, um hier das Bild zu sehen. Ziehe einen Bereich, um ihn zu verschieben, oder seine Ecke, um die Größe zu ändern.',
+  'clips.crop.all': 'Auf alle Segmente mit diesem Layout anwenden',
   'clips.edit.tab.text': 'Text',
   'clips.edit.tab.audio': 'Audio',
   'clips.trim.drag':
