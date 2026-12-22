@@ -36,6 +36,16 @@ CASES = [
     ("crop at the left edge", "crop", {}, {"crop_center_x": 0.0}, HD),
     ("crop at the right edge", "crop", {}, {"crop_center_x": 1.0}, HD),
     ("fullcam", "fullcam", {"x": 700, "w": 608}, {}, HD),
+    ("fullcam with a chosen part", "fullcam", {"x": 700, "y": 40, "w": 600, "h": 800}, {}, HD),
+    (
+        "split with a chosen facecam and game part",
+        "split",
+        {"x": 0, "y": 0, "w": 480, "h": 270, "game": {"x": 600, "y": 200, "w": 700, "h": 800}},
+        {},
+        HD,
+    ),
+    ("split with only a chosen game part", "split", {"game": {"x": 0, "y": 0, "w": 960, "h": 540}}, {}, HD),
+    ("crop with a chosen part", "crop", {"game": {"x": 100, "y": 60, "w": 900, "h": 900}}, {}, HD),
 ]
 
 

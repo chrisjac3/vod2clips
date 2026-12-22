@@ -232,7 +232,9 @@ def process_vod(
         # (maybe edited) clip
         peaks = analyze.peak_seconds(loud, chat, len(msgs))
         for c in clips:
-            c["cut_seconds"] = cuts.duration(_plan_cuts(c, c.get("words") or words, fine, peaks, cfg))
+            c["cut_seconds"] = cuts.duration(
+                _plan_cuts(cuts.edited(c), c.get("words") or words, fine, peaks, cfg)
+            )
         write_json(sel_file, clips)
     if select_only:
         log.info("Selection of VOD %s ready for review: %d clips", vod_id, len(clips))
@@ -268,6 +270,7 @@ def process_vod(
         clip_progress(0)
         highlights.resolve_assets(c)
         highlights.ensure_music(c, cfg)
+        c = cuts.edited(c)
         key, info_file = _video_key(c, cfg), d / "rendered" / f"{Path(name).stem}.json"
         if only and both and _remix(c, key, info_file, clean_dir / name, music_dir / name, cfg):
             clip_progress(100)
@@ -319,6 +322,7 @@ def process_vod(
                     work / "resolve",
                     cfg,
                     pieces=pieces,
+                    source_segments=rc0.get("segments"),
                 )
             except Exception:  # noqa: BLE001  (finished MP4s matter more than the Resolve package)
                 log.exception("Resolve package for %s failed", name)
@@ -441,6 +445,10 @@ def shift(c: dict, words: list[dict], offset: int) -> tuple[dict, list[dict]]:
     moved_clip = {**c, "start": c["start"] - offset, "end": c["end"] - offset}
     if removed:
         moved_clip["removed"] = removed
+    if c.get("segments"):
+        moved_clip["segments"] = [
+            {**s, "start": s["start"] - offset, "end": s["end"] - offset} for s in c["segments"]
+        ]
     return moved_clip, moved
 
 
@@ -474,7 +482,10 @@ def _plan_cuts(c: dict, words: list[dict], fine, peaks: set[int], cfg: dict) -> 
 
     ``fine`` is the loudness with ``cuts.FRAME_RATE`` values per second (#259), or ``None``. A clip
     whose times were set by hand (``times_by_user``, #227) keeps its length: it only loses its pauses.
+    With ``cuts_decided`` (#306) the editor's segments are the pieces.
     """
+    if c.get("cuts_decided") and c.get("segments"):
+        return cuts.decided_pieces(c)
     pieces = cuts.keep_pieces(
         words, c["start"], c["end"], cfg, loud=fine, protect=peaks, rate=cuts.FRAME_RATE
     )

@@ -168,12 +168,14 @@ def export_clip(
     workdir: Path,
     cfg: dict,
     pieces: list[tuple[float, float]] | None = None,
+    source_segments: list[dict] | None = None,
 ) -> Path:
     """Resolve package of one clip.
 
     With ``pieces`` (jump cuts, #124) ``video`` is the VOD and ``clip``, ``words`` and ``segments``
     are on the cut timeline: ``video.mp4`` is then the uncut window, and the import script puts each
-    kept piece on the timeline as its own item, so every cut can be moved in Resolve.
+    kept piece on the timeline as its own item, so every cut can be moved in Resolve. The editor's
+    segments (#306) in the time of ``video`` give the uncut window the same layouts.
     """
     pkg.mkdir(parents=True, exist_ok=True)
     dur = clip["end"] - clip["start"]
@@ -184,6 +186,7 @@ def export_clip(
     base_cfg.setdefault("title_overlay", {})["enabled"] = False
     if pieces:
         raw = {**clip, "start": pieces[0][0], "end": pieces[-1][1], "sfx_paths": []}
+        raw["segments"] = source_segments or []
         render.render_clip(video, raw, [], pkg / "video.mp4", workdir, base_cfg)
     else:
         render.render_clip(video, clip, [], pkg / "video.mp4", workdir, base_cfg, segments=segments)

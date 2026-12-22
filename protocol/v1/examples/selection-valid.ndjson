@@ -1,0 +1,4 @@
+{"start": 100.0, "end": 140.0, "title": "t", "overlay": "HOOK", "caption": "c", "reason": "", "music": "", "sfx_paths": [], "score": 7}
+{"start": 100.0, "end": 140.0, "title": "hand cut", "removed": [[110.0, 115.0]], "hook_y": 570, "music_lufs": -24, "times_by_user": true}
+{"start": 100.0, "end": 140.0, "title": "three layouts", "removed": [[120.0, 125.0]], "segments": [{"start": 100.0, "end": 110.0, "layout": "split", "crop": {"facecam": {"x": 0.75, "y": 0, "w": 0.25, "h": 0.25}, "game": {"x": 0.1, "y": 0, "w": 0.5, "h": 1}}}, {"start": 110.0, "end": 120.0, "layout": "blur"}, {"start": 125.0, "end": 140.0, "layout": "crop"}], "cuts_decided": true}
+{"start": 100.0, "end": 140.0, "title": "automatic segment", "segments": [{"start": 100.0, "end": 120.0}, {"start": 120.0, "end": 140.0, "layout": "fullcam"}]}

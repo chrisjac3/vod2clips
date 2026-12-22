@@ -35,7 +35,48 @@ pub struct Sfx {
     pub at: f64,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Layout {
+    Crop,
+    Split,
+    Fullcam,
+    Blur,
+}
+
+/// A rectangle in 0–1 of the source frame.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Rect {
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+}
+
+/// The parts of the picture chosen for the camera and the game.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Crop {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub facecam: Option<Rect>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub game: Option<Rect>,
+}
+
+/// A part of the source the clip keeps (#306), in VOD seconds.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Segment {
+    pub start: f64,
+    pub end: f64,
+    /// `None`: automatic.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layout: Option<Layout>,
+    /// Only with a layout.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crop: Option<Crop>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[allow(clippy::struct_excessive_bools)] // independent fields of the stored clip
 pub struct ReviewClip {
     /// Seconds in the VOD.
     pub start: f64,
@@ -73,6 +114,13 @@ pub struct ReviewClip {
     /// Ranges cut out by hand (#261), `[start, end]` in VOD seconds.
     #[serde(default)]
     pub removed: Vec<[f64; 2]>,
+    /// The kept parts with a layout each (#306), in time order; empty when not edited. `start`,
+    /// `end` and `removed` are derived from them.
+    #[serde(default)]
+    pub segments: Vec<Segment>,
+    /// The pause cuts were decided in the editor: the core takes the segments as they are.
+    #[serde(default)]
+    pub cuts_decided: bool,
     /// Centre of the hook moved by hand (#225), in pixels of the 1920 px high frame; `None`
     /// follows the seam.
     #[serde(default)]
@@ -116,11 +164,16 @@ pub fn save(dir: &Path, clips: &[ReviewClip]) -> Result<(), String> {
             clips.len()
         ));
     }
+    let clips: Vec<ReviewClip> = stored
+        .iter()
+        .zip(clips)
+        .map(|(old, c)| with_segments(old, c))
+        .collect();
     for (i, c) in clips.iter().enumerate() {
         validate(c).map_err(|e| format!("clip {}: {e}", i + 1))?;
     }
     let words = transcript_words(dir)?;
-    for (target, c) in stored.iter_mut().zip(clips) {
+    for (target, c) in stored.iter_mut().zip(&clips) {
         let Value::Object(obj) = target else {
             return Err("selection.json: a clip is not an object".into());
         };
@@ -133,7 +186,71 @@ pub fn save(dir: &Path, clips: &[ReviewClip]) -> Result<(), String> {
     std::fs::rename(&tmp, &file).map_err(|e| format!("{}: {e}", file.display()))
 }
 
+/// The clip with its times taken from its segments, rounded as they are stored. A gap shorter than
+/// a cut may be is closed. Segments that came back unchanged while the times were edited are from
+/// a view that does not know them: the times count and the segments go.
+fn with_segments(stored: &Value, c: &ReviewClip) -> ReviewClip {
+    let mut c = c.clone();
+    let same = |k: &str, v: f64| stored.get(k).and_then(Value::as_f64) == Some(round2(v));
+    let times_edited = !same("start", c.start)
+        || !same("end", c.end)
+        || removed_in(&c.removed, c.start, c.end) != ranges_of(stored);
+    if times_edited && c.segments == segments_of(stored) {
+        c.segments.clear();
+    }
+    for s in &mut c.segments {
+        s.start = round2(s.start);
+        s.end = round2(s.end);
+    }
+    for i in 1..c.segments.len() {
+        let next = c.segments[i].start;
+        let gap = next - c.segments[i - 1].end;
+        if gap > 0.0 && gap < MIN_REMOVED_SECONDS - 1e-6 {
+            c.segments[i - 1].end = next;
+        }
+    }
+    if let (Some(first), Some(last)) = (c.segments.first(), c.segments.last()) {
+        (c.start, c.end) = (first.start, last.end);
+        c.removed = c
+            .segments
+            .windows(2)
+            .filter(|w| w[1].start > w[0].end)
+            .map(|w| [w[0].end, w[1].start])
+            .collect();
+    } else {
+        c.cuts_decided = false;
+    }
+    c
+}
+
+fn valid_rect(r: Rect) -> bool {
+    [r.x, r.y].iter().all(|v| (0.0..=1.0).contains(v))
+        && [r.w, r.h].iter().all(|v| *v > 0.0 && *v <= 1.0)
+}
+
+fn validate_segments(segments: &[Segment]) -> Result<(), String> {
+    let finite = |s: &Segment| s.start.is_finite() && s.end.is_finite() && s.start >= 0.0;
+    if segments.iter().any(|s| !finite(s) || s.end <= s.start) {
+        return Err("a segment must end after it starts".into());
+    }
+    if segments.windows(2).any(|w| w[1].start < w[0].end) {
+        return Err("the segments must be in time order and must not overlap".into());
+    }
+    for s in segments {
+        let Some(crop) = s.crop else { continue };
+        if s.layout.is_none() {
+            return Err("a segment with a crop needs a layout".into());
+        }
+        let mut rects = [crop.facecam, crop.game].into_iter().flatten().peekable();
+        if rects.peek().is_none() || !rects.all(valid_rect) {
+            return Err("a crop must lie between 0 and 1 of the picture".into());
+        }
+    }
+    Ok(())
+}
+
 fn validate(c: &ReviewClip) -> Result<(), String> {
+    validate_segments(&c.segments)?;
     let finite = [c.start, c.end].iter().all(|t| t.is_finite());
     if !finite || c.start < 0.0 || c.end <= c.start {
         return Err("the end must be after the start".into());
@@ -212,6 +329,16 @@ fn apply(obj: &mut Map<String, Value>, c: &ReviewClip, transcript: &[Word]) {
     } else {
         obj.insert("removed".into(), json!(removed));
     }
+    if c.segments.is_empty() {
+        obj.remove("segments");
+    } else {
+        obj.insert("segments".into(), json!(c.segments));
+    }
+    if c.cuts_decided {
+        obj.insert("cuts_decided".into(), Value::Bool(true));
+    } else {
+        obj.remove("cuts_decided");
+    }
     if c.discarded {
         obj.insert("discarded".into(), Value::Bool(true));
     } else {
@@ -278,12 +405,23 @@ fn from_json(c: &Value, transcript: &[Word]) -> Result<ReviewClip, String> {
         discarded: c.get("discarded").and_then(Value::as_bool) == Some(true),
         hook_y: int("hook_y"),
         subtitle_y: int("subtitle_y"),
-        removed: c
-            .get("removed")
-            .and_then(|r| serde_json::from_value(r.clone()).ok())
-            .unwrap_or_default(),
+        removed: ranges_of(c),
+        segments: segments_of(c),
+        cuts_decided: c.get("cuts_decided").and_then(Value::as_bool) == Some(true),
         source_seconds: num("source_seconds"),
     })
+}
+
+fn ranges_of(c: &Value) -> Vec<[f64; 2]> {
+    c.get("removed")
+        .and_then(|r| serde_json::from_value(r.clone()).ok())
+        .unwrap_or_default()
+}
+
+fn segments_of(c: &Value) -> Vec<Segment> {
+    c.get("segments")
+        .and_then(|s| serde_json::from_value(s.clone()).ok())
+        .unwrap_or_default()
 }
 
 fn selection(dir: &Path) -> Result<Vec<Value>, String> {

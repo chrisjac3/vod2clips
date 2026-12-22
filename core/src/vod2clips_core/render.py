@@ -371,9 +371,19 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     return header + "\n".join(lines) + "\n"
 
 
+def _cover(src: dict, w: int, h: int) -> str:
+    """A part of the source that fills ``w``×``h``; what is over is cropped."""
+    return (
+        f"crop={src['w']}:{src['h']}:{src['x']}:{src['y']},"
+        f"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}"
+    )
+
+
 def _chain(layout: str, params: dict, cfg: dict, inp: str, out: str, k: int) -> str:
     """Filter chain for one layout from label inp to label out, from the steps in ``geometry.py``."""
     ops = geometry.layout_ops(layout, params, cfg)
+    if layout in ("crop", "fullcam") and ops[0].src and ops[0].fit == "cover":
+        return f"[{inp}]{_cover(ops[0].src, W, H)},setsar=1[{out}]"
     if layout == "crop":
         cx = ops[0].center_x
         return f"[{inp}]scale=-2:{H},crop={W}:{H}:'min(max(iw*{cx}-{W}/2,0),iw-{W})':0,setsar=1[{out}]"
@@ -382,12 +392,12 @@ def _chain(layout: str, params: dict, cfg: dict, inp: str, out: str, k: int) -> 
         return f"[{inp}]crop={src['w']}:ih:{src['x']}:0,scale={W}:{H},setsar=1[{out}]"
     if layout == "split":
         cam, game = ops
-        fc, ch, gh = cam.src, cam.box[3], game.box[3]
+        ch, gh = cam.box[3], game.box[3]
+        game_part = _cover(game.src, W, gh) if game.src else f"scale=-2:{gh},crop={W}:{gh}"
         return (
             f"[{inp}]split=2[a{k}][b{k}];"
-            f"[a{k}]crop={fc['w']}:{fc['h']}:{fc['x']}:{fc['y']},"
-            f"scale={W}:{ch}:force_original_aspect_ratio=increase,crop={W}:{ch}[cam{k}];"
-            f"[b{k}]scale=-2:{gh},crop={W}:{gh}[game{k}];"
+            f"[a{k}]{_cover(cam.src, W, ch)}[cam{k}];"
+            f"[b{k}]{game_part}[game{k}];"
             f"[cam{k}][game{k}]vstack,setsar=1[{out}]"
         )
     back, front = ops
@@ -468,7 +478,63 @@ def build_video_filter(
     return ";".join(parts)
 
 
+def _pixels(rect: dict, width: int, height: int) -> dict:
+    """A rectangle in 0–1 of the source as even pixels inside it."""
+    w = min(max(2, round(rect["w"] * width) // 2 * 2), width)
+    h = min(max(2, round(rect["h"] * height) // 2 * 2), height)
+    x = min(max(0, round(rect["x"] * width) // 2 * 2), width - w)
+    y = min(max(0, round(rect["y"] * height) // 2 * 2), height - h)
+    return {"x": x, "y": y, "w": w, "h": h}
+
+
+def _segment_params(seg: dict, video: Path) -> dict:
+    """Layout parameters of a segment from the editor (#306): its ``crop`` in pixels of the source."""
+    crop = seg.get("crop") or {}
+    if not crop and seg["layout"] != "fullcam":
+        return {}
+    from .facecam import probe_size
+
+    width, height = probe_size(str(video))
+    params = _pixels(crop["facecam"], width, height) if crop.get("facecam") else {}
+    if seg["layout"] == "fullcam" and not params:
+        w = min(width, round(height * W / H) // 2 * 2)
+        params = {"x": (width - w) // 4 * 2, "w": w}  # the middle of the picture
+    if crop.get("game"):
+        params["game"] = _pixels(crop["game"], width, height)
+    return params
+
+
 def plan_layout(video: Path, clip: dict, cfg: dict) -> list[dict]:
+    """[{start, end, layout, params}] with times relative to the clip start.
+
+    Segments of the editor with a layout keep it (#306); the rest of the clip is planned as before.
+    A range between two segments (only in the uncut video of the Resolve package) belongs to the
+    one before it.
+    """
+    start, end = clip["start"], clip["end"]
+    parts: list[dict] = []
+    for seg in clip.get("segments") or []:
+        if seg["end"] <= start or seg["start"] >= end:
+            continue
+        look = {k: seg[k] for k in ("layout", "crop") if seg.get(k)}
+        if not parts or parts[-1]["look"] != look:
+            parts.append({"start": seg["start"] if parts else start, "look": look})
+    if not any(p["look"].get("layout") for p in parts):
+        return _auto_layout(video, clip, cfg)
+    out = []
+    for k, p in enumerate(parts):
+        s, e = p["start"], parts[k + 1]["start"] if k + 1 < len(parts) else end
+        if p["look"].get("layout"):
+            planned = [{"start": 0.0, "end": e - s, **p["look"], "params": _segment_params(p["look"], video)}]
+            planned[0].pop("crop", None)
+        else:
+            planned = _auto_layout(video, {**clip, "start": s, "end": e}, cfg)
+        out += [{**q, "start": q["start"] + s - start, "end": q["end"] + s - start} for q in planned]
+    return out
+
+
+def _auto_layout(video: Path, clip: dict, cfg: dict) -> list[dict]:
+    """The layout from the settings, or from the camera found in the picture."""
     layout = cfg.get("layout", "auto")
     dur = clip["end"] - clip["start"]
     if layout == "auto" and (cfg.get("camera") or {}).get("source") == "none":

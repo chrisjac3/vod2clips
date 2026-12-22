@@ -49,16 +49,26 @@ def blur_fg_zoom(cfg: dict) -> float:
     return cfg.get("blur_fg_zoom", BLUR_FG_ZOOM)
 
 
+def _rect(r: dict) -> dict:
+    return {k: r[k] for k in ("x", "y", "w", "h")}
+
+
 def layout_ops(layout: str, params: dict, cfg: dict) -> list[Op]:
     """The drawing steps of a layout."""
     full = (0, 0, W, H)
+    game = params.get("game")  # chosen in the editor (#306); None: all of the source
     if layout == "crop":
+        if game:
+            return [Op(full, game)]
         return [Op(full, center_x=cfg.get("crop_center_x", 0.5))]
     if layout == "fullcam":
+        if "h" in params:  # chosen in the editor: any shape
+            return [Op(full, _rect(params))]
         return [Op(full, {"x": params["x"], "y": 0, "w": params["w"]}, "stretch")]
     if layout == "split":
         ch = split_cam_height(cfg)
-        return [Op((0, 0, W, ch), params or cfg["facecam"]), Op((0, ch, W, H - ch))]
+        cam = _rect(params) if "w" in params else cfg["facecam"]
+        return [Op((0, 0, W, ch), cam), Op((0, ch, W, H - ch), game)]
     return [
         Op(full, blur=30, brightness=-0.1),
         Op(full, fit="contain_width", zoomed=int(W * blur_fg_zoom(cfg)) // 2 * 2),

@@ -384,3 +384,140 @@ fn downloader_error_names_the_innermost_exception() {
     assert_eq!(downloader_error("first\nlast\n\n"), "last");
     assert_eq!(downloader_error(""), "");
 }
+
+fn segment(start: f64, end: f64, layout: Option<Layout>) -> Segment {
+    Segment {
+        start,
+        end,
+        layout,
+        crop: None,
+    }
+}
+
+#[test]
+fn segments_are_stored_and_give_the_times() {
+    let dir = vod_dir();
+    let mut clips = load(dir.path()).unwrap();
+    assert_eq!(clips[1].segments, []);
+    let mut first = segment(21.0, 24.0, Some(Layout::Split));
+    first.crop = Some(Crop {
+        facecam: Some(Rect {
+            x: 0.75,
+            y: 0.0,
+            w: 0.25,
+            h: 0.25,
+        }),
+        game: None,
+    });
+    // A gap of 0.1 s is closed, one of 1 s is a cut.
+    clips[1].segments = vec![
+        first,
+        segment(24.1, 26.0, None),
+        segment(27.0, 29.0, Some(Layout::Blur)),
+    ];
+    clips[1].cuts_decided = true;
+    save(dir.path(), &clips).unwrap();
+
+    let raw = &stored(dir.path())[1];
+    assert_eq!((&raw["start"], &raw["end"]), (&json!(21.0), &json!(29.0)));
+    assert_eq!(raw["removed"], json!([[26.0, 27.0]]));
+    assert_eq!(raw["cuts_decided"], true);
+    assert_eq!(raw["times_by_user"], true);
+    assert_eq!(
+        raw["segments"],
+        json!([
+            { "start": 21.0, "end": 24.1, "layout": "split",
+              "crop": { "facecam": { "x": 0.75, "y": 0.0, "w": 0.25, "h": 0.25 } } },
+            { "start": 24.1, "end": 26.0 },
+            { "start": 27.0, "end": 29.0, "layout": "blur" },
+        ])
+    );
+    // Saved again without an edit: nothing changes.
+    let again = load(dir.path()).unwrap();
+    save(dir.path(), &again).unwrap();
+    assert_eq!(&stored(dir.path())[1], raw);
+    assert!(stored(dir.path())[0].get("segments").is_none());
+}
+
+#[test]
+fn times_edited_without_the_segments_win() {
+    let dir = vod_dir();
+    let mut clips = load(dir.path()).unwrap();
+    clips[1].segments = vec![
+        segment(20.0, 25.0, Some(Layout::Blur)),
+        segment(25.0, 30.0, None),
+    ];
+    clips[1].cuts_decided = true;
+    save(dir.path(), &clips).unwrap();
+
+    let mut clips = load(dir.path()).unwrap();
+    clips[1].end = 28.0;
+    save(dir.path(), &clips).unwrap();
+    let raw = &stored(dir.path())[1];
+    assert_eq!(raw["end"], 28.0);
+    assert!(raw.get("segments").is_none() && raw.get("cuts_decided").is_none());
+}
+
+#[test]
+fn invalid_segments_are_refused() {
+    let dir = vod_dir();
+    let clips = load(dir.path()).unwrap();
+    let rect = |w: f64| Rect {
+        x: 0.0,
+        y: 0.0,
+        w,
+        h: 1.0,
+    };
+    let cropped = |layout, facecam| Segment {
+        crop: Some(Crop {
+            facecam,
+            game: None,
+        }),
+        ..segment(20.0, 30.0, layout)
+    };
+    for segments in [
+        vec![segment(20.0, 20.0, None)],
+        vec![segment(20.0, 26.0, None), segment(25.0, 30.0, None)],
+        vec![segment(25.0, 30.0, None), segment(20.0, 24.0, None)],
+        vec![cropped(None, Some(rect(0.5)))],
+        vec![cropped(Some(Layout::Split), Some(rect(480.0)))],
+        vec![cropped(Some(Layout::Split), None)],
+    ] {
+        let mut edited = clips.clone();
+        edited[1].segments = segments;
+        assert!(save(dir.path(), &edited).is_err());
+    }
+}
+
+#[test]
+fn the_shared_examples_match_the_schema_and_survive_a_save() {
+    let protocol = Path::new(env!("CARGO_MANIFEST_DIR")).join("../protocol/v1");
+    let read = |name: &str| std::fs::read_to_string(protocol.join(name)).unwrap();
+    let lines = |name: &str| -> Vec<Value> {
+        read(name)
+            .lines()
+            .filter(|l| !l.trim().is_empty())
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect()
+    };
+    let schema: Value = serde_json::from_str(&read("selection.schema.json")).unwrap();
+    let validator = jsonschema::validator_for(&schema).unwrap();
+    for c in lines("examples/selection-invalid.ndjson") {
+        assert!(!validator.is_valid(&c), "schema accepts {c}");
+    }
+    let valid = lines("examples/selection-valid.ndjson");
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("selection.json");
+    std::fs::write(&file, Value::Array(valid.clone()).to_string()).unwrap();
+    let clips = load(dir.path()).unwrap();
+    save(dir.path(), &clips).unwrap();
+    for (before, after) in valid.iter().zip(stored(dir.path())) {
+        assert!(validator.is_valid(before), "schema rejects {before}");
+        assert!(validator.is_valid(&after), "schema rejects {after}");
+        assert_eq!(clips.len(), valid.len());
+        for key in ["start", "end", "removed", "cuts_decided"] {
+            assert_eq!(before.get(key), after.get(key), "{key} of {before}");
+        }
+        assert_eq!(segments_of(before), segments_of(&after));
+    }
+}
