@@ -452,6 +452,36 @@ describe('clips gallery', () => {
     );
     expect(within(trim).getByRole('button', { name: 'Play' })).toBeEnabled();
     expect(within(trim).getByText('0:05.0 / 0:30.0')).toBeInTheDocument();
+
+    // The same moment as the render makes it, until the playhead moves (#316)
+    const stills: unknown[] = [];
+    commands.set('review_still', (args) => (stills.push(args), 'data:image/png;base64,AA=='));
+    for (const v of monitor.querySelectorAll('video'))
+      Object.defineProperties(v, { videoWidth: { value: 854 }, videoHeight: { value: 480 } });
+    await user.click(within(trim).getByRole('button', { name: 'Compare with render' }));
+    expect(await within(monitor).findByAltText('This frame as it is rendered')).toBeInTheDocument();
+    expect(stills).toMatchObject([
+      {
+        vodId: '7',
+        number: 1,
+        at: 3730,
+        request: { out: 5, duration: 30, layout: 'split', params: {}, clip: { overlay: 'Hook 1' } },
+      },
+    ]);
+    playhead.focus();
+    await user.keyboard('{ArrowRight}');
+    expect(within(monitor).queryByAltText('This frame as it is rendered')).toBeNull();
+
+    // Also while it plays: the playback stops for it
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+    const pause = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockReturnValue();
+    await user.click(within(trim).getByRole('button', { name: 'Play' }));
+    await within(trim).findByRole('button', { name: 'Pause' });
+    await user.click(within(trim).getByRole('button', { name: 'Compare with render' }));
+    expect(await within(monitor).findByAltText('This frame as it is rendered')).toBeInTheDocument();
+    expect(within(trim).getByRole('button', { name: 'Play' })).toBeInTheDocument();
+    play.mockRestore();
+    pause.mockRestore();
   });
 
   it('edits the sound effects and plays a track before choosing it (#223)', async () => {

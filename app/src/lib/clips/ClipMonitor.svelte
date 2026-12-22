@@ -7,12 +7,12 @@
   // 1080×1920 frame.
   import { convertFileSrc } from '@tauri-apps/api/core';
   import { Pause, Play, SkipBack } from '@lucide/svelte';
-  import { untrack, type Snippet } from 'svelte';
+  import { tick as settled, untrack, type Snippet } from 'svelte';
 
-  import { errorText, reviewApi, type PlanSegment } from '../api';
+  import { errorText, reviewApi, type PlanSegment, type StillRequest } from '../api';
   import { t } from '../i18n/index.svelte';
   import { layoutDraws, W } from './edit/layout';
-  import { layoutAt, lookPixels, planPixels } from './edit/plan';
+  import { layoutAt, lookPixels, planPixels, planShares } from './edit/plan';
   import { lookAt, type LookStep } from './edit/segments';
   import { PiecePlayer } from './edit/playback';
   import { musicAt, startsIn } from './edit/mix';
@@ -37,6 +37,7 @@
     playhead = $bindable(),
     playing = $bindable(false),
     onsource,
+    onstill,
     children,
   }: {
     vodId: string;
@@ -70,6 +71,8 @@
     playing?: boolean;
     /** The loaded preview: its URL and the VOD second at its time 0 (#304). */
     onsource?: (src: string, offset: number) => void;
+    /** The frame at the playhead as the render makes it (#316), as an image URL. */
+    onstill?: ((shown: Pick<StillRequest, 'layout' | 'params'>) => Promise<string>) | undefined;
     /** Hook and subtitles, drawn over the video in a frame of 216×384; they can be moved before the
      * preview is loaded too (#305). */
     children?: Snippet;
@@ -138,6 +141,47 @@
     }
   }
 
+  /** The layout at the playhead and its parameters in pixels of a 1920 px wide source. */
+  function shapeNow(height: number) {
+    const chosen = lookAt(looks, playhead);
+    if (chosen.layout) return { shape: chosen.layout, params: lookPixels(chosen, 1920, height) };
+    const found = layout === 'auto' ? layoutAt(plan, playhead) : undefined;
+    return {
+      shape: found?.layout ?? (layout === 'auto' ? 'split' : layout),
+      params: found ? planPixels(found.params, 1920, height) : {},
+    };
+  }
+
+  /** The render's frame laid over the picture (#316); any move or edit takes it away. */
+  let still = $state('');
+  let comparing = $state(false);
+  let asked = 0;
+  async function compare() {
+    if (still) return void (still = '');
+    const v = video;
+    if (!onstill || !v?.videoWidth) return;
+    pause();
+    comparing = true;
+    error = '';
+    await settled(); // the pause itself must not count as a change
+    const mine = ++asked;
+    try {
+      const height = (v.videoHeight * 1920) / v.videoWidth;
+      const { shape, params } = shapeNow(height);
+      const url = await onstill({ layout: shape, params: planShares(params, 1920, height) });
+      if (mine === asked) still = url; // else the picture has changed since
+    } catch (e) {
+      if (mine === asked) error = errorText(e);
+    } finally {
+      comparing = false;
+    }
+  }
+  $effect(() => {
+    void [playhead, playing, kept, looks, onstill];
+    asked += 1;
+    still = '';
+  });
+
   /** The current frame in the layout, in the steps the render takes (#307). */
   function draw() {
     const v = video;
@@ -150,14 +194,7 @@
     const k = v.videoWidth / 1920;
     const S = PW / W;
     const height = v.videoHeight / k;
-    const chosen = lookAt(looks, playhead);
-    const found = layout === 'auto' ? layoutAt(plan, playhead) : undefined;
-    let shape = found?.layout ?? (layout === 'auto' ? 'split' : layout);
-    let params = found ? planPixels(found.params, 1920, height) : {};
-    if (chosen.layout) {
-      shape = chosen.layout;
-      params = lookPixels(chosen, 1920, height);
-    }
+    const { shape, params } = shapeNow(height);
     for (const d of layoutDraws(shape, params, pipeline, 1920, height)) {
       ctx.filter = d.blur ? `blur(${d.blur * S}px) brightness(${1 + d.brightness})` : 'none';
       const [sx, sy, sw, sh] = d.src;
@@ -339,6 +376,9 @@
       >
         {@render children?.()}
       </div>
+      {#if still}
+        <img src={still} alt={t('clips.monitor.still')} class="absolute inset-0 h-full w-full" />
+      {/if}
       {#if source}
         {#each [0, 1] as n (n)}
           <video
@@ -392,4 +432,18 @@
       {clock(outTime(Math.min(Math.max(playhead, start), end)))} / {clock(outTime(end))}
     </span>
   </div>
+  {#if source && !stale && onstill}
+    <button
+      type="button"
+      class="btn-secondary px-2 text-xs"
+      aria-pressed={!!still}
+      disabled={comparing}
+      onclick={compare}
+    >
+      {t(comparing ? 'clips.monitor.comparing' : 'clips.monitor.compare')}
+    </button>
+    {#if error}
+      <p role="alert" class="text-danger text-xs break-words">{error}</p>
+    {/if}
+  {/if}
 </div>

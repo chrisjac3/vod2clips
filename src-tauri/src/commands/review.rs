@@ -172,6 +172,84 @@ pub async fn review_proxy(
     })
 }
 
+/// One frame; the time is mostly the start of the core.
+const STILL_TIMEOUT: std::time::Duration = std::time::Duration::from_mins(1);
+
+/// The frame at VOD second `at` as the render makes it (#316), as a data URL. `request` is what
+/// the monitor shows (see `still.py` in the core); the picture comes from the clip's proxy.
+#[tauri::command]
+pub async fn review_still(
+    app: tauri::AppHandle,
+    vod_id: String,
+    number: usize,
+    at: f64,
+    mut request: serde_json::Value,
+) -> Result<String, String> {
+    use base64::Engine as _;
+    let folder = vod_dir(&vod_id)?.join("proxy");
+    super::ensure_runtime(&app).await?;
+    let _one = PROXY_LOCK.lock().await;
+    let (video, offset) =
+        review::proxy::find(&folder, number, at, at).ok_or("load the preview first")?;
+    #[expect(clippy::cast_precision_loss, reason = "seconds of a VOD")]
+    let seconds = at - offset as f64;
+    request
+        .as_object_mut()
+        .ok_or("not a request")?
+        .insert("at".into(), seconds.into());
+    let out = folder.join("still.png");
+    let made = render_still(&app, &video, &request, &out).await;
+    let bytes = made.and_then(|()| std::fs::read(&out).map_err(|e| e.to_string()));
+    let _ = std::fs::remove_file(&out);
+    let data = base64::engine::general_purpose::STANDARD.encode(bytes?);
+    Ok(format!("data:image/png;base64,{data}"))
+}
+
+/// `vod2clips-core still` in the app's runtime, with the request on stdin.
+async fn render_still(
+    app: &tauri::AppHandle,
+    video: &std::path::Path,
+    request: &serde_json::Value,
+    out: &std::path::Path,
+) -> Result<(), String> {
+    use tokio::io::AsyncWriteExt as _;
+    let platform = platform::current();
+    let (layout, _) = super::runtime_paths(app, platform.as_ref())?;
+    let config = super::jobs::reference_config(platform.as_ref())?;
+    let mut cmd = tokio::process::Command::new(layout.core_exe());
+    cmd.arg("still")
+        .arg("--config")
+        .arg(config)
+        .arg("--video")
+        .arg(video)
+        .arg("--out")
+        .arg(out)
+        .envs(layout.core_env())
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::piped())
+        .kill_on_drop(true);
+    platform.hide_console(&mut cmd);
+    let run = async {
+        let mut child = cmd.spawn()?;
+        if let Some(mut stdin) = child.stdin.take() {
+            // A core that ends early says why on stderr
+            let _ = stdin.write_all(request.to_string().as_bytes()).await;
+        }
+        child.wait_with_output().await
+    };
+    let done = tokio::time::timeout(STILL_TIMEOUT, run)
+        .await
+        .map_err(|_| "the frame took too long".to_owned())?
+        .map_err(|e| format!("could not start the core: {e}"))?;
+    if done.status.success() {
+        return Ok(());
+    }
+    let err = String::from_utf8_lossy(&done.stderr);
+    let last = err.lines().rev().find(|l| !l.trim().is_empty());
+    Err(last.unwrap_or("could not render the frame").to_owned())
+}
+
 /// `length` seconds of `source` from `seek` seconds into the proxy `out`, with ffmpeg.
 async fn make_proxy(
     source: &std::path::Path,

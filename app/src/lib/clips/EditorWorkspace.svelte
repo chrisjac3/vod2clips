@@ -19,6 +19,7 @@
     type ClipItem,
     type ReviewClip,
     type ReviewWord,
+    type StillRequest,
   } from '../api';
   import { previewFonts } from '../fonts.svelte';
   import { t } from '../i18n/index.svelte';
@@ -450,6 +451,29 @@
     else rejected = withPauses(rejected, pauses);
   }
 
+  /** The frame at the playhead as the render makes it, with the edits as they are (#316). */
+  const still = $derived.by(() => {
+    if (!stored) return undefined;
+    const inOutput = words
+      .map((w) => ({ ...w, start: toOutput(kept, w.start), end: toOutput(kept, w.end) }))
+      .filter((w) => w.end - w.start > 0.01);
+    const request = {
+      out: toOutput(kept, playhead),
+      duration: duration(kept),
+      clip: {
+        overlay: hook.trim(),
+        hook_y: hookY,
+        hook_start: hookTimes.start,
+        hook_end: hookTimes.end,
+        subtitle_y: subtitleY,
+      },
+      words: inOutput,
+    };
+    const at = playhead;
+    return (shown: Pick<StillRequest, 'layout' | 'params'>) =>
+      reviewApi.still(clip.vod_id, clip.index, at, { ...request, ...shown });
+  });
+
   function useWords(next: ReviewWord[]) {
     timed = next;
     text = wordsText(next);
@@ -558,6 +582,7 @@
       effectVolume={Number(audioConfig['sfx_volume'] ?? 0.8)}
       bind:playhead
       bind:playing
+      onstill={still}
     >
       <TextOverlay
         {pipeline}
