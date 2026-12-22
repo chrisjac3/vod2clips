@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 
 import type { PlanSegment } from '../../api';
-import { chooseLook, layoutAt, lookPixels, planPixels, plannedCuts } from './plan';
+import { chooseLook, layoutAt, lookPixels, planPixels, plannedCuts, planShares } from './plan';
 
 const plan: PlanSegment[] = [
   { start: 10, end: 20, layout: 'split', params: {} },
@@ -24,6 +24,12 @@ test('parameters become pixels; missing ones stay missing', () => {
   expect(
     planPixels({ x: 0, y: 0.5, w: 1, h: 0.5, game: { x: 0.5, y: 0, w: 0.5, h: 1 } }, 1920, 1080),
   ).toEqual({ x: 0, y: 540, w: 1920, h: 540, game: { x: 960, y: 0, w: 960, h: 1080 } });
+});
+
+test('pixels become parameters again (#316)', () => {
+  const params = { x: 0, y: 0.5, w: 1, h: 0.5, game: { x: 0.5, y: 0, w: 0.5, h: 1 } };
+  expect(planShares(planPixels(params, 1920, 1080), 1920, 1080)).toEqual(params);
+  expect(planShares({}, 1920, 1080)).toEqual({});
 });
 
 test('a cut at the planned end goes when the times change', () => {

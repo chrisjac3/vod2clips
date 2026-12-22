@@ -92,6 +92,7 @@ fn setup(app: &mut tauri::App, start: check::Start) -> Result<(), Box<dyn std::e
 ///
 /// # Panics
 /// Panics if the Tauri runtime cannot be created (e.g. `WebView2` missing).
+#[expect(clippy::too_many_lines, reason = "the list of commands")]
 pub fn run() {
     platform::current().prepare_environment();
     let _log_guard = init_tracing();
@@ -179,6 +180,7 @@ pub fn run() {
             commands::review_save,
             commands::review_preview,
             commands::review_proxy,
+            commands::review_still,
             commands::review_chat_activity,
             commands::previews_usage,
             commands::previews_delete,

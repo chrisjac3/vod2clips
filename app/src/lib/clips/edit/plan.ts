@@ -22,6 +22,18 @@ export function planPixels(params: PlanSegment['params'], width: number, height:
   return out;
 }
 
+/** Parameters in pixels as 0–1 of the source: `planPixels` backwards. */
+export function planShares(params: Params, width: number, height: number): PlanSegment['params'] {
+  const out: PlanSegment['params'] = {};
+  if (params.x !== undefined) out.x = params.x / width;
+  if (params.w !== undefined) out.w = params.w / width;
+  if (params.y !== undefined) out.y = params.y / height;
+  if (params.h !== undefined) out.h = params.h / height;
+  const g = params.game;
+  if (g) out.game = { x: g.x / width, y: g.y / height, w: g.w / width, h: g.h / height };
+  return out;
+}
+
 /**
  * The look for a layout chosen at VOD second `at` (#309). With a camera in it, the camera is where
  * the last render found it for this layout, nearest to `at`; before a render the core takes the

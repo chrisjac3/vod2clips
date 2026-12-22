@@ -22,6 +22,10 @@ def build_parser() -> argparse.ArgumentParser:
     ref = sub.add_parser("reference", help="style profile of a short video as JSON (#167)")
     ref.add_argument("--config", required=True, type=Path)
     ref.add_argument("--video", required=True, type=Path)
+    still = sub.add_parser("still", help="one frame of a clip as rendered, as PNG (#316); request on stdin")
+    still.add_argument("--config", required=True, type=Path)
+    still.add_argument("--video", required=True, type=Path)
+    still.add_argument("--out", required=True, type=Path)
     return parser
 
 
@@ -69,6 +73,19 @@ def main(argv: list[str] | None = None) -> int:
             print(f"could not analyse the video: {str(e)[-500:]}", file=sys.stderr)
             return 2
         print(json.dumps(result))
+        return 0
+    if args.command == "still":
+        import json
+
+        from .still import make
+        from .util import load_config
+
+        try:
+            request = json.loads(sys.stdin.buffer.read())
+            make(args.video, request, args.out, load_config(args.config))
+        except Exception as e:  # noqa: BLE001
+            print(f"could not render the frame: {str(e)[-500:]}", file=sys.stderr)
+            return 2
         return 0
     build_parser().print_help()
     return 0

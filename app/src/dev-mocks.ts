@@ -581,6 +581,8 @@ export function installDevMocks() {
             1500,
           ),
         );
+      case 'review_still':
+        throw 'the frame needs the app';
       case 'clips_list':
         // The first VOD clips lie where the selection has their words.
         return clips.map((c) => {

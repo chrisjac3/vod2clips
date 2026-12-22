@@ -476,6 +476,23 @@ export type PlanSegment = {
   layout: 'crop' | 'split' | 'fullcam' | 'blur';
   params: Partial<CropRect> & { game?: CropRect };
 };
+/** What the monitor shows at one moment (#316), for the core's `still`. Times count in the output. */
+export type StillRequest = {
+  out: number;
+  duration: number;
+  layout: string;
+  /** Layout parameters in 0–1 of the source. */
+  params: PlanSegment['params'];
+  clip: {
+    overlay: string;
+    hook_y: number | null;
+    hook_start: number | null;
+    hook_end: number | null;
+    subtitle_y: number | null;
+  };
+  words: ReviewWord[];
+};
+
 /** One selected clip in the review before rendering (#33); times in seconds of the VOD. */
 export type ReviewClip = {
   start: number;
@@ -533,6 +550,9 @@ export const reviewApi = {
    * the local video or a 480p section downloaded first. */
   proxy: (vodId: string, number: number, start: number, end: number) =>
     invoke<ClipPreview>('review_proxy', { vodId, number, start, end }),
+  /** The frame at VOD second `at` as the render makes it (#316), as a data URL; needs the proxy. */
+  still: (vodId: string, number: number, at: number, request: StillRequest) =>
+    invoke<string>('review_still', { vodId, number, at, request }),
   /** Chat messages per second from `from` (whole seconds) to `to` (#304). */
   chatActivity: (vodId: string, from: number, to: number) =>
     invoke<number[]>('review_chat_activity', { vodId, from, to }),

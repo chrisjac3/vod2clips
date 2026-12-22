@@ -574,6 +574,48 @@ def _auto_layout(video: Path, clip: dict, cfg: dict) -> list[dict]:
 FMT = "aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo"
 
 
+def picture(
+    clip: dict, words: list[dict], segments: list[dict], workdir: Path, cfg: dict
+) -> tuple[list, str]:
+    """The inputs after the video (input 0) and the filter graph to ``[v]`` for the clip's picture.
+
+    Writes the hook image, the subtitles and their fonts to ``workdir``, where ffmpeg must run.
+    """
+    title = _clean(clip.get("overlay") or clip.get("hook") or "", False).upper()
+    png = workdir / "title.png"
+    use_png = (
+        bool(title) and cfg.get("title_overlay", {}).get("enabled", True) and make_title_png(title, cfg, png)
+    )
+    (workdir / "subs.ass").write_text(
+        build_ass(words, clip, segments, cfg, ass_title=not use_png), encoding="utf-8"
+    )
+    # Copy fonts next to the ASS file: relative paths avoid escaping drive letters
+    copy_fonts(workdir / "fonts", cfg)
+
+    inputs: list = []
+    idx = 1
+    title_in = logo_in = None
+    if use_png:
+        inputs += ["-i", png.resolve()]
+        title_in, idx = idx, idx + 1
+    from . import logo as logo_mod
+
+    logo = logo_mod.load(cfg)
+    if logo:
+        inputs += ["-i", logo.path.resolve()]
+        logo_in = idx
+    graph = build_video_filter(
+        segments,
+        cfg,
+        title_in,
+        logo_in,
+        logo,
+        hook_center=hook_y(clip),
+        hook_segs=hook_segments(clip, segments),
+    ).replace("subtitles=subs.ass", "subtitles=subs.ass:fontsdir=fonts")
+    return inputs, graph
+
+
 def render_clip(
     video: Path,
     clip: dict,
@@ -592,39 +634,9 @@ def render_clip(
     workdir.mkdir(parents=True, exist_ok=True)
     start, end = clip["start"], clip["end"]
     segments = segments if segments is not None else plan_layout(video, clip, cfg)
-    title = _clean(clip.get("overlay") or clip.get("hook") or "", False).upper()
-    png = workdir / "title.png"
-    use_png = (
-        bool(title) and cfg.get("title_overlay", {}).get("enabled", True) and make_title_png(title, cfg, png)
-    )
-    (workdir / "subs.ass").write_text(
-        build_ass(words, clip, segments, cfg, ass_title=not use_png), encoding="utf-8"
-    )
-    # Copy fonts next to the ASS file: relative paths avoid escaping drive letters
-    fdir = workdir / "fonts"
-    copy_fonts(fdir, cfg)
-
-    inputs = ["-ss", f"{start:.2f}", "-to", f"{end:.2f}", "-i", video.resolve()]
-    idx = 1
-    title_in = logo_in = None
-    if use_png:
-        inputs += ["-i", png.resolve()]
-        title_in, idx = idx, idx + 1
-    from . import logo as logo_mod
-
-    logo = logo_mod.load(cfg)
-    if logo:
-        inputs += ["-i", logo.path.resolve()]
-        logo_in, idx = idx, idx + 1
-    vf = build_video_filter(
-        segments,
-        cfg,
-        title_in,
-        logo_in,
-        logo,
-        hook_center=hook_y(clip),
-        hook_segs=hook_segments(clip, segments),
-    ).replace("subtitles=subs.ass", "subtitles=subs.ass:fontsdir=fonts")
+    overlays, vf = picture(clip, words, segments, workdir, cfg)
+    inputs = ["-ss", f"{start:.2f}", "-to", f"{end:.2f}", "-i", video.resolve(), *overlays]
+    idx = 1 + overlays.count("-i")
 
     loud = "loudnorm=I=-14:TP=-1.5:LRA=11" if cfg.get("loudnorm", True) else "anull"
     graph = vf + f";[0:a:0]{FMT}{denoise_filter(cfg, workdir)},{loud},alimiter=limit=0.95[aclip]"
