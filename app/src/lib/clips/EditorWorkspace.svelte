@@ -615,6 +615,8 @@
           {selected}
           {playhead}
           plan={stored?.layout_plan ?? []}
+          {pipeline}
+          {preview}
         />
       {:else if tab === 'text'}
         <TextTab
