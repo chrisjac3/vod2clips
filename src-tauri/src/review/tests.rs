@@ -454,6 +454,38 @@ fn the_shortest_gap_is_a_cut_in_segments_and_removed() {
 }
 
 #[test]
+fn the_plan_of_the_core_is_read_only() {
+    let dir = vod_dir();
+    let mut raw = stored(dir.path());
+    raw[1]["pause_cuts"] = json!([[22.0, 23.5]]);
+    raw[1]["layout_plan"] = json!([
+        { "start": 20.0, "end": 22.0, "layout": "fullcam", "params": { "x": 0.3, "w": 0.31667 } },
+        { "start": 23.5, "end": 30.0, "layout": "blur", "params": {} },
+    ]);
+    std::fs::write(dir.path().join("selection.json"), json!(raw).to_string()).unwrap();
+
+    let mut clips = load(dir.path()).unwrap();
+    assert_eq!(clips[1].pause_cuts, [[22.0, 23.5]]);
+    assert_eq!(clips[1].layout_plan[0].params.w, Some(0.31667));
+    assert_eq!(clips[1].layout_plan[1].layout, Layout::Blur);
+    clips[1].pause_cuts.clear();
+    clips[1].layout_plan.clear();
+    clips[1].title = "new".into();
+    save(dir.path(), &clips).unwrap();
+    let after = &stored(dir.path())[1];
+    assert_eq!(after["title"], "new");
+    assert_eq!(after["pause_cuts"], raw[1]["pause_cuts"]);
+    assert_eq!(after["layout_plan"], raw[1]["layout_plan"]);
+
+    // New times: the cuts were planned for the old ones
+    clips[1].end = 32.0;
+    save(dir.path(), &clips).unwrap();
+    let after = &stored(dir.path())[1];
+    assert!(after.get("pause_cuts").is_none());
+    assert_eq!(after["layout_plan"], raw[1]["layout_plan"]);
+}
+
+#[test]
 fn times_edited_without_the_segments_win() {
     let dir = vod_dir();
     let mut clips = load(dir.path()).unwrap();

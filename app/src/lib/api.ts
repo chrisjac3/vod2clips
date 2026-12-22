@@ -468,6 +468,14 @@ export type ClipSegment = {
   layout?: 'crop' | 'split' | 'fullcam' | 'blur';
   crop?: { facecam?: CropRect; game?: CropRect };
 };
+/** A layout the last render used (#308): VOD seconds, parameters in 0–1 of the source; without `y`
+ * and `h` the full height, without any the settings. */
+export type PlanSegment = {
+  start: number;
+  end: number;
+  layout: 'crop' | 'split' | 'fullcam' | 'blur';
+  params: Partial<CropRect> & { game?: CropRect };
+};
 /** One selected clip in the review before rendering (#33); times in seconds of the VOD. */
 export type ReviewClip = {
   start: number;
@@ -500,6 +508,10 @@ export type ReviewClip = {
   segments?: ClipSegment[];
   /** Pause cuts were decided in the editor: the segments are taken as they are. */
   cuts_decided?: boolean;
+  /** Ranges the core leaves out by itself (#308); read-only. */
+  pause_cuts?: [number, number][];
+  /** The layouts of the last render (#308); read-only, empty before it. */
+  layout_plan?: PlanSegment[];
   /** Centre of the hook moved by hand (#225), in px of the 1920 px frame; null follows the seam. */
   hook_y?: number | null;
   /** Centre of the subtitles moved by hand (#225); null takes `subtitles.y`. */

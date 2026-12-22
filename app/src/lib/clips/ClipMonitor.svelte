@@ -2,15 +2,17 @@
   // The edited clip played live, without rendering (#292): the source section drawn in the
   // vertical layout from the settings, skipping the ranges cut out, with the chosen music and
   // the hook and subtitles laid over it, gapless over the cuts (#300). Approximate on purpose:
-  // no per-VOD facecam detection, no ducking, no sound effects. It fills the height it is given
-  // (#297); the canvas follows the screen's pixel ratio, at most the 1080×1920 frame.
+  // no ducking, no sound effects, and the camera only as the last render found it (#308). It fills
+  // the height it is given (#297); the canvas follows the screen's pixel ratio, at most the
+  // 1080×1920 frame.
   import { convertFileSrc } from '@tauri-apps/api/core';
   import { Pause, Play, SkipBack } from '@lucide/svelte';
   import { untrack, type Snippet } from 'svelte';
 
-  import { errorText, reviewApi } from '../api';
+  import { errorText, reviewApi, type PlanSegment } from '../api';
   import { t } from '../i18n/index.svelte';
   import { layoutDraws, W } from './edit/layout';
+  import { layoutAt, planPixels } from './edit/plan';
   import { PiecePlayer } from './edit/playback';
   import { pieces, toOutput } from './edit/time';
 
@@ -22,6 +24,7 @@
     cuts,
     range,
     pipeline,
+    plan = [],
     music = null,
     volume = 1,
     playhead = $bindable(),
@@ -39,6 +42,8 @@
     /** The part of the VOD the timeline shows; loaded as one section. */
     range: { from: number; to: number };
     pipeline: Record<string, unknown>;
+    /** The layouts of the last render, used where the settings say automatic. */
+    plan?: PlanSegment[];
     /** The music file to play along, or null. */
     music?: string | null;
     /** Music volume, 0–1. */
@@ -91,7 +96,7 @@
     const l = String(pipeline['layout'] ?? 'auto');
     if (l === 'split' || l === 'crop' || l === 'blur') return l;
     const camera = (pipeline['camera'] ?? {}) as Record<string, unknown>;
-    return camera['source'] === 'none' ? 'blur' : 'split';
+    return camera['source'] === 'none' ? 'blur' : 'auto';
   });
 
   /** Camera and game area until the preview is loaded, for orientation. */
@@ -127,7 +132,11 @@
     // The preview is smaller than the VOD: the facecam is in pixels of the 1920 px wide VOD.
     const k = v.videoWidth / 1920;
     const S = PW / W;
-    for (const d of layoutDraws(layout, {}, pipeline, 1920, v.videoHeight / k)) {
+    const height = v.videoHeight / k;
+    const found = layout === 'auto' ? layoutAt(plan, playhead) : undefined;
+    const params = found ? planPixels(found.params, 1920, height) : {};
+    const shape = found?.layout ?? (layout === 'auto' ? 'split' : layout);
+    for (const d of layoutDraws(shape, params, pipeline, 1920, height)) {
       ctx.filter = d.blur ? `blur(${d.blur * S}px) brightness(${1 + d.brightness})` : 'none';
       const [sx, sy, sw, sh] = d.src;
       const [dx, dy, dw, dh] = d.dst;

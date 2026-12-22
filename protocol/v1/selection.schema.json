@@ -115,6 +115,62 @@
       "type": "boolean",
       "description": "Pause cuts were accepted or rejected in the editor: the segments are taken as they are"
     },
+    "pause_cuts": {
+      "type": "array",
+      "description": "Written by the core, read-only for the app: the ranges it leaves out by itself (pauses, and the end beyond the longest clip)",
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        },
+        "minItems": 2,
+        "maxItems": 2
+      }
+    },
+    "layout_plan": {
+      "type": "array",
+      "description": "Written by the core after a render, read-only for the app: the layouts the render used. Parameters missing: from the settings.",
+      "items": {
+        "type": "object",
+        "required": ["start", "end", "layout", "params"],
+        "properties": {
+          "start": {
+            "type": "number",
+            "minimum": 0
+          },
+          "end": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "layout": {
+            "enum": ["crop", "split", "fullcam", "blur"]
+          },
+          "params": {
+            "type": "object",
+            "description": "0 to 1 of the source frame: the camera (the full height without y and h), and the part chosen for the game",
+            "properties": {
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              },
+              "w": {
+                "type": "number"
+              },
+              "h": {
+                "type": "number"
+              },
+              "game": {
+                "$ref": "#/$defs/rect"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      }
+    },
     "times_by_user": {
       "type": "boolean"
     },

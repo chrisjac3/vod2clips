@@ -14,6 +14,7 @@ from pathlib import Path
 from . import (
     analyze,
     cuts,
+    editor_plan,
     events,
     highlights,
     music_detect,
@@ -174,6 +175,7 @@ def process_clip(slug: str, cfg: dict, title: str = "") -> Path:
     rendered = render.render_clip(
         src, rc, rwords, clean, work, cfg, progress=lambda pct: em.progress("render", pct)
     )
+    editor_plan.store(sel_file, 1, clip, rc, rendered, pieces, src)
     if render.add_music(clean, rc, music_dir / name, cfg):
         pass
     elif both:
