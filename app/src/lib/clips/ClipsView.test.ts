@@ -270,6 +270,70 @@ describe('clips gallery', () => {
     expect(saved[0]).toMatchObject([{ removed: [[3739, 3742]] }]);
   });
 
+  it('suggests the pause cuts and stores the decision (#315)', async () => {
+    const user = userEvent.setup();
+    const saved: Record<string, unknown>[][] = [];
+    commands.set('settings_load', () => ({ config: { pipeline: { cuts: { enabled: true } } } }));
+    commands.set('assets_list', () => ({ dir: '', active_overlay: '', files: [] }));
+    const first = [
+      {
+        start: 3725,
+        end: 3755,
+        hook: 'Hook 1',
+        music: '',
+        words: [],
+        sfx: [{ file: 'boom.wav', at: 10 }],
+        pause_cuts: [
+          [3725, 3726],
+          [3730, 3732],
+          [3740, 3743],
+        ],
+      },
+    ];
+    commands.set('review_load', () => structuredClone(saved.at(-1) ?? first));
+    commands.set('review_save', (args) => saved.push(args?.['clips'] as Record<string, unknown>[]));
+    commands.set('jobs_render_clips', () => null);
+    render(App);
+    await user.click(await screen.findByRole('button', { name: 'Edit “Clip title 1”' }));
+    const edit = screen.getByRole('region', { name: 'Edit and render again' });
+    const button = (name: string | RegExp) => within(edit).getByRole('button', { name });
+    await within(edit).findByRole('button', { name: 'Remove pauses (−6.0 s)' });
+    expect(button('Render again')).toBeDisabled(); // nothing decided, nothing to do
+
+    // Keep the second pause; the others stay cut out
+    await user.click(button(/^Suggested pause cut, 1:02:10/));
+    expect(button('Remove pause (−2.0 s)')).toBeInTheDocument();
+    await user.click(button('Keep pause'));
+    expect(button('Remove pauses (−4.0 s)')).toBeInTheDocument();
+    await user.keyboard('{Control>}z{/Control}');
+    expect(button('Remove pauses (−6.0 s)')).toBeInTheDocument();
+    await user.keyboard('{Control>}y{/Control}');
+
+    await user.click(button('Render again'));
+    expect(await within(edit).findByRole('status')).toHaveTextContent('Queued.');
+    expect(saved[0]?.[0]).toMatchObject({
+      start: 3726,
+      end: 3755,
+      cuts_decided: true,
+      segments: [
+        { start: 3726, end: 3740 },
+        { start: 3743, end: 3755 },
+      ],
+      sfx: [{ file: 'boom.wav', at: 9 }], // still at the same moment
+    });
+
+    // All kept after all: the effect is back at its time although the file has it moved
+    await user.click(button('Keep pauses'));
+    await user.click(button('Render again'));
+    await waitFor(() => expect(saved).toHaveLength(2));
+    expect(saved[1]?.[0]).toMatchObject({
+      start: 3725,
+      cuts_decided: true,
+      segments: [{ start: 3725, end: 3755 }],
+      sfx: [{ file: 'boom.wav', at: 10 }],
+    });
+  });
+
   it('edits by keyboard anywhere in the editor, but not in a field (#303)', async () => {
     const user = userEvent.setup();
     commands.set('settings_load', () => ({ config: { pipeline: {} } }));
