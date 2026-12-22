@@ -29,6 +29,14 @@
   import { EditHistory } from './edit/history';
   import { hookShows, type HookTimes } from './edit/hook';
   import { duckGain, speech } from './edit/mix';
+  import {
+    cutPauses,
+    decidedEdit,
+    openPauses,
+    pausesInside,
+    shiftEffects,
+    withPauses,
+  } from './edit/pauses';
   import { plannedCuts } from './edit/plan';
   import { fromStored, toStored, type LookStep } from './edit/segments';
   import { duration, pieces, toOutput } from './edit/time';
@@ -108,6 +116,9 @@
   let music = $state({ name: '', none: false });
   /** The clip's own music loudness (#260); null takes the setting. */
   let musicLufs = $state<number | null>(null);
+  /** A pause cut was accepted or rejected (#315): the editor's cuts are all there are. */
+  let decided = $state(false);
+  let rejected = $state<[number, number][]>([]);
   /** Second of the track the music starts at (#314). */
   let musicOffset = $state(0);
   let tracks = $state<string[]>([]);
@@ -148,6 +159,7 @@
       music = { name: stored?.music ?? '', none: !!stored?.no_music };
       musicLufs = stored?.music_lufs ?? null;
       musicOffset = stored?.music_offset ?? 0;
+      decided = !!stored?.cuts_decided;
       effects = $state.snapshot(stored?.sfx ?? []);
     } catch {
       stored = null; // the text fields stay hidden; the times can still be changed
@@ -161,6 +173,8 @@
     start,
     end,
     removed,
+    decided,
+    rejected,
     splits,
     looks,
     hook,
@@ -219,6 +233,8 @@
       start,
       end,
       removed,
+      decided,
+      rejected,
       splits,
       looks,
       hook,
@@ -333,12 +349,16 @@
       .filter(([a, b]) => b - a >= 0.2),
   );
   const cutLength = $derived(round1(length - cutsInside.reduce((n, [a, b]) => n + b - a, 0)));
-  /** What the core cuts out by itself (#308), only for the monitor; nothing with pause cuts off or
-   * decided in the editor. */
+  /** What the core cuts out by itself (#308), as suggestions (#315); none with pause cuts off or
+   * decided before. */
   const pauseCuts = $derived.by(() => {
     const on = ((pipeline['cuts'] ?? {}) as Record<string, unknown>)['enabled'] === true;
     if (!on || !stored || stored.cuts_decided) return [];
-    return plannedCuts(stored.pause_cuts ?? [], stored, start, end);
+    const all = stored.pause_cuts ?? [];
+    const planned = decided
+      ? pausesInside(all, stored.end, start, end)
+      : plannedCuts(all, stored, start, end);
+    return openPauses(planned, removed, rejected);
   });
   /** What the output plays, and how far into it the playhead is. */
   const kept = $derived(pieces(start, end, [...cutsInside, ...pauseCuts]));
@@ -363,6 +383,7 @@
   const removedChanged = $derived(
     !!stored && JSON.stringify(cutsInside) !== JSON.stringify(stored.removed ?? []),
   );
+  const pausesChanged = $derived(!!stored && decided !== !!stored.cuts_decided);
   const looksChanged = $derived(JSON.stringify(looks) !== JSON.stringify(storedCuts().looks));
   const changed = $derived(
     start !== clip.start ||
@@ -372,6 +393,7 @@
       musicChanged ||
       sfxChanged ||
       removedChanged ||
+      pausesChanged ||
       looksChanged ||
       hookChanged ||
       heightsChanged,
@@ -388,6 +410,8 @@
       musicOffset,
       effects,
       cutsInside,
+      decided,
+      rejected,
       looks,
       hookY,
       hookTimes,
@@ -417,6 +441,14 @@
   const note = $derived(
     limits?.max && length > limits.max ? t('clips.trim.long', { max: limits.max }) : '',
   );
+
+  /** Cuts out pauses the core suggests, or keeps them in the clip (#315). */
+  function decidePauses(pauses: [number, number][], cut: boolean) {
+    decided = true;
+    if (cut)
+      ({ start, end, removed, effects } = cutPauses({ start, end, removed, effects }, pauses));
+    else rejected = withPauses(rejected, pauses);
+  }
 
   function useWords(next: ReviewWord[]) {
     timed = next;
@@ -454,7 +486,8 @@
         c.music_lufs = musicLufs;
         c.music_offset = musicOffset || null;
       }
-      if (sfxChanged) c.sfx = $state.snapshot(effects);
+      // Always: an earlier render from this editor may have stored them shifted (#315)
+      if (stored) c.sfx = $state.snapshot(effects);
       if (heightsChanged) {
         c.hook_y = hookY;
         c.subtitle_y = subtitleY;
@@ -464,9 +497,17 @@
         c.hook_end = hookTimes.end;
       }
       if (removedChanged) c.removed = $state.snapshot(cutsInside) as [number, number][];
-      // Without a chosen layout the times say it all (#306)
+      c.cuts_decided = decided;
+      // Without a chosen layout or decided pauses the times say it all (#306)
+      const edit = { start, end, removed, splits, looks };
       c.segments =
-        looks.length || c.cuts_decided ? toStored({ start, end, removed, splits, looks }) : [];
+        looks.length || decided ? toStored(decided ? decidedEdit(edit, pauseCuts) : edit) : [];
+      const [first, last] = [c.segments[0], c.segments.at(-1)];
+      if (first && last) {
+        // A cut at the clip's edge moves the edge, and the effects count from the start
+        c.sfx = shiftEffects($state.snapshot(effects), first.start - start);
+        [c.start, c.end] = [first.start, last.end];
+      }
       await reviewApi.save(clip.vod_id, clips);
       await vodsApi.renderClips(clip.vod_id, [clip.index]);
       queued = sent;
@@ -588,6 +629,8 @@
             hook = clip.hook;
             useWords(stored?.words ?? []);
             removed = $state.snapshot(stored?.removed ?? []) as [number, number][];
+            decided = !!stored?.cuts_decided;
+            rejected = [];
             ({ splits, looks } = storedCuts());
             hookY = stored?.hook_y ?? null;
             hookTimes = storedHook();
@@ -623,6 +666,8 @@
       {hookTimes}
       onhook={(times) => (hookTimes = times)}
       {kept}
+      pauses={pauseCuts}
+      onpauses={decidePauses}
       {chunks}
       onwords={useWords}
       onopen={openWord}

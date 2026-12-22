@@ -50,6 +50,8 @@
     hookTimes = { start: null, end: null },
     onhook = () => {},
     kept = [],
+    pauses = [],
+    onpauses = () => {},
     chunks = [],
     onwords = () => {},
     onopen = () => {},
@@ -91,6 +93,9 @@
     kept?: Piece[];
     /** The words by the part of the subtitles they are shown in. */
     chunks?: ReviewWord[][];
+    /** Pauses the core cuts out unless they are kept (#315), and the decision on some of them. */
+    pauses?: Piece[];
+    onpauses?: (pauses: Piece[], cut: boolean) => void;
     /** The words with a time moved on the subtitle track (#312). */
     onwords?: (words: ReviewWord[]) => void;
     /** A word was clicked there, by index. */
@@ -273,6 +278,17 @@
     else selected = selected.includes(i) ? selected.filter((k) => k !== i) : [...selected, i];
   }
 
+  /** The pause picked on the track, by its start; the buttons act on it, else on all pauses. */
+  let pause = $state<number | null>(null);
+  const picked = $derived(pauses.filter(([a]) => a === pause));
+  const asked = $derived(picked.length ? picked : pauses);
+  const askedLength = $derived(asked.reduce((n, [a, b]) => n + b - a, 0).toFixed(1));
+
+  function decide(cut: boolean) {
+    onpauses(asked, cut);
+    pause = null;
+  }
+
   function splitHere() {
     apply(split(model, playhead));
   }
@@ -425,6 +441,14 @@
     >
       {t('clips.segment.delete')}
     </button>
+    {#if pauses.length}
+      <button type="button" class="btn-secondary px-2" onclick={() => decide(true)}>
+        {t(picked.length ? 'clips.pauses.cut_one' : 'clips.pauses.cut_all', { s: askedLength })}
+      </button>
+      <button type="button" class="btn-secondary px-2" onclick={() => decide(false)}>
+        {t(picked.length ? 'clips.pauses.keep_one' : 'clips.pauses.keep_all')}
+      </button>
+    {/if}
     <button type="button" class="btn-secondary ml-auto px-2" onclick={fitClip}>
       {t('clips.timeline.fit')}
     </button>
@@ -567,6 +591,23 @@
                 onkeydown={(e) => keyOnEdge(i, side, e)}
               ></div>
             {/each}
+          {/each}
+          <!-- Pauses the core cuts out by itself (#315): on top of the segment they are in. -->
+          {#each pauses as [a, b] (a)}
+            <button
+              type="button"
+              aria-pressed={pause === a}
+              aria-label={t('clips.pauses.label', { from: formatTime(a), to: formatTime(b) })}
+              title={t('clips.pauses.hint')}
+              class="border-warning absolute inset-y-2 border-2 border-dotted outline-offset-2 {pause ===
+              a
+                ? 'bg-warning/60'
+                : 'bg-warning/25'}"
+              style:left="{pct(a)}%"
+              style:width="{pct(b) - pct(a)}%"
+              onpointerdown={(e) => e.stopPropagation()}
+              onclick={() => (pause = pause === a ? null : a)}
+            ></button>
           {/each}
         </div>
         <HookTrack

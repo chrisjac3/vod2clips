@@ -232,7 +232,11 @@ const reviewClips = [
     sfx: [{ file: 'vine-boom.mp3', at: 31.2 }],
     words: sentence(4021.8, 'okay okay ich hab noch drei HP und die sind zu viert'),
     words_edited: false,
-    cut_seconds: 29.4,
+    cut_seconds: 33.3,
+    pause_cuts: [
+      [4033, 4035.4],
+      [4044.2, 4046.1],
+    ],
   },
   {
     start: 6112.0,
@@ -342,7 +346,7 @@ const pipelineDefaults = {
     replacements: ['crieper = Creeper'],
     second_pass: true,
   },
-  cuts: { enabled: false, min_pause_seconds: 0.8, padding_seconds: 0.15 },
+  cuts: { enabled: true, min_pause_seconds: 0.8, padding_seconds: 0.15 },
   triggers: {
     enabled: true,
     phrases: ['clip das', 'clippt das', 'clip that', 'clip it'],
