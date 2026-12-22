@@ -39,9 +39,17 @@
     withPauses,
   } from './edit/pauses';
   import { plannedCuts } from './edit/plan';
+  import {
+    PLATFORM_IDS,
+    PLATFORMS,
+    storedPlatform,
+    storePlatform,
+    type PlatformId,
+  } from './edit/platforms';
   import { fromStored, toStored, type LookStep } from './edit/segments';
   import { duration, pieces, toOutput } from './edit/time';
   import LayoutTab from './LayoutTab.svelte';
+  import SafeZone from './SafeZone.svelte';
   import ShortcutsDialog from './ShortcutsDialog.svelte';
   import TextOverlay from './TextOverlay.svelte';
   import TextTab from './TextTab.svelte';
@@ -442,6 +450,13 @@
   const note = $derived(
     limits?.max && length > limits.max ? t('clips.trim.long', { max: limits.max }) : '',
   );
+  /** Where the clip will be posted (#326): only shows its safe zone and length limit. */
+  let platform = $state<PlatformId | ''>(storedPlatform());
+  const tooLong = $derived.by(() => {
+    if (!platform || duration(kept) <= PLATFORMS[platform].max) return '';
+    const { name, max } = PLATFORMS[platform];
+    return t('clips.platform.long', { name, max });
+  });
 
   /** Cuts out pauses the core suggests, or keeps them in the clip (#315). */
   function decidePauses(pauses: [number, number][], cut: boolean) {
@@ -593,6 +608,7 @@
         bind:subtitleY
         movable={!!stored}
       />
+      {#if platform}<SafeZone {platform} />{/if}
     </ClipMonitor>
   </div>
 
@@ -636,6 +652,23 @@
         <p role="alert" class="text-danger">{problem}</p>
       {:else if note}
         <p class="text-fg-muted">{note}</p>
+      {/if}
+      <label class="flex items-center gap-1">
+        {t('clips.platform.label')}
+        <select
+          class="input py-1 text-xs"
+          title={t('clips.platform.help')}
+          bind:value={platform}
+          onchange={() => storePlatform(platform)}
+        >
+          <option value="">{t('clips.platform.none')}</option>
+          {#each PLATFORM_IDS as id (id)}
+            <option value={id}>{PLATFORMS[id].name}</option>
+          {/each}
+        </select>
+      </label>
+      {#if tooLong}
+        <p role="status" class="text-danger">{tooLong}</p>
       {/if}
       <span class="ml-auto"></span>
       {#if error}

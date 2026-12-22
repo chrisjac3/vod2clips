@@ -414,6 +414,34 @@ describe('clips gallery', () => {
     expect(within(overview).getByText('Split at the playhead')).toBeInTheDocument();
   });
 
+  it('shows the safe zone of a platform and warns above its length (#326)', async () => {
+    localStorage.clear();
+    const user = userEvent.setup();
+    commands.set('settings_load', () => ({ config: { pipeline: {} } }));
+    commands.set('assets_list', () => ({ dir: '', active_overlay: '', files: [] }));
+    commands.set('review_load', () => [
+      { start: 3725, end: 3755, hook: 'Hook 1', music: '', words: [], sfx: [] },
+    ]);
+    render(App);
+    await user.click(await screen.findByRole('button', { name: 'Edit “Clip title 1”' }));
+    const trim = screen.getByRole('region', { name: 'Edit and render again' });
+    await within(trim).findByRole('tab', { name: 'Audio' });
+    const zone = 'Area YouTube Shorts leaves free';
+    expect(within(trim).queryByRole('img', { name: zone })).toBeNull();
+    await user.selectOptions(within(trim).getByLabelText('Post on'), 'YouTube Shorts');
+    expect(within(trim).getByRole('img', { name: zone })).toBeInTheDocument();
+    expect(within(trim).queryByText('YouTube Shorts takes at most 180 s.')).toBeNull();
+
+    const end = within(trim).getByLabelText('End in the VOD', { selector: 'input' });
+    await user.clear(end);
+    await user.type(end, '1:06:00');
+    await user.tab();
+    expect(await within(trim).findByText('YouTube Shorts takes at most 180 s.')).toBeVisible();
+    await user.selectOptions(within(trim).getByLabelText('Post on'), 'No guide');
+    expect(within(trim).queryByText('YouTube Shorts takes at most 180 s.')).toBeNull();
+    localStorage.clear();
+  });
+
   it('splits at the playhead and loads the live preview (#292)', async () => {
     const user = userEvent.setup();
     const asked: unknown[] = [];
