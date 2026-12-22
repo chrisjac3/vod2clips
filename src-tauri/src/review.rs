@@ -15,6 +15,8 @@ use serde_json::{Map, Value, json};
 pub const MAX_CLIP_SECONDS: f64 = 600.0;
 /// Height of the portrait frame the hook and subtitle heights refer to.
 const FRAME_HEIGHT: i32 = 1920;
+/// Latest second of a track the music may start at.
+const MUSIC_OFFSET_MAX: f64 = 3600.0;
 /// Range of a clip's own music loudness, as for `audio.music_lufs`.
 const MUSIC_LUFS_MIN: i32 = -60;
 const MUSIC_LUFS_MAX: i32 = -6;
@@ -122,6 +124,9 @@ pub struct ReviewClip {
     /// Loudness of the music in this clip (#260); `None` takes `audio.music_lufs`.
     #[serde(default)]
     pub music_lufs: Option<i32>,
+    /// Second of the track the music starts at (#314); `None` is its beginning.
+    #[serde(default)]
+    pub music_offset: Option<f64>,
     pub sfx: Vec<Sfx>,
     /// The subtitle words in the clip.
     pub words: Vec<Word>,
@@ -303,6 +308,13 @@ fn validate(c: &ReviewClip) -> Result<(), String> {
             "the music loudness must be between {MUSIC_LUFS_MIN} and {MUSIC_LUFS_MAX} LUFS"
         ));
     }
+    if c.music_offset
+        .is_some_and(|at| !(0.0..=MUSIC_OFFSET_MAX).contains(&at))
+    {
+        return Err(format!(
+            "the music must start between 0 and {MUSIC_OFFSET_MAX} s into the track"
+        ));
+    }
     if [c.hook_y, c.subtitle_y]
         .into_iter()
         .flatten()
@@ -359,6 +371,11 @@ fn apply(obj: &mut Map<String, Value>, c: &ReviewClip, transcript: &[Word]) {
     match c.music_lufs {
         Some(l) => obj.insert("music_lufs".into(), json!(l)),
         None => obj.remove("music_lufs"),
+    };
+    // Chosen for this track: without one it means nothing
+    match c.music_offset.map(round2) {
+        Some(at) if at > 0.0 && !c.music.is_empty() => obj.insert("music_offset".into(), json!(at)),
+        _ => obj.remove("music_offset"),
     };
     let sfx: Vec<Value> = c
         .sfx
@@ -449,6 +466,7 @@ fn from_json(c: &Value, transcript: &[Word]) -> Result<ReviewClip, String> {
         reason: text("reason"),
         music: text("music"),
         no_music: c.get("no_music").and_then(Value::as_bool) == Some(true),
+        music_offset: num("music_offset"),
         music_lufs: c
             .get("music_lufs")
             .and_then(Value::as_i64)

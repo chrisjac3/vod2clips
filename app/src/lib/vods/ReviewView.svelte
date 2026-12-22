@@ -428,6 +428,8 @@
                 tracks={music}
                 {paths}
                 onchange={(name, none) => {
+                  // The start was chosen for the other track (#314)
+                  if (name !== clip.music) clip.music_offset = null;
                   clip.music = name;
                   clip.no_music = none;
                   touch(i);

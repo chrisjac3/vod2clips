@@ -2,8 +2,8 @@
   // The edited clip played live, without rendering (#292): the source section drawn in the
   // vertical layout from the settings, skipping the ranges cut out, with the chosen music and
   // the hook and subtitles laid over it, gapless over the cuts (#300). Approximate on purpose:
-  // no ducking, no sound effects, and the camera only as the last render found it (#308). It fills
-  // the height it is given (#297); the canvas follows the screen's pixel ratio, at most the
+  // the ducking follows the words, not the sound (#314), and the camera is only as the last render
+  // found it (#308). It fills the height it is given (#297); the canvas follows the screen's pixel ratio, at most the
   // 1080×1920 frame.
   import { convertFileSrc } from '@tauri-apps/api/core';
   import { Pause, Play, SkipBack } from '@lucide/svelte';
@@ -15,6 +15,7 @@
   import { layoutAt, lookPixels, planPixels } from './edit/plan';
   import { lookAt, type LookStep } from './edit/segments';
   import { PiecePlayer } from './edit/playback';
+  import { musicAt, startsIn } from './edit/mix';
   import { pieces, toOutput } from './edit/time';
 
   let {
@@ -29,6 +30,10 @@
     looks = [],
     music = null,
     volume = 1,
+    musicOffset = 0,
+    duck = () => 1,
+    effects = [],
+    effectVolume = 1,
     playhead = $bindable(),
     playing = $bindable(false),
     onsource,
@@ -52,6 +57,14 @@
     music?: string | null;
     /** Music volume, 0–1. */
     volume?: number;
+    /** Second of the track the music starts at (#314). */
+    musicOffset?: number;
+    /** The music's gain under speech, by seconds of the output. */
+    duck?: (out: number) => number;
+    /** Sound effects: seconds of the output and their files. */
+    effects?: { at: number; file: string }[];
+    /** Their volume, 0–1. */
+    effectVolume?: number;
     /** VOD seconds. */
     playhead: number;
     playing?: boolean;
@@ -154,6 +167,29 @@
     ctx.filter = 'none';
   }
 
+  /** The music at its place for `out` seconds of the output. */
+  function seekMusic(out: number) {
+    if (audio) audio.currentTime = musicAt(musicOffset, out, audio.duration);
+  }
+
+  /** The effects sounding now, and how far into the output they were started. */
+  let sounding: HTMLAudioElement[] = [];
+  let heardTo = 0;
+  function playEffects(out: number) {
+    for (const fx of startsIn(effects, heardTo, out)) {
+      const el = new Audio(convertFileSrc(fx.file));
+      el.volume = Math.min(1, Math.max(0, effectVolume));
+      el.playbackRate = rate;
+      sounding.push(el);
+      void el.play().catch(() => {}); // the clip still plays without it
+    }
+    heardTo = out;
+  }
+  function stopEffects() {
+    for (const el of sounding) el.pause();
+    sounding = [];
+  }
+
   function tick() {
     if (!player || !playing) return;
     const at = player.step();
@@ -163,6 +199,9 @@
       playhead = end;
     } else {
       playhead = at;
+      const out = outTime(at);
+      if (audio) audio.volume = volume * duck(out);
+      playEffects(out);
     }
     draw();
     if (playing) raf = requestAnimationFrame(tick);
@@ -179,9 +218,11 @@
       if (from === null) return;
       shown = videos.indexOf(player.video);
       playhead = from;
+      stopEffects();
+      heardTo = outTime(from) - 0.001;
       if (audio) {
-        audio.currentTime = outTime(from);
-        audio.volume = volume;
+        seekMusic(outTime(from));
+        audio.volume = volume * duck(outTime(from));
         void audio.play().catch(() => {}); // the clip still plays without its music
       }
       playing = true;
@@ -201,6 +242,7 @@
     player?.pause();
     for (const v of videos) v?.pause();
     audio?.pause();
+    stopEffects();
     playing = false;
   }
 
@@ -238,16 +280,22 @@
       void playFrom(at);
     } else {
       v.currentTime = time;
-      if (audio) audio.currentTime = outTime(at);
+      seekMusic(outTime(at));
     }
   });
   $effect(() => {
-    if (audio) audio.volume = volume;
+    if (audio)
+      audio.volume = volume * (untrack(() => playing) ? duck(outTime(untrack(() => playhead))) : 1);
   });
   // An edit while playing (a new cut, a trim) goes on with the new pieces.
   $effect(() => {
     void kept;
     if (untrack(() => playing)) void playFrom(untrack(() => playhead));
+  });
+  // A new start of the music is heard at once.
+  $effect(() => {
+    void musicOffset;
+    untrack(() => seekMusic(outTime(playhead)));
   });
   // A new size clears the canvas: draw the frame again.
   $effect(() => {
@@ -310,7 +358,7 @@
           ></video>
         {/each}
         {#if music}
-          <audio bind:this={audio} src={convertFileSrc(music)} preload="auto"></audio>
+          <audio bind:this={audio} src={convertFileSrc(music)} preload="auto" loop></audio>
         {/if}
       {/if}
     </div>

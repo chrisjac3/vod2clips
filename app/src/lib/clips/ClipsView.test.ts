@@ -1090,6 +1090,54 @@ describe('clips gallery', () => {
     expect(hook()).not.toBeNull();
   });
 
+  it('places the music and the effects on the audio track (#314)', async () => {
+    const user = userEvent.setup();
+    const saved: unknown[] = [];
+    const file = (kind: string, name: string) => ({ kind, name, path: `D:\\${name}`, size: 1 });
+    commands.set('assets_list', () => ({
+      dir: 'D:',
+      active_overlay: '',
+      files: [file('music', 'calm.mp3'), file('music', 'fast.mp3'), file('sfx', 'boom.wav')],
+    }));
+    commands.set('review_load', () => [
+      {
+        start: 3725,
+        end: 3755,
+        hook: 'Hook 1',
+        music: 'calm.mp3',
+        words: [],
+        sfx: [
+          { file: 'boom.wav', at: 2 },
+          { file: 'boom.wav', at: 9 },
+        ],
+      },
+    ]);
+    commands.set('review_save', (args) => saved.push(args?.['clips']));
+    commands.set('jobs_render_clips', () => null);
+    render(App);
+    await user.click(await screen.findByRole('button', { name: 'Edit “Clip title 1”' }));
+    const edit = screen.getByRole('region', { name: 'Edit and render again' });
+    const music = await within(edit).findByRole('slider', { name: 'Start in the track' });
+    music.focus();
+    await user.keyboard('{Shift>}{ArrowRight}{ArrowRight}{/Shift}{ArrowRight}');
+    expect(music).toHaveAttribute('aria-valuenow', '2.1');
+
+    const effects = () => within(edit).getAllByRole('slider', { name: 'Sound effect boom.wav' });
+    effects()[0]?.focus();
+    await user.keyboard('{Shift>}{ArrowRight}{/Shift}');
+    expect(effects()[0]).toHaveAttribute('aria-valuenow', '3');
+    effects()[1]?.focus();
+    await user.keyboard('{Delete}');
+    expect(effects()).toHaveLength(1);
+
+    await user.click(within(edit).getByRole('button', { name: 'Render again' }));
+    expect(await within(edit).findByRole('status')).toHaveTextContent('Queued.');
+    expect((saved[0] as Record<string, unknown>[])[0]).toMatchObject({
+      music_offset: 2.1,
+      sfx: [{ file: 'boom.wav', at: 3 }],
+    });
+  });
+
   it('drags the start and end of a clip on the timeline and moves them with the keys (#172)', async () => {
     const user = userEvent.setup();
     commands.set('settings_load', () => ({

@@ -28,6 +28,7 @@
   import ClipTab from './ClipTab.svelte';
   import { EditHistory } from './edit/history';
   import { hookShows, type HookTimes } from './edit/hook';
+  import { duckGain, speech } from './edit/mix';
   import { plannedCuts } from './edit/plan';
   import { fromStored, toStored, type LookStep } from './edit/segments';
   import { duration, pieces, toOutput } from './edit/time';
@@ -107,6 +108,8 @@
   let music = $state({ name: '', none: false });
   /** The clip's own music loudness (#260); null takes the setting. */
   let musicLufs = $state<number | null>(null);
+  /** Second of the track the music starts at (#314). */
+  let musicOffset = $state(0);
   let tracks = $state<string[]>([]);
   let effectNames = $state<string[]>([]);
   let paths = $state<Record<string, string>>({});
@@ -144,6 +147,7 @@
       subtitleY = stored?.subtitle_y ?? null;
       music = { name: stored?.music ?? '', none: !!stored?.no_music };
       musicLufs = stored?.music_lufs ?? null;
+      musicOffset = stored?.music_offset ?? 0;
       effects = $state.snapshot(stored?.sfx ?? []);
     } catch {
       stored = null; // the text fields stay hidden; the times can still be changed
@@ -167,6 +171,7 @@
     subtitleY,
     music,
     musicLufs,
+    musicOffset,
     effects,
   });
   type Snapshot = ReturnType<typeof snapshot>;
@@ -224,6 +229,7 @@
       subtitleY,
       music,
       musicLufs,
+      musicOffset,
       effects,
     } = s);
     canUndo = history.canUndo;
@@ -303,10 +309,12 @@
   );
   /** The music loudness as a player volume, for the monitor and for listening (#321). */
   const musicVolume = $derived(Math.min(1, 10 ** (((musicLufs ?? defaultLufs) + 14) / 20)));
+  const audioConfig = $derived((pipeline['audio'] ?? {}) as Record<string, unknown>);
   const musicChanged = $derived(
     !!stored &&
       (music.name !== (stored.music ?? '') ||
         music.none !== !!stored.no_music ||
+        musicOffset !== (stored.music_offset ?? 0) ||
         musicLufs !== (stored.music_lufs ?? null)),
   );
   const sfxChanged = $derived(
@@ -334,6 +342,17 @@
   });
   /** What the output plays, and how far into it the playhead is. */
   const kept = $derived(pieces(start, end, [...cutsInside, ...pauseCuts]));
+  /** When someone speaks, for the ducking (#314). */
+  const spoken = $derived(speech(words, kept));
+  /** The effects for the monitor, in seconds of the output; one inside a cut is not heard. */
+  const heard = $derived(
+    effects.flatMap((e) => {
+      const file = paths[e.file];
+      const vod = start + e.at;
+      if (!file || !kept.some(([a, b]) => vod >= a && vod <= b)) return [];
+      return [{ at: toOutput(kept, vod), file }];
+    }),
+  );
   const hookNow = $derived(hookShows(hookTimes, toOutput(kept, playhead)));
   const heightsChanged = $derived(
     !!stored && (hookY !== (stored.hook_y ?? null) || subtitleY !== (stored.subtitle_y ?? null)),
@@ -366,6 +385,7 @@
       words,
       music,
       musicLufs,
+      musicOffset,
       effects,
       cutsInside,
       looks,
@@ -432,6 +452,7 @@
         c.music = music.name;
         c.no_music = music.none;
         c.music_lufs = musicLufs;
+        c.music_offset = musicOffset || null;
       }
       if (sfxChanged) c.sfx = $state.snapshot(effects);
       if (heightsChanged) {
@@ -490,6 +511,10 @@
       {pipeline}
       music={music.none ? null : (paths[music.name] ?? null)}
       volume={musicVolume}
+      {musicOffset}
+      duck={(out) => (audioConfig['ducking'] === false ? 1 : duckGain(spoken, out))}
+      effects={heard}
+      effectVolume={Number(audioConfig['sfx_volume'] ?? 0.8)}
       bind:playhead
       bind:playing
     >
@@ -602,7 +627,11 @@
       onwords={useWords}
       onopen={openWord}
       music={music.none ? '' : music.name}
-      sfx={effects.map((e) => start + e.at)}
+      musicOffset={stored && music.name ? musicOffset : null}
+      ducking={audioConfig['ducking'] !== false}
+      onoffset={(offset) => (musicOffset = offset)}
+      {effects}
+      oneffects={(next) => (effects = next)}
       {wave}
       {chat}
       {preview}
@@ -687,6 +716,8 @@
         <AudioTab
           bind:music
           bind:musicLufs
+          bind:musicOffset
+          addAt={Math.max(0, Math.round((Math.min(playhead, end - 0.05) - start) * 100) / 100)}
           bind:effects
           {defaultLufs}
           {musicVolume}

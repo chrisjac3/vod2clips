@@ -252,3 +252,22 @@ def test_the_hook_shows_only_in_its_times(cfg, tmp_paths):
         ["0:00:01.00", "0:00:02.00"],
         ["0:00:02.00", "0:00:03.00"],
     ]
+
+
+def test_the_music_starts_in_the_track_only_when_chosen(tmp_path, monkeypatch):
+    """#314: ``music_offset`` cuts the track from there; without it the command stays as it was."""
+    commands = []
+
+    def run(cmd):
+        commands.append([str(c) for c in cmd])
+        Path(cmd[-1]).write_bytes(b"x")
+
+    monkeypatch.setattr(render, "run", run)
+    monkeypatch.setattr(render, "ffmpeg", lambda: "ffmpeg")
+    clip = {"start": 0, "end": 10, "music_path": str(tmp_path / "m.mp3")}
+    for offset in ({}, {"music_offset": 0}, {"music_offset": 20}):
+        assert render.add_music(tmp_path / "clean.mp4", {**clip, **offset}, tmp_path / "out.mp4", {})
+    plain, zero, later = commands
+    assert plain == zero
+    assert "atrim=0:10.00,loudnorm" in " ".join(plain)
+    assert "atrim=20.00:30.00,asetpts=PTS-STARTPTS,loudnorm" in " ".join(later)

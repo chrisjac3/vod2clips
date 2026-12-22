@@ -3,17 +3,18 @@
   // video track shows the clip as segments on a strip of the VOD around it (#301): split at the
   // playhead, select and delete segments, drag their edges or move them with the arrow keys; the
   // outer edges are the clip's start and end (#172). Ranges cut out (#261) show as hatched gaps.
-  // The subtitle track (`SubtitleTrack`) shows each part of the subtitles, the audio track the
+  // The subtitle track (`SubtitleTrack`) shows each part of the subtitles, `AudioTrack` the
   // music and effects.
-  import type { ReviewWord } from '../api';
+  import type { ReviewClip, ReviewWord } from '../api';
   import { t } from '../i18n/index.svelte';
   import { formatTime } from '../vods/review';
   import { capturePointer } from '../pointer';
+  import AudioTrack from './AudioTrack.svelte';
   import HookTrack from './HookTrack.svelte';
   import SubtitleTrack from './SubtitleTrack.svelte';
   import type { HookTimes } from './edit/hook';
   import type { Piece } from './edit/time';
-  import { wavePath, type Waveform } from './edit/waveform';
+  import type { Waveform } from './edit/waveform';
   import { grabFrame, ThumbMaker, thumbStep, thumbTimes } from './edit/thumbs';
   import { untrack } from 'svelte';
   import { SvelteMap } from 'svelte/reactivity';
@@ -53,7 +54,11 @@
     onwords = () => {},
     onopen = () => {},
     music = '',
-    sfx = [],
+    musicOffset = null,
+    ducking = true,
+    onoffset = () => {},
+    effects = [],
+    oneffects = () => {},
     wave = null,
     chat = null,
     preview = null,
@@ -92,8 +97,14 @@
     onopen?: (word: number) => void;
     /** Name of the music shown on the audio track; empty for none. */
     music?: string;
-    /** Sound effects, in VOD seconds. */
-    sfx?: number[];
+    /** Seconds into the track where it starts (#314); null when it cannot be chosen. */
+    musicOffset?: number | null;
+    /** The music is lowered under speech. */
+    ducking?: boolean;
+    onoffset?: (offset: number) => void;
+    /** Sound effects; their times count from `start`. */
+    effects?: ReviewClip['sfx'];
+    oneffects?: (effects: ReviewClip['sfx']) => void;
     /** The source's sound as peaks, once the preview is loaded (#304). */
     wave?: Waveform | null;
     /** Chat messages per second from VOD second `from` (#304). */
@@ -581,38 +592,26 @@
           {onwords}
           {onopen}
         />
-        <div class="relative h-6">
-          {#if wave}
-            <svg
-              class="text-fg-muted pointer-events-none absolute inset-0 h-full w-full"
-              viewBox="{from} 0 {to - from} 1"
-              preserveAspectRatio="none"
-              aria-hidden="true"
-            >
-              <path
-                d={wavePath(wave, shown[0], shown[1])}
-                stroke="currentColor"
-                stroke-width="1"
-                vector-effect="non-scaling-stroke"
-              />
-            </svg>
-          {/if}
-          {#if music}
-            <div
-              class="bg-success/25 absolute inset-y-1 truncate rounded-sm px-1 text-[10px]"
-              style:left="{pct(start)}%"
-              style:width="{pct(end) - pct(start)}%"
-            >
-              ♪ {music}
-            </div>
-          {/if}
-          {#each sfx as s, i (i)}
-            <div
-              class="bg-warning absolute top-1 bottom-1 w-1 -translate-x-1/2 rounded-sm"
-              style:left="{pct(s)}%"
-            ></div>
-          {/each}
-        </div>
+        <AudioTrack
+          {from}
+          {to}
+          {shown}
+          {start}
+          {end}
+          {kept}
+          words={chunks.flat()}
+          {wave}
+          {music}
+          {musicOffset}
+          {ducking}
+          {effects}
+          targets={[playhead, ...segs.flat(), ...marks]}
+          {tolerance}
+          {pct}
+          {at}
+          {onoffset}
+          {oneffects}
+        />
         <div class="border-line relative h-4 border-t">
           {#if chatPath}
             <svg

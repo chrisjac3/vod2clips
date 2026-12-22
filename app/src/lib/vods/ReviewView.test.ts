@@ -127,6 +127,18 @@ describe('ReviewView', () => {
     await waitFor(() => expect(saved[0]?.[0]).toMatchObject({ music: '', no_music: true }));
   });
 
+  it('drops the music start of the old track when another is chosen (#314)', async () => {
+    stored = [{ ...clip(1), music: 'old.mp3', music_offset: 60 }, clip(2)];
+    render(ReviewView, { vod: vod('review'), onclose: vi.fn() });
+    const first = await screen.findByRole('region', { name: 'Clip 1' });
+    const user = userEvent.setup();
+    await user.selectOptions(within(first).getByLabelText('Music'), 'calm.mp3');
+    await user.click(screen.getByRole('button', { name: 'Render clips' }));
+    await waitFor(() =>
+      expect(saved[0]?.[0]).toMatchObject({ music: 'calm.mp3', music_offset: null }),
+    );
+  });
+
   it('discards a clip, renders the others and can take it back (#169)', async () => {
     const onclose = vi.fn();
     render(ReviewView, { vod: vod('review'), onclose });

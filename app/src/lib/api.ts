@@ -490,6 +490,8 @@ export type ReviewClip = {
   no_music?: boolean;
   /** Loudness of the music in this clip (#260); null or missing takes `audio.music_lufs`. */
   music_lufs?: number | null;
+  /** Second of the track the music starts at (#314); null is its beginning. */
+  music_offset?: number | null;
   /** `at`: seconds after the clip start. */
   sfx: { file: string; at: number }[];
   words: ReviewWord[];

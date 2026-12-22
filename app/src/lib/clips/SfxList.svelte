@@ -9,6 +9,7 @@
     effects,
     names,
     paths,
+    addAt = 0,
     onchange,
   }: {
     effects: ReviewClip['sfx'];
@@ -16,6 +17,8 @@
     names: string[];
     /** File of each effect, for listening. */
     paths: Record<string, string>;
+    /** Time of a new effect, in seconds from the clip's start. */
+    addAt?: number;
     onchange: () => void;
   } = $props();
 </script>
@@ -69,7 +72,7 @@
       type="button"
       class="text-accent-text self-start underline"
       onclick={() => {
-        effects.push({ file: names[0] ?? '', at: 0 });
+        effects.push({ file: names[0] ?? '', at: addAt });
         onchange();
       }}
     >

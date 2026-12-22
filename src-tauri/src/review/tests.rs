@@ -360,6 +360,24 @@ fn heights_moved_by_hand_are_kept_and_reset() {
 }
 
 #[test]
+fn the_music_start_is_kept_only_with_a_track() {
+    let dir = vod_dir();
+    let mut clips = load(dir.path()).unwrap();
+    clips[0].music = "calm.mp3".into();
+    clips[0].music_offset = Some(20.0);
+    save(dir.path(), &clips).unwrap();
+    assert_eq!(stored(dir.path())[0]["music_offset"], json!(20.0));
+    let mut clips = load(dir.path()).unwrap();
+    assert_eq!(clips[0].music_offset, Some(20.0));
+    clips[0].music_offset = Some(f64::NAN);
+    assert!(save(dir.path(), &clips).unwrap_err().contains("music"));
+    clips[0].music_offset = Some(20.0);
+    clips[0].music = String::new();
+    save(dir.path(), &clips).unwrap();
+    assert!(stored(dir.path())[0].get("music_offset").is_none());
+}
+
+#[test]
 fn hook_times_are_kept_reset_and_checked() {
     let dir = vod_dir();
     let mut clips = load(dir.path()).unwrap();
