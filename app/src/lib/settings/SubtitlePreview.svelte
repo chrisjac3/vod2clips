@@ -78,7 +78,9 @@
     bind:this={drag.frame}
     role={moveLabel && !off ? 'group' : 'img'}
     aria-label={off ? `${label}: ${offLabel}` : label}
-    class="relative overflow-hidden rounded-lg"
+    class="relative overflow-hidden rounded-lg {background === 'transparent'
+      ? 'pointer-events-none'
+      : ''}"
     style="width: {WIDTH}px; height: {WIDTH * (16 / 9)}px; background: {background === 'transparent'
       ? 'transparent'
       : background
@@ -107,7 +109,7 @@
         onpointerup={drag.up}
         onkeydown={moveLabel ? drag.key : undefined}
         class="absolute left-1/2 -translate-x-1/2 -translate-y-1/2 text-center [text-wrap:balance] {moveLabel
-          ? 'cursor-ns-resize touch-none outline-offset-2'
+          ? 'pointer-events-auto cursor-ns-resize touch-none outline-offset-2'
           : 'pointer-events-none'}"
         style="top: {centre *
           scale}px; width: max-content; max-width: {WRAP_WIDTH}px; font-family: {family
