@@ -75,6 +75,31 @@ pub struct Segment {
     pub crop: Option<Crop>,
 }
 
+/// The part of the picture a render used, 0–1 of the source; without `y` and `h` the full height.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+pub struct PlanParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub y: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub w: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub h: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub game: Option<Rect>,
+}
+
+/// A layout the last render used (#308), in VOD seconds.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct PlanSegment {
+    pub start: f64,
+    pub end: f64,
+    pub layout: Layout,
+    #[serde(default)]
+    pub params: PlanParams,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[allow(clippy::struct_excessive_bools)] // independent fields of the stored clip
 pub struct ReviewClip {
@@ -121,6 +146,13 @@ pub struct ReviewClip {
     /// The pause cuts were decided in the editor: the core takes the segments as they are.
     #[serde(default)]
     pub cuts_decided: bool,
+    /// Ranges the core leaves out by itself (#308), in VOD seconds; read-only, and gone when
+    /// the times change.
+    #[serde(default)]
+    pub pause_cuts: Vec<[f64; 2]>,
+    /// The layouts of the last render (#308); read-only, empty before it.
+    #[serde(default)]
+    pub layout_plan: Vec<PlanSegment>,
     /// Centre of the hook moved by hand (#225), in pixels of the 1920 px high frame; `None`
     /// follows the seam.
     #[serde(default)]
@@ -194,7 +226,7 @@ fn with_segments(stored: &Value, c: &ReviewClip) -> ReviewClip {
     let same = |k: &str, v: f64| stored.get(k).and_then(Value::as_f64) == Some(round2(v));
     let times_edited = !same("start", c.start)
         || !same("end", c.end)
-        || removed_in(&c.removed, c.start, c.end) != ranges_of(stored);
+        || removed_in(&c.removed, c.start, c.end) != ranges_of(stored, "removed");
     if times_edited && c.segments == segments_of(stored) {
         c.segments.clear();
     }
@@ -290,7 +322,9 @@ fn validate(c: &ReviewClip) -> Result<(), String> {
 fn apply(obj: &mut Map<String, Value>, c: &ReviewClip, transcript: &[Word]) {
     let moved = |k: &str, v: f64| obj.get(k).and_then(Value::as_f64) != Some(round2(v));
     if moved("start", c.start) || moved("end", c.end) {
-        obj.remove("cut_seconds"); // planned for the old range
+        // Planned for the old range
+        obj.remove("cut_seconds");
+        obj.remove("pause_cuts");
         // Set by hand: the core keeps the length, even above clip_max_seconds (#227)
         obj.insert("times_by_user".into(), Value::Bool(true));
     }
@@ -405,15 +439,20 @@ fn from_json(c: &Value, transcript: &[Word]) -> Result<ReviewClip, String> {
         discarded: c.get("discarded").and_then(Value::as_bool) == Some(true),
         hook_y: int("hook_y"),
         subtitle_y: int("subtitle_y"),
-        removed: ranges_of(c),
+        removed: ranges_of(c, "removed"),
+        pause_cuts: ranges_of(c, "pause_cuts"),
+        layout_plan: c
+            .get("layout_plan")
+            .and_then(|p| serde_json::from_value(p.clone()).ok())
+            .unwrap_or_default(),
         segments: segments_of(c),
         cuts_decided: c.get("cuts_decided").and_then(Value::as_bool) == Some(true),
         source_seconds: num("source_seconds"),
     })
 }
 
-fn ranges_of(c: &Value) -> Vec<[f64; 2]> {
-    c.get("removed")
+fn ranges_of(c: &Value, key: &str) -> Vec<[f64; 2]> {
+    c.get(key)
         .and_then(|r| serde_json::from_value(r.clone()).ok())
         .unwrap_or_default()
 }

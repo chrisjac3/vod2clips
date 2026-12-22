@@ -39,7 +39,7 @@ Facts that shape the design:
   - `hook_start`, `hook_end` (seconds of the output) and `music_offset` (seconds into the track), only when set.
 - `start`, `end` and `removed` are still written, derived from `segments`, so older app versions and the Resolve and Premiere exports keep working.
 - A clip without `segments` renders exactly as today (CLAUDE.md rule 8). Tests compare the filter graph and the cut pieces of unedited clips before and after each change.
-- The core writes two read-only fields for the editor, both in VOD seconds: `layout_plan` (the automatic segments with normalized parameters) and `pause_cuts` (the suggested cuts).
+- The core writes two read-only fields for the editor, both in VOD seconds: `layout_plan` (the layouts the last render used, with normalized parameters; only after a render) and `pause_cuts` (the ranges it leaves out by itself; after the selection and after each render).
 - Time order only (decided 2026-12-19): segments cannot be moved past each other or used twice. Words and sound effects stay anchored in VOD time, so there is one simple mapping from VOD time to output time. Reordering would need output-time anchors in a second version of the model.
 - Contract: a new `protocol/v1/selection.schema.json` describes the clip fields that Rust (`review.rs`) and Python both read and write; tests in both languages validate the fixtures against it. `events.schema.json` changes only if proxies are made at render time (an optional `proxy` path on `clip_done`).
 

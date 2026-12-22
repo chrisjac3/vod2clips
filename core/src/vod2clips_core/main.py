@@ -24,6 +24,7 @@ from pathlib import Path
 from . import (
     analyze,
     cuts,
+    editor_plan,
     events,
     highlights,
     music_detect,
@@ -232,9 +233,9 @@ def process_vod(
         # (maybe edited) clip
         peaks = analyze.peak_seconds(loud, chat, len(msgs))
         for c in clips:
-            c["cut_seconds"] = cuts.duration(
-                _plan_cuts(cuts.edited(c), c.get("words") or words, fine, peaks, cfg)
-            )
+            pieces = _plan_cuts(cuts.edited(c), c.get("words") or words, fine, peaks, cfg)
+            c["cut_seconds"] = cuts.duration(pieces)
+            editor_plan.put(c, {"pause_cuts": editor_plan.pause_cuts(c, pieces)})
         write_json(sel_file, clips)
     if select_only:
         log.info("Selection of VOD %s ready for review: %d clips", vod_id, len(clips))
@@ -294,6 +295,8 @@ def process_vod(
             source, c_loud, c_peaks, rc0 = video, fine, peaks, c
         src, rc, rwords, pieces = _apply_cuts(source, rc0, clip_words, c_loud, c_peaks, work, cfg)
         segments = render.render_clip(src, rc, rwords, clean, work, cfg, progress=clip_progress)
+        offset = round(c["start"] - rc0["start"])
+        editor_plan.store(sel_file, i, c, rc, segments, pieces, src, offset)
         if render.add_music(clean, rc, music_dir / name, cfg):
             pass
         elif both:
@@ -537,6 +540,8 @@ _AUDIO_ONLY = {
     "caption",
     "reason",
     "cut_seconds",
+    "pause_cuts",
+    "layout_plan",
     "discarded",
 }
 

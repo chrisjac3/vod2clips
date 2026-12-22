@@ -27,6 +27,7 @@
   import ClipMonitor from './ClipMonitor.svelte';
   import ClipTab from './ClipTab.svelte';
   import { EditHistory } from './edit/history';
+  import { plannedCuts } from './edit/plan';
   import ShortcutsDialog from './ShortcutsDialog.svelte';
   import TextOverlay from './TextOverlay.svelte';
   import TextTab from './TextTab.svelte';
@@ -300,6 +301,13 @@
       .filter(([a, b]) => b - a >= 0.2),
   );
   const cutLength = $derived(round1(length - cutsInside.reduce((n, [a, b]) => n + b - a, 0)));
+  /** What the core cuts out by itself (#308), only for the monitor; nothing with pause cuts off or
+   * decided in the editor. */
+  const pauseCuts = $derived.by(() => {
+    const on = ((pipeline['cuts'] ?? {}) as Record<string, unknown>)['enabled'] === true;
+    if (!on || !stored || stored.cuts_decided) return [];
+    return plannedCuts(stored.pause_cuts ?? [], stored, start, end);
+  });
   const heightsChanged = $derived(
     !!stored && (hookY !== (stored.hook_y ?? null) || subtitleY !== (stored.subtitle_y ?? null)),
   );
@@ -424,7 +432,8 @@
       index={clip.index}
       {start}
       {end}
-      cuts={cutsInside}
+      cuts={[...cutsInside, ...pauseCuts]}
+      plan={stored?.layout_plan ?? []}
       range={{ from: Math.max(0, clip.start - 30), to: sourceEnd ?? clip.end + 30 }}
       {pipeline}
       music={music.none ? null : (paths[music.name] ?? null)}
