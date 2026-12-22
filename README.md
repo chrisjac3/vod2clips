@@ -68,7 +68,7 @@ The app builds and passes its tests on Ubuntu, but nobody has used it on a real 
 
 VOD2Clips selects highlights by running **your own local Claude Code installation** (`claude` CLI) on your computer. The app does not include, read, store or transmit any Claude credentials; you sign in to Claude Code yourself. Each processed VOD uses part of your own Claude usage. **You are responsible for making sure your use complies with Anthropic's terms of service and usage policies.** VOD2Clips is an independent project and is not affiliated with or endorsed by Anthropic.
 
-The same applies if you choose Codex: the app runs your own `codex` CLI with your own login, and OpenAI's terms apply to your use. With Claude Code or Codex, parts of the transcript and chat messages go to that provider. With a local model they stay on your computer: the app only accepts a server on `localhost`. VOD2Clips is not affiliated with OpenAI, Ollama or LM Studio either.
+The same applies if you choose Codex: the app runs your own `codex` CLI with your own login, and OpenAI's terms apply to your use. With Claude Code or Codex, the stream title, the games played, and parts of the transcript and chat messages go to that provider. With a local model they stay on your computer: the app only accepts a server on `localhost`. VOD2Clips is not affiliated with OpenAI, Ollama or LM Studio either.
 
 VOD2Clips is likewise not affiliated with Twitch Interactive, Inc.
 

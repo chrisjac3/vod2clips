@@ -34,6 +34,7 @@ from . import (
     proxy,
     render,
     resolve_export,
+    stream_info,
     transcribe,
     triggers,
     twitch,
@@ -207,9 +208,10 @@ def process_vod(
         if marks:
             log.info("The streamer marked %d moments", len(marks))
         mark_lines = triggers.prompt_lines(marks)
-        prompt_input = highlights.build_input(cfg, segments, heat, cands, whole, mark_lines)
+        about = stream_info.prompt_lines(chat_file, duration, highlights.template_language(cfg))
+        prompt_input = highlights.build_input(cfg, segments, heat, cands, whole, mark_lines, about)
         if whole and len(prompt_input) > 450_000:
-            prompt_input = highlights.build_input(cfg, segments, heat, cands, False, mark_lines)
+            prompt_input = highlights.build_input(cfg, segments, heat, cands, False, mark_lines, about)
         try:
             raw = highlights.ask(cfg, prompt_input, vod_id)
             clips = triggers.add_missing(highlights.normalize(raw, cfg, words, duration, spans), marks)
