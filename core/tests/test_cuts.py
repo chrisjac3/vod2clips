@@ -273,3 +273,13 @@ def test_ranges_cut_by_hand_move_with_a_section():
     clip, _ = shift({"start": 100.0, "end": 140.0, "removed": [[110.0, 115.0]]}, [], 98)
     assert (clip["start"], clip["end"], clip["removed"]) == (2.0, 42.0, [[12.0, 17.0]])
     assert "removed" not in shift({"start": 100.0, "end": 140.0}, [], 98)[0]
+
+
+def test_a_word_cut_exactly_at_its_edges_leaves_the_subtitles():
+    words = [
+        {"start": 10.0, "end": 10.5, "word": " a"},
+        {"start": 10.5, "end": 11.0, "word": " cut"},
+        {"start": 11.0, "end": 11.5, "word": " b"},
+    ]
+    _, kept = cuts.remap({"start": 10.0, "end": 12.0}, words, [(10.0, 10.5), (11.0, 12.0)])
+    assert [(w["start"], w["end"], w["word"]) for w in kept] == [(0.0, 0.5, " a"), (0.5, 1.0, " b")]

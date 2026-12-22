@@ -439,6 +439,18 @@ export const en = {
   'clips.crop.no_preview':
     'Load the preview to see the picture here. Drag an area to move it, its corner to resize it.',
   'clips.crop.all': 'Apply to all segments with this layout',
+  'clips.edit.tab.transcript': 'Transcript',
+  'clips.words.help':
+    'Click a word to go there, Shift+click for more. Delete cuts the selected words out of the video. To change only the subtitles, use the Text tab.',
+  'clips.words.cut': 'Cut words',
+  'clips.words.restore': 'Restore words',
+  'clips.words.is_cut': '{word} (cut)',
+  'clips.words.none': 'No words in this clip.',
+  'clips.words.too_short': 'Too short to cut: a cut needs at least 0.2 s.',
+  'clips.words.fillers': 'Find filler words',
+  'clips.words.fillers_cut': 'Remove marked filler words: {n} ({s} s)',
+  'clips.words.fillers_keep': 'Keep them',
+  'clips.words.fillers_none': 'No filler words found that can be cut.',
   'clips.edit.tab.text': 'Text',
   'clips.edit.tab.audio': 'Audio',
   'clips.trim.drag':
@@ -1465,6 +1477,18 @@ export const de: Messages = {
   'clips.crop.no_preview':
     'Lade die Vorschau, um hier das Bild zu sehen. Ziehe einen Bereich, um ihn zu verschieben, oder seine Ecke, um die Größe zu ändern.',
   'clips.crop.all': 'Auf alle Segmente mit diesem Layout anwenden',
+  'clips.edit.tab.transcript': 'Transkript',
+  'clips.words.help':
+    'Klicke auf ein Wort, um dorthin zu springen, mit Umschalt+Klick wählst du mehrere. Entf schneidet die gewählten Wörter aus dem Video. Nur die Untertitel änderst du im Tab „Text“.',
+  'clips.words.cut': 'Wörter ausschneiden',
+  'clips.words.restore': 'Wörter zurückholen',
+  'clips.words.is_cut': '{word} (ausgeschnitten)',
+  'clips.words.none': 'Keine Wörter in diesem Clip.',
+  'clips.words.too_short': 'Zu kurz zum Schneiden: Ein Schnitt braucht mindestens 0,2 s.',
+  'clips.words.fillers': 'Füllwörter suchen',
+  'clips.words.fillers_cut': 'Markierte Füllwörter entfernen: {n} ({s} s)',
+  'clips.words.fillers_keep': 'Behalten',
+  'clips.words.fillers_none': 'Keine Füllwörter gefunden, die sich schneiden lassen.',
   'clips.edit.tab.text': 'Text',
   'clips.edit.tab.audio': 'Audio',
   'clips.trim.drag':

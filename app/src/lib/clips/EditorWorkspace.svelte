@@ -33,6 +33,7 @@
   import ShortcutsDialog from './ShortcutsDialog.svelte';
   import TextOverlay from './TextOverlay.svelte';
   import TextTab from './TextTab.svelte';
+  import TranscriptTab from './TranscriptTab.svelte';
   import TrimTimeline from './TrimTimeline.svelte';
   import { loadWaveform, type Waveform } from './edit/waveform';
 
@@ -48,11 +49,11 @@
     details?: Snippet;
   } = $props();
 
-  const TABS = ['clip', 'layout', 'text', 'audio'] as const;
+  const TABS = ['clip', 'layout', 'transcript', 'text', 'audio'] as const;
   type Tab = (typeof TABS)[number];
   let tab = $state<Tab>('clip');
-  /** Layout and audio need the clip's selection. */
-  const offered = (x: Tab) => !!stored || (x !== 'audio' && x !== 'layout');
+  /** The other tabs need the clip's selection. */
+  const offered = (x: Tab) => !!stored || x === 'clip' || x === 'text';
   /** Arrow keys move between the tabs, as in a tab list. */
   function tabKey(e: KeyboardEvent) {
     const shown = TABS.filter(offered);
@@ -617,6 +618,17 @@
           plan={stored?.layout_plan ?? []}
           {pipeline}
           {preview}
+        />
+      {:else if tab === 'transcript'}
+        <TranscriptTab
+          edit={{ start, end, removed, splits, looks }}
+          {words}
+          language={String(pipeline['language'] ?? '')}
+          bind:playhead
+          onedit={(e) => {
+            ({ start, end, removed, splits } = e);
+            looks = e.looks ?? [];
+          }}
         />
       {:else if tab === 'text'}
         <TextTab

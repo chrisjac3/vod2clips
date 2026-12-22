@@ -166,6 +166,8 @@ describe('clips gallery', () => {
     await user.keyboard('{ArrowRight}');
     expect(within(tabs).getByRole('tab', { name: 'Layout' })).toHaveFocus();
     await user.keyboard('{ArrowRight}');
+    expect(within(tabs).getByRole('tab', { name: 'Transcript' })).toHaveFocus();
+    await user.keyboard('{ArrowRight}');
     expect(within(tabs).getByRole('tab', { name: 'Text' })).toHaveFocus();
     expect(within(trim).getByLabelText('Hook')).toHaveValue('Hook 1');
     await user.keyboard('{ArrowRight}');
@@ -849,6 +851,46 @@ describe('clips gallery', () => {
       { start: 3725, end: 3735, layout: 'blur' },
       { start: 3740, end: 3755, layout: 'fullcam' },
     ]);
+  });
+
+  it('cuts words out of the video, undoes it and removes filler words (#311)', async () => {
+    const user = userEvent.setup();
+    const saved: Record<string, unknown>[][] = [];
+    const word = (n: number, w: string) => ({ start: 3726 + n, end: 3727 + n, word: ` ${w}` });
+    const words = ['so', 'ähm', 'das', 'war', 'gut'].map((w, n) => word(n, w));
+    const clip = { start: 3725, end: 3755, title: 't', words };
+    commands.set('settings_load', () => ({
+      config: { pipeline: { clip_min_seconds: 15, language: 'de' } },
+    }));
+    commands.set('review_load', () => structuredClone([clip, clip]));
+    commands.set('review_save', (args) => saved.push(args?.['clips'] as Record<string, unknown>[]));
+    commands.set('jobs_render_clips', () => null);
+    render(App);
+    await user.click(await screen.findByRole('button', { name: 'Edit “Clip title 2”' }));
+    const edit = screen.getByRole('region', { name: 'Edit and render again' });
+    await user.click(await within(edit).findByRole('tab', { name: 'Transcript' }));
+    const transcript = within(edit).getByRole('toolbar', { name: 'Transcript' });
+
+    await user.click(within(transcript).getByRole('button', { name: 'das' }));
+    expect(within(edit).getByRole('slider', { name: 'Playhead' })).toHaveAttribute(
+      'aria-valuenow',
+      '3728',
+    );
+    await user.keyboard('{Shift>}{ArrowRight}{/Shift}{Delete}');
+    expect(within(transcript).getByRole('button', { name: 'das (cut)' })).toBeVisible();
+    expect(within(transcript).getByRole('button', { name: 'war (cut)' })).toBeVisible();
+    await user.click(within(edit).getByRole('button', { name: 'Undo' }));
+    expect(within(transcript).getByRole('button', { name: 'war' })).toBeVisible();
+
+    await user.click(within(edit).getByRole('button', { name: 'Find filler words' }));
+    expect(within(transcript).queryByRole('button', { name: /cut/ })).toBeNull(); // only marked
+    await user.click(
+      within(edit).getByRole('button', { name: 'Remove marked filler words: 1 (1.0 s)' }),
+    );
+    expect(within(transcript).getByRole('button', { name: 'ähm (cut)' })).toBeVisible();
+    await user.click(within(edit).getByRole('button', { name: 'Render again' }));
+    expect(await within(edit).findByRole('status')).toHaveTextContent('Queued.');
+    expect(saved[0]?.[1]).toMatchObject({ removed: [[3727, 3728]], words, segments: [] });
   });
 
   it('moves the game area and applies it to all segments with the layout (#310)', async () => {

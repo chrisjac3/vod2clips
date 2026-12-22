@@ -296,13 +296,15 @@ def _piece_end(t: float, pieces: Sequence[Piece]) -> float | None:
 def remap(clip: dict, words: Sequence[dict], pieces: Sequence[Piece]) -> tuple[dict, list[dict]]:
     """The clip and its words on the timeline of :func:`cut_source` (starting at 0).
 
-    Words starting inside a cut are dropped; a word running into a cut ends with its piece. Sound
-    effects (``at`` relative to the clip start) that fall into a cut are dropped.
+    Words starting inside a cut, or right where it begins, are dropped; a word running into a cut
+    ends with its piece. Sound effects (``at`` relative to the clip start) that fall into a cut are
+    dropped.
     """
     out_words = []
     for w in words:
         s = to_clip_time(w["start"], pieces)
-        if s is None:
+        # A word that starts where a piece ends is the first one cut out (#311)
+        if s is None or not any(a <= w["start"] < b for a, b in pieces):
             continue
         e = to_clip_time(w["end"], pieces)
         out_words.append(
