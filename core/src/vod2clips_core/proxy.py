@@ -9,6 +9,7 @@ was deleted. The cleanup stage keeps ``proxy/``.
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import math
 import shutil
@@ -59,7 +60,8 @@ def make(vod_id: str, d: Path, number: int, clip: dict, video: Path | None, cfg:
     # A folder of its own, removed below
     section_dir = d / "sections" / f"proxy_{number:02d}"
     section = section_dir / f"{start}_{end}.mp4"
-    part = out.with_name(out.stem + ".part.mp4")
+    # Not the app's name for it (`.part.mp4`): it may make the same preview for an open editor (#369)
+    part = out.with_name(out.stem + ".core.mp4")
     try:
         folder.mkdir(parents=True, exist_ok=True)
         if video is not None and video.is_file():
@@ -82,6 +84,7 @@ def make(vod_id: str, d: Path, number: int, clip: dict, video: Path | None, cfg:
     finally:
         shutil.rmtree(section_dir, ignore_errors=True)
     for old in folder.glob(f"{number:02d}_*.mp4"):
-        if old != out:
-            old.unlink(missing_ok=True)  # older times of this clip
+        if old != out and not old.name.endswith(".part.mp4"):
+            with contextlib.suppress(OSError):  # locked on Windows while the editor shows it
+                old.unlink()  # older times of this clip
     return out

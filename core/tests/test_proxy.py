@@ -87,3 +87,26 @@ def test_cancel_is_not_swallowed(tmp_path, monkeypatch):
     monkeypatch.setattr(twitch, "download_section", cancelled)
     with pytest.raises(events.Cancelled):
         MAKE("123", tmp_path, 1, {"start": 40.0, "end": 60.0}, None, {"download_threads": 4})
+
+
+def test_an_editor_open_at_the_same_time_is_not_disturbed(tmp_path, ffmpeg_runs, monkeypatch):
+    """Clips count as finished before their previews are made (#369), so the app may make one too."""
+    video = tmp_path / "vod.mp4"
+    video.write_bytes(b"video")
+    folder = tmp_path / "proxy"
+    folder.mkdir()
+    in_progress = folder / "01_10_90.part.mp4"
+    in_progress.write_bytes(b"the app's")
+    shown = folder / "01_0_95.mp4"
+    shown.write_bytes(b"open in the editor")
+    unlink = Path.unlink
+
+    def locked(path, missing_ok=False):
+        if path == shown:
+            raise PermissionError("in use")
+        unlink(path, missing_ok=missing_ok)
+
+    monkeypatch.setattr(Path, "unlink", locked)
+    out = MAKE("123", tmp_path, 1, {"start": 40.0, "end": 60.0}, video, {})
+    assert out is not None and out.read_bytes() == b"proxy"
+    assert in_progress.read_bytes() == b"the app's"
