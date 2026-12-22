@@ -38,6 +38,7 @@ from . import (
     transcribe,
     triggers,
     twitch,
+    viewer_clips,
 )
 from .ahead import Ahead
 from .util import hms, load_config, log, read_json, setup_logging, write_json
@@ -173,6 +174,12 @@ def process_vod(
     tr_file = d / "transcript.json"
     tr = read_json(tr_file)
     em.check_cancel()
+    clipped = [] if sections else viewer_clips.moments(cfg, duration)  # by viewers on Twitch (#370)
+    if tr is not None and not tr["full"]:
+        clipped = viewer_clips.transcribed(clipped, tr["spans"])
+    if clipped:
+        cands = viewer_clips.widen(cands, clipped, score, duration)
+        log.info("Viewers clipped %d moments", len(clipped))
     if tr is not None:
         em.stage("transcribe", "skip")
     else:
@@ -210,9 +217,11 @@ def process_vod(
             log.info("The streamer marked %d moments", len(marks))
         mark_lines = triggers.prompt_lines(marks)
         about = stream_info.prompt_lines(chat_file, duration, highlights.template_language(cfg))
-        prompt_input = highlights.build_input(cfg, segments, heat, cands, whole, mark_lines, about)
+        viewers = viewer_clips.prompt_lines(clipped, highlights.template_language(cfg))
+        extra = (mark_lines, about, viewers)
+        prompt_input = highlights.build_input(cfg, segments, heat, cands, whole, *extra)
         if whole and len(prompt_input) > 450_000:
-            prompt_input = highlights.build_input(cfg, segments, heat, cands, False, mark_lines, about)
+            prompt_input = highlights.build_input(cfg, segments, heat, cands, False, *extra)
         try:
             raw = highlights.ask(cfg, prompt_input, vod_id)
             clips = triggers.add_missing(highlights.normalize(raw, cfg, words, duration, spans), marks)

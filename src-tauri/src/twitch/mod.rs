@@ -12,7 +12,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
-pub use helix::{HELIX_BASE, Helix, HelixError, VodInfo};
+pub use helix::{HELIX_BASE, Helix, HelixError, ViewerClip, VodInfo};
 pub use store::{KeyringStore, MemoryStore, TokenStore};
 
 /// Client ID of the "VOD2Clips Desktop" app (public client; the ID is not secret).

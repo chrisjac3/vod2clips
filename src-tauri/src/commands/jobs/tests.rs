@@ -49,6 +49,7 @@ fn a_run_gets_a_settings_snapshot_with_the_app_paths() {
         &settings(tmp.path(), "examplechannel"),
         &job(true),
         Some("C:/claude.exe".into()),
+        &[],
     )
     .unwrap();
     let config_file = dirs.local.join("run").join("config.json");
@@ -104,7 +105,7 @@ fn a_run_gets_the_overlay_that_was_added_in_a_folder() {
     png.extend([8, 6, 0, 0, 0]);
     std::fs::write(folder.join("Overlay.png"), png).unwrap();
 
-    prepare_run(&dirs, &settings(tmp.path(), "c"), &job(false), None).unwrap();
+    prepare_run(&dirs, &settings(tmp.path(), "c"), &job(false), None, &[]).unwrap();
     let file = dirs.local.join("run").join("config.json");
     let snap: serde_json::Value = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
     assert_eq!(snap["overlay"]["file"], "overlay/overlay/Overlay.png");
@@ -118,6 +119,7 @@ fn a_run_without_reselect_has_no_flag() {
         &settings(tmp.path(), "examplechannel"),
         &job(false),
         None,
+        &[],
     )
     .unwrap();
     assert!(!cmd.args.iter().any(|a| a == "--reselect"));
@@ -137,6 +139,7 @@ fn review_runs_pass_select_only_or_the_clips() {
             &settings(tmp.path(), "examplechannel"),
             &job,
             None,
+            &[],
         )
         .unwrap();
         cmd.args
@@ -177,7 +180,7 @@ fn with_the_review_a_vod_is_selected_first_and_rendered_from_the_review() {
 fn a_run_needs_a_channel_and_the_runtime() {
     let tmp = tempfile::tempdir().unwrap();
     let dirs = dirs(tmp.path());
-    let err = prepare_run(&dirs, &settings(tmp.path(), ""), &job(false), None).unwrap_err();
+    let err = prepare_run(&dirs, &settings(tmp.path(), ""), &job(false), None, &[]).unwrap_err();
     assert!(err.contains("channel"), "{err}");
 
     std::fs::remove_file(&dirs.core_exe).unwrap();
@@ -186,6 +189,7 @@ fn a_run_needs_a_channel_and_the_runtime() {
         &settings(tmp.path(), "examplechannel"),
         &job(false),
         None,
+        &[],
     )
     .unwrap_err();
     assert!(err.contains("Python environment"), "{err}");
@@ -197,7 +201,7 @@ fn a_twitch_clip_run_passes_its_slug_and_title() {
     let dirs = dirs(tmp.path());
     let settings = settings(tmp.path(), "examplechannel");
     let args = |job: &Job| -> Vec<String> {
-        prepare_run(&dirs, &settings, job, None)
+        prepare_run(&dirs, &settings, job, None, &[])
             .unwrap()
             .args
             .iter()
@@ -242,7 +246,7 @@ fn an_own_video_run_passes_its_file_and_needs_no_channel() {
     let tmp = tempfile::tempdir().unwrap();
     let dirs = dirs(tmp.path());
     let job = Job::own_video(PathBuf::from("D:/Videos/my clip.mp4"));
-    let cmd = prepare_run(&dirs, &settings(tmp.path(), ""), &job, None).unwrap();
+    let cmd = prepare_run(&dirs, &settings(tmp.path(), ""), &job, None, &[]).unwrap();
     let args: Vec<String> = cmd
         .args
         .iter()
@@ -254,4 +258,36 @@ fn an_own_video_run_passes_its_file_and_needs_no_channel() {
         args,
         ["--subtitle-file", "D:/Videos/my clip.mp4", "--file-id", id]
     );
+}
+
+#[test]
+fn viewers_clips_reach_the_core_only_when_it_selects() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dirs = dirs(tmp.path());
+    let mut settings = settings(tmp.path(), "c");
+    let clip = ViewerClip {
+        offset: 90,
+        seconds: 28.5,
+        title: "wow".into(),
+        views: 7,
+    };
+    prepare_run(&dirs, &settings, &job(false), None, &[clip]).unwrap();
+    let file = dirs.local.join("run").join("config.json");
+    let snap: serde_json::Value = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
+    assert_eq!(
+        snap["viewer_clips"],
+        serde_json::json!([{ "offset": 90, "seconds": 28.5, "title": "wow", "views": 7 }])
+    );
+
+    assert!(selects(&dirs.local, &settings, &job(false)));
+    let data = dirs.local.join("data/123");
+    std::fs::create_dir_all(&data).unwrap();
+    std::fs::write(data.join("selection.json"), b"[]").unwrap();
+    assert!(
+        !selects(&dirs.local, &settings, &job(false)),
+        "selected before"
+    );
+    assert!(selects(&dirs.local, &settings, &job(true)));
+    settings.config.pipeline.prompt.viewer_clips = false;
+    assert!(!selects(&dirs.local, &settings, &job(true)), "switched off");
 }

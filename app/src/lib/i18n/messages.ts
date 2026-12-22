@@ -733,6 +733,9 @@ export const en = {
   'settings.pipeline.prompt.learn_from_review': 'Learn from the review',
   'settings.pipeline.prompt.learn_from_review.help':
     'Shows the AI which suggestions you kept or discarded in earlier reviews, so new suggestions get closer to your taste. Stays on this computer; it only goes to your AI program as part of the prompt.',
+  'settings.pipeline.prompt.viewer_clips': "Use viewers' clips",
+  'settings.pipeline.prompt.viewer_clips.help':
+    'Shows the AI which moments of a VOD viewers made Twitch clips of. Needs the Twitch login; without it nothing changes.',
   'settings.learned.count': 'Decisions learned so far: {n}',
   'settings.learned.forget': 'Forget',
   'settings.learned.forgotten': 'Forgotten. Learning starts over with the next review.',
@@ -1797,6 +1800,9 @@ export const de: Messages = {
   'settings.pipeline.prompt.learn_from_review': 'Aus dem Review lernen',
   'settings.pipeline.prompt.learn_from_review.help':
     'Zeigt der KI, welche Vorschläge du in früheren Reviews behalten oder verworfen hast, damit neue Vorschläge besser zu deinem Geschmack passen. Bleibt auf diesem Computer und geht nur als Teil des Prompts an dein KI-Programm.',
+  'settings.pipeline.prompt.viewer_clips': 'Clips der Zuschauer nutzen',
+  'settings.pipeline.prompt.viewer_clips.help':
+    'Zeigt der KI, von welchen Stellen eines VODs Zuschauer Twitch-Clips gemacht haben. Braucht den Twitch-Login; ohne ihn ändert sich nichts.',
   'settings.learned.count': 'Bisher gelernte Entscheidungen: {n}',
   'settings.learned.forget': 'Vergessen',
   'settings.learned.forgotten': 'Vergessen. Das Lernen beginnt mit dem nächsten Review neu.',

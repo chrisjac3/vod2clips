@@ -370,6 +370,8 @@ pub struct PromptStyle {
     pub chat_hints: Vec<String>,
     /// Show the AI which suggestions were kept or discarded in earlier reviews (#324).
     pub learn_from_review: bool,
+    /// Show the AI which moments viewers made Twitch clips of (#370); needs the Twitch login.
+    pub viewer_clips: bool,
     #[serde(flatten)]
     pub extra: Extra,
 }
@@ -381,6 +383,7 @@ impl Default for PromptStyle {
             title_examples: Vec::new(),
             chat_hints: Vec::new(),
             learn_from_review: true, // maintainer decision of 2026-12-20
+            viewer_clips: true,      // maintainer decision of 2026-12-22
             extra: Extra::new(),
         }
     }

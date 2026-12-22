@@ -7,14 +7,15 @@ use std::sync::{Arc, Mutex};
 use tauri::{Emitter, Manager};
 use tokio::sync::watch;
 
-use super::DbState;
 use super::setup::{self, Settings};
+use super::{DbState, TwitchState};
 use crate::config::{self, CorePaths};
 use crate::db::{Clip, TwitchClip, UsageRow, VodStatus};
 use crate::jobs::{BoxFuture, Jobs, Runner, Snapshot, Store};
 use crate::platform;
 use crate::queue::{self, Change, Job, Outcome, OutcomeTracker};
 use crate::sidecar::{self, CoreCommand};
+use crate::twitch::{self, ViewerClip};
 use crate::{assets, claude, codex, references, tools};
 
 /// Set up the queue at start: VODs left `queued`/`running` by a crash become `open` again.
@@ -239,7 +240,8 @@ async fn run_core(
         core_exe: layout.core_exe(),
         env: layout.core_env(),
     };
-    let cmd = prepare_run(&dirs, &settings, job, claude::find_installed())?;
+    let clips = viewer_clips(app, &dirs.local, &settings, job).await;
+    let cmd = prepare_run(&dirs, &settings, job, claude::find_installed(), &clips)?;
 
     let db = app.state::<DbState>();
     let run_id = db.with_app(|db| db.start_run(now()).map_err(|e| e.to_string()))?;
@@ -300,6 +302,66 @@ async fn run_core(
     Ok(outcome)
 }
 
+/// Asking Twitch for the viewers' clips must not hold up a run for longer.
+const VIEWER_CLIPS_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(20);
+
+/// Whether the core will select clips of a VOD in this run, so that viewers' clips matter (#370).
+fn selects(local: &Path, settings: &Settings, job: &Job) -> bool {
+    settings.config.pipeline.prompt.viewer_clips
+        && job.own_video_id().is_none()
+        && job.twitch_clip_slug().is_none()
+        && (job.reselect
+            || !local
+                .join("data")
+                .join(&job.vod_id)
+                .join("selection.json")
+                .is_file())
+}
+
+/// The Twitch clips viewers made of the VOD (#370). Only a hint for the selection: without a
+/// login, or when Twitch does not answer, there are none and the run goes on. The token stays here.
+async fn viewer_clips(
+    app: &tauri::AppHandle,
+    local: &Path,
+    settings: &Settings,
+    job: &Job,
+) -> Vec<ViewerClip> {
+    if !selects(local, settings, job) {
+        return Vec::new();
+    }
+    let vod = app
+        .state::<DbState>()
+        .with_app(|db| db.vod(&job.vod_id).map_err(|e| e.to_string()));
+    let Ok(Some(vod)) = vod else {
+        return Vec::new();
+    };
+    let Some(created_at) = vod.created_at else {
+        return Vec::new();
+    };
+    // Not under the timeout below: a refresh that is dropped half way would lose the login
+    let token = match app.state::<TwitchState>().auth.access_token().await {
+        Ok(token) => token,
+        Err(twitch::AuthError::NotLoggedIn) => return Vec::new(),
+        Err(e) => {
+            tracing::warn!("selecting without the viewers' clips: {e}");
+            return Vec::new();
+        }
+    };
+    let helix = twitch::Helix::new(twitch::HELIX_BASE, twitch::client_id());
+    let fetch = helix.viewer_clips(&token, &vod.channel, &vod.id, created_at, vod.duration_s);
+    match tokio::time::timeout(VIEWER_CLIPS_TIMEOUT, fetch).await {
+        Ok(Ok(clips)) => clips,
+        Ok(Err(e)) => {
+            tracing::warn!("selecting without the viewers' clips: {e}");
+            Vec::new()
+        }
+        Err(_) => {
+            tracing::warn!("selecting without the viewers' clips: Twitch took too long");
+            Vec::new()
+        }
+    }
+}
+
 /// Where a run reads and writes.
 struct RunDirs {
     /// `%LOCALAPPDATA%\VOD2Clips`
@@ -333,7 +395,7 @@ pub(super) fn reference_config(platform: &dyn platform::Platform) -> Result<Path
     let settings = setup::load(&setup::store(platform)?)?;
     let paths = core_paths(&local, local.join("data"), None);
     let file = local.join("run").join("reference.json");
-    config::write_core_config(&settings.config.pipeline, &paths, &[], &[], &file)
+    config::write_core_config(&settings.config.pipeline, &paths, &[], &[], &[], &file)
         .map_err(|e| e.to_string())?;
     Ok(file)
 }
@@ -344,6 +406,7 @@ fn prepare_run(
     settings: &Settings,
     job: &Job,
     claude: Option<PathBuf>,
+    viewer_clips: &[ViewerClip],
 ) -> Result<CoreCommand, String> {
     if let Some(problem) = settings.problems.first() {
         return Err(format!("the settings need attention first: {problem}"));
@@ -375,8 +438,15 @@ fn prepare_run(
     } else {
         Vec::new()
     };
-    config::write_core_config(&pipeline, &paths, &references, &learned, &config_file)
-        .map_err(|e| e.to_string())?;
+    config::write_core_config(
+        &pipeline,
+        &paths,
+        &references,
+        &learned,
+        viewer_clips,
+        &config_file,
+    )
+    .map_err(|e| e.to_string())?;
 
     let mut args: Vec<OsString> = ["run", "--json", "--config"].map(OsString::from).to_vec();
     args.push(config_file.into_os_string());

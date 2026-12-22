@@ -148,3 +148,51 @@ fn durations_are_parsed() {
     assert_eq!(parse_duration("12"), None);
     assert_eq!(parse_duration("1d"), None);
 }
+
+#[tokio::test]
+async fn viewers_clips_of_the_vod_from_all_pages() {
+    let server = MockServer::start().await;
+    mount_user(&server, None).await;
+    let clip = |video: &str, offset: Option<i64>, title: &str| {
+        json!({
+            "id": title, "video_id": video, "vod_offset": offset, "duration": 28.5,
+            "title": title, "view_count": 7, "creator_name": "someone"
+        })
+    };
+    Mock::given(method("GET"))
+        .and(path("/clips"))
+        .and(query_param("broadcaster_id", "42"))
+        .and(query_param("started_at", "2026-12-01T18:00:00Z"))
+        .and(query_param("ended_at", "2026-12-02T19:00:00Z"))
+        .and(query_param_is_missing("after"))
+        .respond_with(ok(json!({
+            "data": [clip("9", Some(0), "start"), clip("8", Some(5), "other VOD"),
+                     clip("9", None, "too new"), clip("", None, "no VOD")],
+            "pagination": { "cursor": "c1" }
+        })))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/clips"))
+        .and(query_param("after", "c1"))
+        .respond_with(ok(
+            json!({ "data": [clip("9", Some(90), "second page")], "pagination": { "cursor": "" } }),
+        ))
+        .mount(&server)
+        .await;
+
+    let helix = Helix::new(server.uri(), "test-client");
+    let clips = helix
+        .viewer_clips(
+            &token(),
+            "examplechannel",
+            "9",
+            1_796_148_000_000,
+            Some(3600),
+        )
+        .await
+        .unwrap();
+    let found: Vec<_> = clips.iter().map(|c| (c.offset, c.title.as_str())).collect();
+    assert_eq!(found, [(0, "start"), (90, "second page")]);
+    assert!((clips[0].seconds - 28.5).abs() < 1e-9 && clips[0].views == 7);
+}
