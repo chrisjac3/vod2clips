@@ -105,6 +105,19 @@ def test_hook_and_subtitles_are_those_of_the_moment(cfg, tmp_paths, tmp_path):
     assert not differ(plain, frame(clip=clip, words=words, out=6.0))  # both are over by then
 
 
+def test_past_the_last_frame_it_is_the_last_one(cfg, tmp_paths, tmp_path):
+    """The playhead ends there after a playback, when the clip goes to the end of its source."""
+    picture = "color=c=black:s=640x360:r=5:d=1,format=yuv420p,geq=lum='16+40*N':cb=128:cr=128"
+    source = video(tmp_path / "v.mkv", picture)
+    cfg = {**cfg, "overlay": {"enabled": False}}
+
+    def level(at: float) -> int:
+        still.make(source, request("crop", at=at), tmp_path / "o.png", cfg)
+        return Image.open(tmp_path / "o.png").convert("L").getpixel((W // 2, H // 2))
+
+    assert level(1.0) == level(0.8) != level(0.0)
+
+
 def test_the_command_reads_the_request_from_stdin(monkeypatch, capsys):
     calls = []
     monkeypatch.setattr(still, "make", lambda *a: calls.append(a))

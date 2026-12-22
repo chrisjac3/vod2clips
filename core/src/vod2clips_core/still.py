@@ -22,24 +22,19 @@ SOURCE_WIDTH = 1920
 
 def make(video: Path, request: dict, out: Path, cfg: dict) -> None:
     """Write the frame as a 1080x1920 PNG."""
-    from .facecam import probe_size
-
     at, now = max(0.0, float(request["at"])), max(0.0, float(request["out"]))
     duration = max(float(request["duration"]), now + 0.1)
     clip = {**request["clip"], "start": 0.0, "end": duration}
     with tempfile.TemporaryDirectory(prefix="vod2clips-still-") as tmp:
         work = Path(tmp)
         frame = work / "frame.mkv"
-        run(
-            [
-                *(ffmpeg(), "-y", "-v", "error", "-ss", f"{at:.3f}", "-i", video.resolve()),
-                *("-frames:v", "1", "-an", "-vf", f"scale={SOURCE_WIDTH}:-2,setpts=0"),
-                *("-pix_fmt", "yuv420p", "-c:v", "ffv1", frame),
-            ]
+        # Past the last frame, as at the end of a Twitch clip, the last one: the monitor shows it too
+        size = _grab(video, ["-ss", f"{at:.3f}"], "", frame) or _grab(
+            video, ["-sseof", "-2"], "reverse,", frame
         )
-        if not frame.exists():
+        if not size:
             raise ValueError("no picture at this time")
-        params = _pixels(request.get("params") or {}, *probe_size(str(frame)))
+        params = _pixels(request.get("params") or {}, *size)
         segments = [{"start": 0.0, "end": duration, "layout": request["layout"], "params": params}]
         inputs, graph = render.picture(clip, request.get("words") or [], segments, work, cfg)
         run(
@@ -50,6 +45,23 @@ def make(video: Path, request: dict, out: Path, cfg: dict) -> None:
             ],
             cwd=work,
         )
+
+
+def _grab(video: Path, seek: list[str], first: str, frame: Path) -> tuple[int, int] | None:
+    """The first picture after ``seek`` and the filter ``first`` into ``frame``; its size, if there is one."""
+    from .facecam import probe_size
+
+    run(
+        [
+            *(ffmpeg(), "-y", "-v", "error", *seek, "-i", video.resolve(), "-frames:v", "1", "-an"),
+            *("-vf", f"{first}scale={SOURCE_WIDTH}:-2,setpts=0"),
+            *("-pix_fmt", "yuv420p", "-c:v", "ffv1", frame),
+        ]
+    )
+    try:
+        return probe_size(str(frame))
+    except (RuntimeError, LookupError, ValueError):
+        return None  # without a picture ffmpeg succeeds and leaves a file that cannot be read
 
 
 def _pixels(params: dict, width: int, height: int) -> dict:
