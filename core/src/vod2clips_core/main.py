@@ -175,11 +175,10 @@ def process_vod(
     tr = read_json(tr_file)
     em.check_cancel()
     clipped = [] if sections else viewer_clips.moments(cfg, duration)  # by viewers on Twitch (#370)
+    if tr is not None and not tr["full"]:
+        clipped = viewer_clips.transcribed(clipped, tr["spans"])
     if clipped:
-        if tr is None or tr["full"]:
-            cands = viewer_clips.widen(cands, clipped, score, duration)
-        else:
-            clipped = viewer_clips.transcribed(clipped, tr["spans"])
+        cands = viewer_clips.widen(cands, clipped, score, duration)
         log.info("Viewers clipped %d moments", len(clipped))
     if tr is not None:
         em.stage("transcribe", "skip")

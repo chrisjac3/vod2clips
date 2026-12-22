@@ -338,18 +338,17 @@ async fn viewer_clips(
     let Some(created_at) = vod.created_at else {
         return Vec::new();
     };
-    let twitch = app.state::<TwitchState>();
-    let fetch = async {
-        let token = match twitch.auth.access_token().await {
-            Ok(token) => token,
-            Err(twitch::AuthError::NotLoggedIn) => return Ok(Vec::new()),
-            Err(e) => return Err(e.to_string()),
-        };
-        twitch::Helix::new(twitch::HELIX_BASE, twitch::client_id())
-            .viewer_clips(&token, &vod.channel, &vod.id, created_at, vod.duration_s)
-            .await
-            .map_err(|e| e.to_string())
+    // Not under the timeout below: a refresh that is dropped half way would lose the login
+    let token = match app.state::<TwitchState>().auth.access_token().await {
+        Ok(token) => token,
+        Err(twitch::AuthError::NotLoggedIn) => return Vec::new(),
+        Err(e) => {
+            tracing::warn!("selecting without the viewers' clips: {e}");
+            return Vec::new();
+        }
     };
+    let helix = twitch::Helix::new(twitch::HELIX_BASE, twitch::client_id());
+    let fetch = helix.viewer_clips(&token, &vod.channel, &vod.id, created_at, vod.duration_s);
     match tokio::time::timeout(VIEWER_CLIPS_TIMEOUT, fetch).await {
         Ok(Ok(clips)) => clips,
         Ok(Err(e)) => {

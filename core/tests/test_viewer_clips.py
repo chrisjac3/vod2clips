@@ -86,7 +86,7 @@ def test_a_clipped_moment_is_transcribed_and_in_the_prompt(cfg, tmp_paths, monke
 
     def transcribe_spans(model, samples, wanted, *a):
         spans[:] = wanted
-        return []
+        return [{"start": a, "end": a + 1, "text": f"at {a}", "words": []} for a, _ in wanted]
 
     def ask(cfg, prompt, vod_id):
         prompts.append(prompt)
@@ -106,6 +106,10 @@ def test_a_clipped_moment_is_transcribed_and_in_the_prompt(cfg, tmp_paths, monke
     clipped, prompt = run("2", viewer_clips=[clip(3000, title="wow")])
     assert any(a <= 3000 and b >= 3030 for a, b in clipped)
     assert "[00:50:00 " in prompt and '"wow"' in prompt
+    assert "at 2940" in prompt
+    # Again from the stored transcript: the moment still comes with its words, a new one is left out
+    _, again = run("2", viewer_clips=[clip(3000, title="wow"), clip(2000, title="late")])
+    assert "at 2940" in again and '"wow"' in again and '"late"' not in again
     assert run("3", viewer_clips=[]) == plain
     off = {**cfg.get("prompt", {}), "viewer_clips": False}
     assert run("4", viewer_clips=[clip(3000)], prompt=off) == plain
