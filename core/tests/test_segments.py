@@ -1,6 +1,7 @@
 """Segments with a layout each from the editor (#306)."""
 
 import json
+import shutil
 from pathlib import Path
 
 import jsonschema
@@ -138,6 +139,7 @@ def test_crops_become_even_pixels_of_the_source(cfg):
     assert full["params"] == {"x": 656, "w": 608}
 
 
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not on PATH")
 def test_three_layouts_render_through_ffmpeg(cfg, tmp_path, tmp_paths, monkeypatch):
     from vod2clips_core.util import ffmpeg, run
 

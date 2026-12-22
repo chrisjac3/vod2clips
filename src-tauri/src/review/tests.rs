@@ -440,6 +440,20 @@ fn segments_are_stored_and_give_the_times() {
 }
 
 #[test]
+fn the_shortest_gap_is_a_cut_in_segments_and_removed() {
+    // In floating point the difference is just below 0.2.
+    let (a, b) = (23.0, 23.2);
+    assert!(b - a < 0.2);
+    let dir = vod_dir();
+    let mut clips = load(dir.path()).unwrap();
+    clips[1].segments = vec![segment(20.0, a, Some(Layout::Blur)), segment(b, 30.0, None)];
+    save(dir.path(), &clips).unwrap();
+    let raw = &stored(dir.path())[1];
+    assert_eq!(raw["removed"], json!([[a, b]]));
+    assert_eq!(raw["segments"].as_array().unwrap().len(), 2);
+}
+
+#[test]
 fn times_edited_without_the_segments_win() {
     let dir = vod_dir();
     let mut clips = load(dir.path()).unwrap();

@@ -459,7 +459,7 @@ fn removed_in(ranges: &[[f64; 2]], start: f64, end: f64) -> Vec<[f64; 2]> {
     let mut inside: Vec<[f64; 2]> = ranges
         .iter()
         .map(|[a, b]| [round2(a.max(start)), round2(b.min(end))])
-        .filter(|[a, b]| b - a >= MIN_REMOVED_SECONDS)
+        .filter(|[a, b]| b - a >= MIN_REMOVED_SECONDS - 1e-6) // 0.29 - 0.09 is just below 0.2
         .collect();
     inside.sort_by(|x, y| x[0].total_cmp(&y[0]));
     let mut out: Vec<[f64; 2]> = Vec::new();
