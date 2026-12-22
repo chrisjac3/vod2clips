@@ -157,6 +157,12 @@ pub struct ReviewClip {
     /// follows the seam.
     #[serde(default)]
     pub hook_y: Option<i32>,
+    /// When the hook shows (#313), in seconds of the finished clip; `None` is the clip's own
+    /// start or end.
+    #[serde(default)]
+    pub hook_start: Option<f64>,
+    #[serde(default)]
+    pub hook_end: Option<f64>,
     /// Centre of the subtitles moved by hand (#225); `None` takes `subtitles.y`.
     #[serde(default)]
     pub subtitle_y: Option<i32>,
@@ -304,6 +310,15 @@ fn validate(c: &ReviewClip) -> Result<(), String> {
     {
         return Err(format!("a height must be between 0 and {FRAME_HEIGHT}"));
     }
+    let hook_start = c.hook_start.unwrap_or(0.0);
+    let hook_end = c.hook_end.unwrap_or(f64::MAX);
+    if !hook_start.is_finite()
+        || !hook_end.is_finite()
+        || hook_start < 0.0
+        || round2(hook_end) <= round2(hook_start)
+    {
+        return Err("the hook must end after it starts".into());
+    }
     if c.removed
         .iter()
         .any(|[a, b]| !a.is_finite() || !b.is_finite() || b <= a)
@@ -354,6 +369,12 @@ fn apply(obj: &mut Map<String, Value>, c: &ReviewClip, transcript: &[Word]) {
     for (key, value) in [("hook_y", c.hook_y), ("subtitle_y", c.subtitle_y)] {
         match value {
             Some(y) => obj.insert(key.into(), json!(y)),
+            None => obj.remove(key),
+        };
+    }
+    for (key, value) in [("hook_start", c.hook_start), ("hook_end", c.hook_end)] {
+        match value {
+            Some(t) => obj.insert(key.into(), json!(round2(t))),
             None => obj.remove(key),
         };
     }
@@ -438,6 +459,8 @@ fn from_json(c: &Value, transcript: &[Word]) -> Result<ReviewClip, String> {
         cut_seconds: num("cut_seconds"),
         discarded: c.get("discarded").and_then(Value::as_bool) == Some(true),
         hook_y: int("hook_y"),
+        hook_start: num("hook_start"),
+        hook_end: num("hook_end"),
         subtitle_y: int("subtitle_y"),
         removed: ranges_of(c, "removed"),
         pause_cuts: ranges_of(c, "pause_cuts"),

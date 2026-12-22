@@ -514,6 +514,9 @@ export type ReviewClip = {
   layout_plan?: PlanSegment[];
   /** Centre of the hook moved by hand (#225), in px of the 1920 px frame; null follows the seam. */
   hook_y?: number | null;
+  /** When the hook shows (#313), in seconds of the finished clip; null is its start or end. */
+  hook_start?: number | null;
+  hook_end?: number | null;
   /** Centre of the subtitles moved by hand (#225); null takes `subtitles.y`. */
   subtitle_y?: number | null;
 };

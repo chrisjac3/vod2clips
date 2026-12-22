@@ -86,6 +86,16 @@
       "minimum": 0,
       "maximum": 1920
     },
+    "hook_start": {
+      "type": "number",
+      "minimum": 0,
+      "description": "When the hook appears, in seconds of the finished clip; without it, at the start"
+    },
+    "hook_end": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "When the hook goes, in seconds of the finished clip; without it, at the end"
+    },
     "subtitle_y": {
       "type": "integer",
       "minimum": 0,

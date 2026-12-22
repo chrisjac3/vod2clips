@@ -226,3 +226,29 @@ def test_forced_encoder_that_fails_raises(monkeypatch):
             render.video_codec("amf")
     finally:
         render.video_codec.cache_clear()
+
+
+def test_the_hook_shows_only_in_its_times(cfg, tmp_paths):
+    """#313: ``hook_start`` and ``hook_end`` cut the hook, not the layout; without them nothing changes."""
+    segments = [
+        {"start": 0.0, "end": 2.0, "layout": "blur", "params": {}},
+        {"start": 2.0, "end": 9.0, "layout": "split", "params": {"x": 0, "y": 0, "w": 400, "h": 300}},
+    ]
+    assert render.hook_segments(CLIP, segments) is segments
+    shown = render.hook_segments({**CLIP, "hook_end": 3}, segments)
+    assert [(s["start"], s["end"], s["layout"]) for s in shown] == [(0.0, 2.0, "blur"), (2.0, 3.0, "split")]
+    assert [s["layout"] for s in render.hook_segments({"hook_start": 2}, segments)] == ["split"]
+    assert render.hook_segments({"hook_start": 20}, segments) == []
+
+    whole = render.build_video_filter(segments, cfg, 1)
+    assert whole == render.build_video_filter(segments, cfg, 1, hook_segs=segments)
+    graph = render.build_video_filter(segments, cfg, 1, hook_segs=shown)
+    assert "between(t,2.000,3.000)" in graph and "between(t,2.000,9.000)" not in graph
+    assert "[1:v]" not in render.build_video_filter(segments, cfg, 1, hook_segs=[])
+
+    ass = render.build_ass([], {**CLIP, "hook": "Hi", "hook_start": 1, "hook_end": 3}, segments, cfg)
+    titles = [line for line in ass.splitlines() if ",Title," in line and line.startswith("Dialogue")]
+    assert [line.split(",")[1:3] for line in titles] == [
+        ["0:00:01.00", "0:00:02.00"],
+        ["0:00:02.00", "0:00:03.00"],
+    ]

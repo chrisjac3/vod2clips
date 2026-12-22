@@ -1054,6 +1054,42 @@ describe('clips gallery', () => {
     expect((saved[0] as Record<string, unknown>[])[0]).toMatchObject({ words_edited: true });
   });
 
+  it('shows the hook only for part of the clip (#313)', async () => {
+    const user = userEvent.setup();
+    const saved: unknown[] = [];
+    commands.set('review_load', () => [{ start: 3725, end: 3755, hook: 'Hook 1', words: [] }]);
+    commands.set('review_save', (args) => saved.push(args?.['clips']));
+    commands.set('jobs_render_clips', () => null);
+    render(App);
+    await user.click(await screen.findByRole('button', { name: 'Edit “Clip title 1”' }));
+    const edit = screen.getByRole('region', { name: 'Edit and render again' });
+    const monitor = within(edit).getByRole('group', { name: 'Live preview of the edited clip' });
+    const hook = () => within(monitor).queryByRole('group', { name: 'Hook preview' });
+    const start = await within(edit).findByRole('slider', { name: 'Start of the hook' });
+    expect(hook()).not.toBeNull();
+    start.focus();
+    await user.keyboard('{Shift>}{ArrowRight}{ArrowRight}{/Shift}');
+    expect(start).toHaveAttribute('aria-valuenow', '2');
+    expect(hook()).toBeNull(); // the playhead is at the start
+    within(edit)
+      .getByRole('button', { name: /^Hook from/ })
+      .focus();
+    await user.keyboard('{Shift>}{ArrowLeft}{/Shift}');
+    expect(start).toHaveAttribute('aria-valuenow', '1');
+    await user.click(within(edit).getByRole('button', { name: 'Render again' }));
+    expect(await within(edit).findByRole('status')).toHaveTextContent('Queued.');
+    expect((saved[0] as Record<string, unknown>[])[0]).toMatchObject({
+      hook_start: 1,
+      hook_end: 29,
+    });
+
+    await openTab(user, 'Text');
+    await user.click(
+      within(edit).getByRole('button', { name: 'Show the hook for the whole clip' }),
+    );
+    expect(hook()).not.toBeNull();
+  });
+
   it('drags the start and end of a clip on the timeline and moves them with the keys (#172)', async () => {
     const user = userEvent.setup();
     commands.set('settings_load', () => ({
@@ -1247,7 +1283,7 @@ describe('clips gallery', () => {
     commands.set('jobs_render_clips', (args) => rendered.push([args?.['vodId'], args?.['clips']]));
     render(App);
     await user.click(await screen.findByRole('button', { name: 'Edit “Clip title 1”' }));
-    expect(screen.getByText('Hook 1')).toBeInTheDocument();
+    expect(screen.getByText('Hook 1', { selector: 'dd' })).toBeInTheDocument();
     expect(screen.getByText('Twitch clip')).toBeInTheDocument();
     expect(screen.getByText('31 s', { selector: 'dd' })).toBeInTheDocument();
     expect(screen.queryByText('In the VOD')).toBeNull();

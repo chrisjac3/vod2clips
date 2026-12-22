@@ -65,3 +65,10 @@ def test_heights_moved_by_hand_go_to_resolve(tmp_paths, cfg):
     items = resolve_export._hook_items({"hook": "Hi", "hook_y": 480}, segs, cfg)
     assert [i["y"] for i in items] == [0.75, 0.75]
     assert resolve_export._style(cfg, {"subtitle_y": 960})["subs"]["y"] == 0.5
+
+
+def test_the_hook_keeps_its_times_in_the_package(cfg, tmp_paths):
+    """#313: the hook's Text+ title shows only from ``hook_start`` to ``hook_end``."""
+    segs = [{"start": 0.0, "end": 10.0, "layout": "blur", "params": {}}]
+    items = resolve_export._hook_items({"hook": "Hi", "hook_start": 1, "hook_end": 3}, segs, cfg)
+    assert [(i["start"], i["end"]) for i in items] == [(1.0, 3.0)]

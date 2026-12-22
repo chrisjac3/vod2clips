@@ -27,8 +27,10 @@
   import ClipMonitor from './ClipMonitor.svelte';
   import ClipTab from './ClipTab.svelte';
   import { EditHistory } from './edit/history';
+  import { hookShows, type HookTimes } from './edit/hook';
   import { plannedCuts } from './edit/plan';
   import { fromStored, toStored, type LookStep } from './edit/segments';
+  import { duration, pieces, toOutput } from './edit/time';
   import LayoutTab from './LayoutTab.svelte';
   import ShortcutsDialog from './ShortcutsDialog.svelte';
   import TextOverlay from './TextOverlay.svelte';
@@ -84,6 +86,12 @@
   let selected = $state<number[]>([]);
   /** Centres of hook and subtitles moved by hand (#225); null takes the settings. */
   let hookY = $state<number | null>(null);
+  /** When the hook shows (#313), in seconds of the output. */
+  let hookTimes = $state<HookTimes>({ start: null, end: null });
+  const storedHook = (): HookTimes => ({
+    start: stored?.hook_start ?? null,
+    end: stored?.hook_end ?? null,
+  });
   let subtitleY = $state<number | null>(null);
   // svelte-ignore state_referenced_locally
   let hook = $state(clip.hook);
@@ -132,6 +140,7 @@
       removed = $state.snapshot(stored?.removed ?? []) as [number, number][];
       ({ splits, looks } = storedCuts());
       hookY = stored?.hook_y ?? null;
+      hookTimes = storedHook();
       subtitleY = stored?.subtitle_y ?? null;
       music = { name: stored?.music ?? '', none: !!stored?.no_music };
       musicLufs = stored?.music_lufs ?? null;
@@ -154,6 +163,7 @@
     text,
     timed,
     hookY,
+    hookTimes,
     subtitleY,
     music,
     musicLufs,
@@ -210,6 +220,7 @@
       text,
       timed,
       hookY,
+      hookTimes,
       subtitleY,
       music,
       musicLufs,
@@ -321,8 +332,14 @@
     if (!on || !stored || stored.cuts_decided) return [];
     return plannedCuts(stored.pause_cuts ?? [], stored, start, end);
   });
+  /** What the output plays, and how far into it the playhead is. */
+  const kept = $derived(pieces(start, end, [...cutsInside, ...pauseCuts]));
+  const hookNow = $derived(hookShows(hookTimes, toOutput(kept, playhead)));
   const heightsChanged = $derived(
     !!stored && (hookY !== (stored.hook_y ?? null) || subtitleY !== (stored.subtitle_y ?? null)),
+  );
+  const hookChanged = $derived(
+    !!stored && JSON.stringify(hookTimes) !== JSON.stringify(storedHook()),
   );
   const removedChanged = $derived(
     !!stored && JSON.stringify(cutsInside) !== JSON.stringify(stored.removed ?? []),
@@ -337,6 +354,7 @@
       sfxChanged ||
       removedChanged ||
       looksChanged ||
+      hookChanged ||
       heightsChanged,
   );
   /** The edits as text, to tell whether they are the ones already queued. */
@@ -352,6 +370,7 @@
       cutsInside,
       looks,
       hookY,
+      hookTimes,
       subtitleY,
     ]),
   );
@@ -371,6 +390,7 @@
     if (limits?.min && sourceEnd === undefined && length < limits.min)
       return t('clips.trim.short', { min: limits.min });
     if (effects.some((s) => s.at >= length)) return t('clips.trim.sfx_outside');
+    if ((hookTimes.start ?? 0) >= duration(kept)) return t('clips.hook.outside');
     return '';
   });
   /** Longer than the automatic selection's limit is allowed by hand (#227): only a note. */
@@ -417,6 +437,10 @@
       if (heightsChanged) {
         c.hook_y = hookY;
         c.subtitle_y = subtitleY;
+      }
+      if (hookChanged) {
+        c.hook_start = hookTimes.start;
+        c.hook_end = hookTimes.end;
       }
       if (removedChanged) c.removed = $state.snapshot(cutsInside) as [number, number][];
       // Without a chosen layout the times say it all (#306)
@@ -471,7 +495,7 @@
     >
       <TextOverlay
         {pipeline}
-        hook={hook.trim()}
+        hook={hookNow ? hook.trim() : ''}
         subtitle={wordsText(liveChunk ?? placedChunk)}
         faded={!liveChunk}
         bind:hookY
@@ -541,6 +565,7 @@
             removed = $state.snapshot(stored?.removed ?? []) as [number, number][];
             ({ splits, looks } = storedCuts());
             hookY = stored?.hook_y ?? null;
+            hookTimes = storedHook();
             subtitleY = stored?.subtitle_y ?? null;
           }}
         >
@@ -569,6 +594,10 @@
       original={clip}
       length={sourceEnd}
       invalid={!!problem}
+      hook={stored && title['enabled'] !== false ? hook.trim() : ''}
+      {hookTimes}
+      onhook={(times) => (hookTimes = times)}
+      {kept}
       {chunks}
       onwords={useWords}
       onopen={openWord}
@@ -642,6 +671,7 @@
           bind:text
           bind:timed
           bind:hookY
+          bind:hookTimes
           bind:subtitleY
           bind:playhead
           {start}

@@ -360,6 +360,27 @@ fn heights_moved_by_hand_are_kept_and_reset() {
 }
 
 #[test]
+fn hook_times_are_kept_reset_and_checked() {
+    let dir = vod_dir();
+    let mut clips = load(dir.path()).unwrap();
+    assert_eq!((clips[0].hook_start, clips[0].hook_end), (None, None));
+    save(dir.path(), &clips).unwrap();
+    assert!(stored(dir.path())[0].get("hook_end").is_none());
+    clips[0].hook_end = Some(3.004);
+    save(dir.path(), &clips).unwrap();
+    assert_eq!(stored(dir.path())[0]["hook_end"], json!(3.0));
+    let mut clips = load(dir.path()).unwrap();
+    assert_eq!((clips[0].hook_start, clips[0].hook_end), (None, Some(3.0)));
+    clips[0].hook_start = Some(3.0);
+    assert!(save(dir.path(), &clips).unwrap_err().contains("hook"));
+    clips[0].hook_start = Some(-1.0);
+    assert!(save(dir.path(), &clips).unwrap_err().contains("hook"));
+    (clips[0].hook_start, clips[0].hook_end) = (None, None);
+    save(dir.path(), &clips).unwrap();
+    assert!(stored(dir.path())[0].get("hook_end").is_none());
+}
+
+#[test]
 fn downloader_error_names_the_innermost_exception() {
     // TwitchDownloaderCLI 1.56.6 when it cannot start ffmpeg (#319), shortened.
     let crash = "[STATUS] - Fetching Video Info [1/4]\n\n\
