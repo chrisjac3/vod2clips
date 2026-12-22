@@ -14,6 +14,7 @@
   import { fit, maxZoom, tickLabel, tickStep, ticksIn, visible, zoomScroll } from './edit/view';
   import {
     FRAME,
+    looksOf,
     MIN_SEGMENT,
     remove,
     segments,
@@ -22,6 +23,7 @@
     snap,
     split,
     trim,
+    type LookStep,
     type SegmentEdit,
   } from './edit/segments';
 
@@ -30,6 +32,8 @@
     end = $bindable(),
     removed = $bindable([]),
     splits = $bindable([]),
+    looks = $bindable([]),
+    selected = $bindable([]),
     marks = [],
     original,
     length,
@@ -48,6 +52,10 @@
     removed?: [number, number][];
     /** Split points without a gap (#301). */
     splits?: number[];
+    /** The layouts chosen for the segments (#309). */
+    looks?: LookStep[];
+    /** Selected segments, by index; a change of their number clears it. */
+    selected?: number[];
     /** Word starts and ends, in VOD seconds: edges snap to them. */
     marks?: number[];
     /** The rendered clip; the strip shows `PAD` seconds of the VOD on each side of it. */
@@ -166,15 +174,16 @@
   });
 
   // The clip as segments (#301): split, select, delete, trim; stored as start, end and cuts.
-  const model = $derived<SegmentEdit>({ start, end, removed, splits });
+  const model = $derived<SegmentEdit>({ start, end, removed, splits, looks });
   const segs = $derived(segments(model));
   function apply(e: SegmentEdit) {
     ({ start, end, removed, splits } = e);
+    looks = e.looks ?? [];
   }
-  /** Selected segments, by index; a change of the segments clears it. */
-  let selected = $state<number[]>([]);
+  const segLooks = $derived(looksOf(model));
+  const count = $derived(segs.length);
   $effect(() => {
-    void segs.length;
+    void count;
     selected = [];
   });
   const HATCH =
@@ -474,6 +483,7 @@
           {/each}
           {#each segs as [a, b], i (i)}
             {@const on = selected.includes(i)}
+            {@const layout = segLooks[i]?.layout}
             <button
               type="button"
               aria-pressed={on}
@@ -481,7 +491,7 @@
                 n: i + 1,
                 from: formatTime(a),
                 to: formatTime(b),
-              })}
+              }) + (layout ? `, ${t(`clips.layout.${layout}`)}` : '')}
               class="absolute inset-y-1 rounded border-2 outline-offset-2 {invalid
                 ? 'bg-danger/40'
                 : 'bg-accent/40'} {on ? 'border-fg' : 'border-transparent'}"
@@ -489,7 +499,16 @@
               style:width="{pct(b) - pct(a)}%"
               onpointerdown={(e) => e.stopPropagation()}
               onclick={(e) => select(i, e.shiftKey)}
-            ></button>
+            >
+              <!-- The layout band (#309) -->
+              {#if layout}
+                <span
+                  class="bg-bg/80 text-fg absolute inset-x-0 bottom-0 truncate px-1 text-left text-[9px] leading-3"
+                >
+                  {t(`clips.layout.${layout}`)}
+                </span>
+              {/if}
+            </button>
             {#each [0, 1] as const as side (side)}
               {@const h = edge(i, side)}
               <div

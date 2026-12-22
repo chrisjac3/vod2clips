@@ -28,6 +28,8 @@
   import ClipTab from './ClipTab.svelte';
   import { EditHistory } from './edit/history';
   import { plannedCuts } from './edit/plan';
+  import { fromStored, toStored, type LookStep } from './edit/segments';
+  import LayoutTab from './LayoutTab.svelte';
   import ShortcutsDialog from './ShortcutsDialog.svelte';
   import TextOverlay from './TextOverlay.svelte';
   import TextTab from './TextTab.svelte';
@@ -46,12 +48,14 @@
     details?: Snippet;
   } = $props();
 
-  const TABS = ['clip', 'text', 'audio'] as const;
+  const TABS = ['clip', 'layout', 'text', 'audio'] as const;
   type Tab = (typeof TABS)[number];
   let tab = $state<Tab>('clip');
+  /** Layout and audio need the clip's selection. */
+  const offered = (x: Tab) => !!stored || (x !== 'audio' && x !== 'layout');
   /** Arrow keys move between the tabs, as in a tab list. */
   function tabKey(e: KeyboardEvent) {
-    const shown: readonly Tab[] = stored ? TABS : TABS.filter((x) => x !== 'audio');
+    const shown = TABS.filter(offered);
     const by = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
     if (!by) return;
     e.preventDefault();
@@ -71,8 +75,12 @@
   let stored = $state<ReviewClip | null>(null);
   /** Ranges cut out by hand (#261); start as stored. */
   let removed = $state<[number, number][]>([]);
-  /** Split points on the timeline (#301); only while the editor is open. */
+  /** Split points on the timeline (#301); stored only where the layout changes. */
   let splits = $state<number[]>([]);
+  /** The layouts chosen for the segments (#309); start as stored. */
+  let looks = $state<LookStep[]>([]);
+  /** The segments selected on the timeline. */
+  let selected = $state<number[]>([]);
   /** Centres of hook and subtitles moved by hand (#225); null takes the settings. */
   let hookY = $state<number | null>(null);
   let subtitleY = $state<number | null>(null);
@@ -95,6 +103,8 @@
   let paths = $state<Record<string, string>>({});
   /** The sound effects as edited here (#223); start as stored. */
   let effects = $state<ReviewClip['sfx']>([]);
+
+  const storedCuts = () => fromStored($state.snapshot(stored?.segments ?? []));
 
   onMount(async () => {
     void previewFonts.refresh();
@@ -119,7 +129,7 @@
       stored = (await reviewApi.load(clip.vod_id))[clip.index - 1] ?? null;
       useWords(stored?.words ?? []);
       removed = $state.snapshot(stored?.removed ?? []) as [number, number][];
-      splits = [];
+      ({ splits, looks } = storedCuts());
       hookY = stored?.hook_y ?? null;
       subtitleY = stored?.subtitle_y ?? null;
       music = { name: stored?.music ?? '', none: !!stored?.no_music };
@@ -138,6 +148,7 @@
     end,
     removed,
     splits,
+    looks,
     hook,
     text,
     timed,
@@ -193,6 +204,7 @@
       end,
       removed,
       splits,
+      looks,
       hook,
       text,
       timed,
@@ -314,6 +326,7 @@
   const removedChanged = $derived(
     !!stored && JSON.stringify(cutsInside) !== JSON.stringify(stored.removed ?? []),
   );
+  const looksChanged = $derived(JSON.stringify(looks) !== JSON.stringify(storedCuts().looks));
   const changed = $derived(
     start !== clip.start ||
       end !== clip.end ||
@@ -322,6 +335,7 @@
       musicChanged ||
       sfxChanged ||
       removedChanged ||
+      looksChanged ||
       heightsChanged,
   );
   /** The edits as text, to tell whether they are the ones already queued. */
@@ -335,6 +349,7 @@
       musicLufs,
       effects,
       cutsInside,
+      looks,
       hookY,
       subtitleY,
     ]),
@@ -395,6 +410,9 @@
         c.subtitle_y = subtitleY;
       }
       if (removedChanged) c.removed = $state.snapshot(cutsInside) as [number, number][];
+      // Without a chosen layout the times say it all (#306)
+      c.segments =
+        looks.length || c.cuts_decided ? toStored({ start, end, removed, splits, looks }) : [];
       await reviewApi.save(clip.vod_id, clips);
       await vodsApi.renderClips(clip.vod_id, [clip.index]);
       queued = sent;
@@ -434,6 +452,7 @@
       {end}
       cuts={[...cutsInside, ...pauseCuts]}
       plan={stored?.layout_plan ?? []}
+      {looks}
       range={{ from: Math.max(0, clip.start - 30), to: sourceEnd ?? clip.end + 30 }}
       {pipeline}
       music={music.none ? null : (paths[music.name] ?? null)}
@@ -511,7 +530,7 @@
             hook = clip.hook;
             useWords(stored?.words ?? []);
             removed = $state.snapshot(stored?.removed ?? []) as [number, number][];
-            splits = [];
+            ({ splits, looks } = storedCuts());
             hookY = stored?.hook_y ?? null;
             subtitleY = stored?.subtitle_y ?? null;
           }}
@@ -534,6 +553,8 @@
       bind:end
       bind:removed
       bind:splits
+      bind:looks
+      bind:selected
       bind:playhead
       marks={words.flatMap((w) => [w.start, w.end])}
       original={clip}
@@ -561,7 +582,7 @@
       onkeydown={tabKey}
     >
       {#each TABS as name (name)}
-        {#if name !== 'audio' || stored}
+        {#if offered(name)}
           <button
             type="button"
             role="tab"
@@ -587,6 +608,14 @@
     >
       {#if tab === 'clip'}
         <ClipTab bind:start bind:end twitchClip={sourceEnd !== undefined} {details} />
+      {:else if tab === 'layout'}
+        <LayoutTab
+          edit={{ start, end, removed, splits, looks }}
+          bind:looks
+          {selected}
+          {playhead}
+          plan={stored?.layout_plan ?? []}
+        />
       {:else if tab === 'text'}
         <TextTab
           bind:hook

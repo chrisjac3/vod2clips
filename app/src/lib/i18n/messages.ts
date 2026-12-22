@@ -419,6 +419,16 @@ export const en = {
   'clips.edit.word_end': 'End of “{word}”',
   'clips.edit.tabs': 'Editor panels',
   'clips.edit.tab.clip': 'Clip',
+  'clips.edit.tab.layout': 'Layout',
+  'clips.layout.auto': 'Automatic',
+  'clips.layout.split': 'Facecam + game',
+  'clips.layout.fullcam': 'Full camera',
+  'clips.layout.blur': 'Blurred background',
+  'clips.layout.crop': 'Crop',
+  'clips.layout.segment': 'Layout of segment {n}',
+  'clips.layout.segments': 'Layout of segments {n}',
+  'clips.layout.help':
+    'Applies to the segments selected on the timeline (Shift+click for more), otherwise to the one at the playhead. Split the clip to change the layout partway.',
   'clips.edit.tab.text': 'Text',
   'clips.edit.tab.audio': 'Audio',
   'clips.trim.drag':
@@ -1423,6 +1433,16 @@ export const de: Messages = {
   'clips.edit.word_end': 'Ende von „{word}“',
   'clips.edit.tabs': 'Bereiche des Editors',
   'clips.edit.tab.clip': 'Clip',
+  'clips.edit.tab.layout': 'Layout',
+  'clips.layout.auto': 'Automatisch',
+  'clips.layout.split': 'Facecam + Spiel',
+  'clips.layout.fullcam': 'Volle Kamera',
+  'clips.layout.blur': 'Unscharfer Hintergrund',
+  'clips.layout.crop': 'Ausschnitt',
+  'clips.layout.segment': 'Layout von Segment {n}',
+  'clips.layout.segments': 'Layout der Segmente {n}',
+  'clips.layout.help':
+    'Gilt für die auf der Timeline ausgewählten Segmente (mehrere mit Umschalt+Klick), sonst für das an der Abspielposition. Teile den Clip, um das Layout mittendrin zu wechseln.',
   'clips.edit.tab.text': 'Text',
   'clips.edit.tab.audio': 'Audio',
   'clips.trim.drag':
