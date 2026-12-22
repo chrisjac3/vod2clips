@@ -4,6 +4,7 @@
   // default height.
   import type { ReviewWord } from '../api';
   import { t } from '../i18n/index.svelte';
+  import type { HookTimes } from './edit/hook';
   import { moveWord, wordsText } from '../vods/review';
 
   let {
@@ -11,6 +12,7 @@
     text = $bindable(),
     timed = $bindable(),
     hookY = $bindable(),
+    hookTimes = $bindable(),
     subtitleY = $bindable(),
     playhead = $bindable(),
     start,
@@ -28,6 +30,8 @@
     timed: ReviewWord[];
     /** Centres moved by hand (#225); null takes the settings. */
     hookY: number | null;
+    /** When the hook shows (#313); set on the timeline. */
+    hookTimes: HookTimes;
     subtitleY: number | null;
     /** VOD seconds. */
     playhead: number;
@@ -128,6 +132,15 @@
     {#if hookY !== null}
       <button type="button" class="btn-secondary px-2 text-xs" onclick={() => (hookY = null)}>
         {t('clips.edit.hook_height_reset')}
+      </button>
+    {/if}
+    {#if hookTimes.start !== null || hookTimes.end !== null}
+      <button
+        type="button"
+        class="btn-secondary px-2 text-xs"
+        onclick={() => (hookTimes = { start: null, end: null })}
+      >
+        {t('clips.hook.whole')}
       </button>
     {/if}
     {#if subtitleY !== null}

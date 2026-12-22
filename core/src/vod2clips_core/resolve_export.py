@@ -114,7 +114,7 @@ def _hook_items(clip: dict, segments: list[dict], cfg: dict) -> list[dict]:
     gap, half_h = tcfg.get("gap", 18), tcfg.get("size", 80) * 0.75
     moved = render.hook_y(clip)
     items = []
-    for s in segments:
+    for s in render.hook_segments(clip, segments):
         if moved is not None:  # moved by hand (#225)
             items.append({"start": s["start"], "end": s["end"], "text": text, "y": 1 - moved / render.H})
             continue

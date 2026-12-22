@@ -274,6 +274,22 @@ def hook_y(clip: dict) -> int | None:
     return int(own) if own is not None else None
 
 
+def hook_segments(clip: dict, segments: list[dict]) -> list[dict]:
+    """The parts of ``segments`` that show the hook (#313): all, or those in ``hook_start``–``hook_end``.
+
+    The times count from the start of the finished clip, like the segments.
+    """
+    first, last = clip.get("hook_start"), clip.get("hook_end")
+    if first is None and last is None:
+        return segments
+    a = float(first or 0)
+    cut = [
+        {**s, "start": max(s["start"], a), "end": s["end"] if last is None else min(s["end"], float(last))}
+        for s in segments
+    ]
+    return [s for s in cut if s["end"] - s["start"] > 0.01]
+
+
 def subtitle_y(clip: dict, cfg: dict) -> int:
     """Centre of the subtitles: moved by hand for this clip (#225), else ``subtitles.y``."""
     own = clip.get("subtitle_y")
@@ -325,9 +341,9 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     lines = []
     title = _clean(clip.get("overlay") or clip.get("hook") or "", False).upper()
     if title and tcfg.get("enabled", True) and ass_title:
-        # The title stays for the whole clip, at the seam between camera and game
+        # At the seam between camera and game, for the whole clip unless it has times (#313)
         moved = hook_y(clip)
-        for seg in segments:
+        for seg in hook_segments(clip, segments):
             y = moved if moved is not None else _title_y(seg["layout"], cfg)
             lines.append(
                 f"Dialogue: 1,{_ass_time(seg['start'])},{_ass_time(seg['end'])},Title,,0,0,0,,"
@@ -417,8 +433,12 @@ def build_video_filter(
     logo_input: int | None = None,
     logo: "Logo | None" = None,
     hook_center: int | None = None,
+    hook_segs: list[dict] | None = None,
 ) -> str:
-    """One filter graph: layout per segment, the logo (#221), the title next to it, subtitles."""
+    """One filter graph: layout per segment, the logo (#221), the title next to it, subtitles.
+
+    ``hook_segs`` is when the title shows (:func:`hook_segments`), by default all the time.
+    """
     n = len(segments)
     if n == 1:
         s = segments[0]
@@ -431,9 +451,9 @@ def build_video_filter(
         parts.append("".join(f"[s{k}]" for k in range(n)) + f"concat=n={n}:v=1:a=0[base]")
     cur = "base"
 
-    def overlay_per_segment(src: str, prefix: str, y_expr, only=None, x_expr="(W-w)/2") -> None:
+    def overlay_per_segment(src: str, prefix: str, y_expr, only=None, x_expr="(W-w)/2", of=segments) -> None:
         nonlocal cur
-        segs = [(k, s) for k, s in enumerate(segments) if only is None or only(s)]
+        segs = [(k, s) for k, s in enumerate(of) if only is None or only(s)]
         if not segs:
             return
         if len(segs) > 1:
@@ -459,9 +479,10 @@ def build_video_filter(
             src, "br", lambda s: logo.y(seam(s)), lambda s: logo.shown(s["layout"]), logo.x_expr
         )
     tin = f"{title_input}:v"
+    titled = segments if hook_segs is None else hook_segs
     if title_input is not None and hook_center is not None:
         # Moved by hand (#225): the same height in every layout
-        overlay_per_segment(tin, "tt", lambda s: f"{hook_center}-h/2")
+        overlay_per_segment(tin, "tt", lambda s: f"{hook_center}-h/2", of=titled)
     elif title_input is not None:
         tcfg = cfg.get("title_overlay", {})
         gap = tcfg.get("gap", 18)
@@ -471,9 +492,9 @@ def build_video_filter(
             return logo.hook_edge(s["layout"], seam(s), gap, below) if with_logo else seam(s)
 
         if below:
-            overlay_per_segment(tin, "tt", lambda s: edge(s) + gap)
+            overlay_per_segment(tin, "tt", lambda s: edge(s) + gap, of=titled)
         else:
-            overlay_per_segment(tin, "tt", lambda s: f"{edge(s) - gap}-h")
+            overlay_per_segment(tin, "tt", lambda s: f"{edge(s) - gap}-h", of=titled)
     parts.append(f"[{cur}]subtitles=subs.ass[v]")
     return ";".join(parts)
 
@@ -595,9 +616,15 @@ def render_clip(
     if logo:
         inputs += ["-i", logo.path.resolve()]
         logo_in, idx = idx, idx + 1
-    vf = build_video_filter(segments, cfg, title_in, logo_in, logo, hook_center=hook_y(clip)).replace(
-        "subtitles=subs.ass", "subtitles=subs.ass:fontsdir=fonts"
-    )
+    vf = build_video_filter(
+        segments,
+        cfg,
+        title_in,
+        logo_in,
+        logo,
+        hook_center=hook_y(clip),
+        hook_segs=hook_segments(clip, segments),
+    ).replace("subtitles=subs.ass", "subtitles=subs.ass:fontsdir=fonts")
 
     loud = "loudnorm=I=-14:TP=-1.5:LRA=11" if cfg.get("loudnorm", True) else "anull"
     graph = vf + f";[0:a:0]{FMT}{denoise_filter(cfg, workdir)},{loud},alimiter=limit=0.95[aclip]"

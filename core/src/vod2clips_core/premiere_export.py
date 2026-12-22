@@ -72,7 +72,7 @@ def hook_pictures(clip: dict, segments: list[dict], cfg: dict, pkg: Path) -> lis
     moved = render.hook_y(clip)
     files: dict[int, Path] = {}
     items = []
-    for s in segments:
+    for s in render.hook_segments(clip, segments):
         seam = render.seam_y(s["layout"], cfg)
         edge = logo.hook_edge(s["layout"], seam, gap, below) if logo else seam
         y = edge + gap if below else edge - gap - box.height

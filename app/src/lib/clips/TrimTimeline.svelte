@@ -9,7 +9,10 @@
   import { t } from '../i18n/index.svelte';
   import { formatTime } from '../vods/review';
   import { capturePointer } from '../pointer';
+  import HookTrack from './HookTrack.svelte';
   import SubtitleTrack from './SubtitleTrack.svelte';
+  import type { HookTimes } from './edit/hook';
+  import type { Piece } from './edit/time';
   import { wavePath, type Waveform } from './edit/waveform';
   import { grabFrame, ThumbMaker, thumbStep, thumbTimes } from './edit/thumbs';
   import { untrack } from 'svelte';
@@ -42,6 +45,10 @@
     length,
     invalid = false,
     playhead = $bindable(),
+    hook = '',
+    hookTimes = { start: null, end: null },
+    onhook = () => {},
+    kept = [],
     chunks = [],
     onwords = () => {},
     onopen = () => {},
@@ -71,6 +78,12 @@
     invalid?: boolean;
     /** VOD seconds. */
     playhead: number;
+    /** The hook's text; empty shows none on its track (#313). */
+    hook?: string;
+    hookTimes?: HookTimes;
+    onhook?: (times: HookTimes) => void;
+    /** The parts of the VOD the output plays: without the cuts and planned pause cuts. */
+    kept?: Piece[];
     /** The words by the part of the subtitles they are shown in. */
     chunks?: ReviewWord[][];
     /** The words with a time moved on the subtitle track (#312). */
@@ -424,6 +437,9 @@
         V1 · {t('clips.timeline.video')}
       </div>
       <div class="border-line flex h-6 items-center border-b px-2">
+        T2 · {t('clips.timeline.hook')}
+      </div>
+      <div class="border-line flex h-6 items-center border-b px-2">
         T1 · {t('clips.timeline.text')}
       </div>
       <div class="border-line flex h-6 items-center border-b px-2">
@@ -542,6 +558,16 @@
             {/each}
           {/each}
         </div>
+        <HookTrack
+          text={hook}
+          times={hookTimes}
+          {kept}
+          targets={[playhead, ...segs.flat(), ...marks]}
+          {tolerance}
+          {pct}
+          {at}
+          ontimes={onhook}
+        />
         <SubtitleTrack
           {chunks}
           clip={{ start, end }}
