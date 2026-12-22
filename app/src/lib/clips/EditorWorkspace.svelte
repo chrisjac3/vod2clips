@@ -3,7 +3,8 @@
   // with a live preview (#131), on a timeline with a player that plays the edit unrendered (#292).
   // The edits go into the VOD's selection, then only this clip is rendered; a deleted VOD is
   // fetched as a section only. Laid out as a workspace (#297): a large monitor, a side panel with
-  // tabs, and the timeline across the full width at the bottom.
+  // tabs, and the timeline across the full width at the bottom. It holds the edit and its undo
+  // history; the tabs and the text over the video are components of their own (#305).
   import { Keyboard, Redo2, Undo2 } from '@lucide/svelte';
   import { onMount, untrack, type Snippet } from 'svelte';
 
@@ -21,22 +22,14 @@
   } from '../api';
   import { previewFonts } from '../fonts.svelte';
   import { t } from '../i18n/index.svelte';
-  import HookPreview from '../settings/HookPreview.svelte';
-  import SubtitlePreview from '../settings/SubtitlePreview.svelte';
-  import {
-    formatTime,
-    moveWord,
-    parseTime,
-    retext,
-    subtitleChunks,
-    wordsText,
-  } from '../vods/review';
+  import { retext, subtitleChunks, wordsText } from '../vods/review';
+  import AudioTab from './AudioTab.svelte';
   import ClipMonitor from './ClipMonitor.svelte';
+  import ClipTab from './ClipTab.svelte';
   import { EditHistory } from './edit/history';
-  import { listen } from './listen.svelte';
-  import MusicSelect from './MusicSelect.svelte';
-  import SfxList from './SfxList.svelte';
   import ShortcutsDialog from './ShortcutsDialog.svelte';
+  import TextOverlay from './TextOverlay.svelte';
+  import TextTab from './TextTab.svelte';
   import TrimTimeline from './TrimTimeline.svelte';
   import { loadWaveform, type Waveform } from './edit/waveform';
 
@@ -69,8 +62,6 @@
   let start = $state(clip.start);
   // svelte-ignore state_referenced_locally
   let end = $state(clip.end);
-  const startText = $derived(formatTime(start));
-  const endText = $derived(formatTime(end));
   let limits = $state<{ min: number; max: number } | null>(null);
   let busy = $state(false);
   let error = $state('');
@@ -268,13 +259,6 @@
 
   const subtitles = $derived((pipeline['subtitles'] ?? {}) as Record<string, unknown>);
   const title = $derived((pipeline['title_overlay'] ?? {}) as Record<string, unknown>);
-  const splitHeight = $derived(Number(pipeline['split_cam_height'] ?? 620));
-  const subtitleFont = $derived(previewFonts.file(String(subtitles['font'] ?? '')));
-  const hookFont = $derived(previewFonts.hook(String(title['font'] ?? '')));
-  $effect(() => {
-    void previewFonts.use(subtitleFont);
-    void previewFonts.use(hookFont);
-  });
   const words = $derived(text === wordsText(timed) ? timed : retext(timed, text, start, end));
   const chunks = $derived(
     subtitleChunks(words, Math.max(1, Number(subtitles['words_per_chunk'] ?? 2))),
@@ -287,9 +271,8 @@
   const liveChunk = $derived(
     chunks.find((c) => playhead >= (c[0]?.start ?? 0) && playhead < (c.at(-1)?.end ?? 0) + 0.15),
   );
-  const goToChunk = (n: number) => (playhead = chunks[n]?.[0]?.start ?? playhead);
-  /** Index of the first word of the shown chunk. */
-  const firstWord = $derived(chunks.slice(0, shownChunk).reduce((n, c) => n + c.length, 0));
+  /** Between parts, the Text tab still shows the last one while paused, to place it (#305). */
+  const placedChunk = $derived(tab === 'text' && !playing ? (chunks[shownChunk] ?? []) : []);
   const defaultLufs = $derived(
     Number(((pipeline['audio'] ?? {}) as Record<string, unknown>)['music_lufs'] ?? -30),
   );
@@ -370,38 +353,11 @@
   const note = $derived(
     limits?.max && length > limits.max ? t('clips.trim.long', { max: limits.max }) : '',
   );
-  // Closing the editor stops a track that is playing; so does leaving the Audio tab, whose stop
-  // button goes away with it.
-  $effect(() => () => listen.stop());
-  $effect(() => {
-    if (tab !== 'audio') untrack(() => listen.stop());
-  });
-
-  function nudge(edge: 'start' | 'end', by: number) {
-    if (edge === 'start') start = Math.max(0, round1(start + by));
-    else end = round1(end + by);
-  }
-
-  function typed(edge: 'start' | 'end', text: string) {
-    const v = parseTime(text);
-    if (v === null) return;
-    if (edge === 'start') start = v;
-    else end = v;
-  }
 
   function useWords(next: ReviewWord[]) {
     timed = next;
     text = wordsText(next);
   }
-
-  /** `input` holds seconds from the clip start; it shows the time the word really got. */
-  function moved(i: number, edge: 'start' | 'end', input: HTMLInputElement) {
-    useWords(moveWord(words, i, edge, start + input.valueAsNumber, { start, end }));
-    input.value = fromStart(words[i]?.[edge] ?? start);
-    // A new pause can put the word into another part: keep showing the word.
-    playhead = words[i]?.start ?? playhead;
-  }
-  const fromStart = (seconds: number) => (seconds - start).toFixed(2);
 
   async function renderAgain() {
     busy = true;
@@ -476,32 +432,15 @@
       bind:playhead
       bind:playing
     >
-      <div class="relative">
-        <HookPreview
-          {title}
-          {splitHeight}
-          family={previewFonts.css(hookFont)}
-          text={hook.trim()}
-          label=""
-          offLabel=""
-          background="transparent"
-          y={hookY}
-        />
-        {#if liveChunk}
-          <div class="absolute inset-0">
-            <SubtitlePreview
-              {subtitles}
-              {splitHeight}
-              family={previewFonts.css(subtitleFont)}
-              sample={wordsText(liveChunk)}
-              label=""
-              offLabel=""
-              background="transparent"
-              y={subtitleY}
-            />
-          </div>
-        {/if}
-      </div>
+      <TextOverlay
+        {pipeline}
+        hook={hook.trim()}
+        subtitle={wordsText(liveChunk ?? placedChunk)}
+        faded={!liveChunk}
+        bind:hookY
+        bind:subtitleY
+        movable={!!stored}
+      />
     </ClipMonitor>
   </div>
 
@@ -638,199 +577,35 @@
       class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pt-4 pr-1"
     >
       {#if tab === 'clip'}
-        <div class="flex flex-col gap-2">
-          <p class="text-fg-muted text-xs">{t('clips.trim.drag')}</p>
-          <div class="flex flex-wrap gap-x-8 gap-y-3">
-            {#each [{ edge: 'start', label: t(sourceEnd === undefined ? 'clips.trim.start' : 'clips.trim.start_clip'), text: startText }, { edge: 'end', label: t(sourceEnd === undefined ? 'clips.trim.end' : 'clips.trim.end_clip'), text: endText }] as row (row.edge)}
-              {@const edge = row.edge as 'start' | 'end'}
-              <div class="flex flex-col gap-1">
-                <label class="text-fg-muted text-xs" for="trim-{edge}">{row.label}</label>
-                <div class="flex items-center gap-1">
-                  <button
-                    type="button"
-                    class="btn-secondary px-2"
-                    aria-label={t('clips.trim.earlier', { what: row.label, s: 5 })}
-                    onclick={() => nudge(edge, -5)}
-                  >
-                    −5
-                  </button>
-                  <button
-                    type="button"
-                    class="btn-secondary px-2"
-                    aria-label={t('clips.trim.earlier', { what: row.label, s: 1 })}
-                    onclick={() => nudge(edge, -1)}
-                  >
-                    −1
-                  </button>
-                  <input
-                    id="trim-{edge}"
-                    class="input w-24 px-1 text-center font-mono text-sm"
-                    value={row.text}
-                    onchange={(e) => typed(edge, e.currentTarget.value)}
-                  />
-                  <button
-                    type="button"
-                    class="btn-secondary px-2"
-                    aria-label={t('clips.trim.later', { what: row.label, s: 1 })}
-                    onclick={() => nudge(edge, 1)}
-                  >
-                    +1
-                  </button>
-                  <button
-                    type="button"
-                    class="btn-secondary px-2"
-                    aria-label={t('clips.trim.later', { what: row.label, s: 5 })}
-                    onclick={() => nudge(edge, 5)}
-                  >
-                    +5
-                  </button>
-                </div>
-              </div>
-            {/each}
-          </div>
-        </div>
-        {@render details?.()}
+        <ClipTab bind:start bind:end twitchClip={sourceEnd !== undefined} {details} />
       {:else if tab === 'text'}
-        <div class="flex flex-wrap items-start gap-6">
-          <div class="flex max-w-2xl min-w-64 flex-1 flex-col gap-3">
-            <label class="flex flex-col gap-1 text-xs">
-              <span class="text-fg-muted">{t('clips.edit.hook')}</span>
-              <input class="input text-sm" maxlength="60" bind:value={hook} />
-            </label>
-            {#if stored}
-              <label class="flex flex-col gap-1 text-xs">
-                <span class="text-fg-muted">{t('clips.edit.subtitles')}</span>
-                <textarea class="input min-h-28 text-sm" bind:value={text}></textarea>
-              </label>
-            {/if}
-            {#if chunks[shownChunk]}
-              <fieldset class="flex flex-col gap-1 text-xs">
-                <legend class="text-fg-muted pb-1">{t('clips.edit.timing')}</legend>
-                {#each chunks[shownChunk] ?? [] as word, n (firstWord + n)}
-                  <div class="flex items-center gap-2">
-                    <span class="text-fg min-w-0 flex-1 truncate">{word.word.trim()}</span>
-                    {#each ['start', 'end'] as const as edge (edge)}
-                      <input
-                        type="number"
-                        step="0.05"
-                        class="input w-20 text-center font-mono text-xs"
-                        aria-label={t(`clips.edit.word_${edge}`, { word: word.word.trim() })}
-                        value={fromStart(word[edge])}
-                        onchange={(e) => moved(firstWord + n, edge, e.currentTarget)}
-                      />
-                    {/each}
-                  </div>
-                {/each}
-              </fieldset>
-            {/if}
-          </div>
-          <div class="flex flex-wrap items-start gap-3">
-            <div class="flex flex-col items-center gap-1">
-              <HookPreview
-                {title}
-                {splitHeight}
-                family={previewFonts.css(hookFont)}
-                text={hook.trim()}
-                label={t('clips.edit.hook_preview')}
-                offLabel={t('settings.hook_preview.off')}
-                bind:y={hookY}
-                moveLabel={stored ? t('clips.edit.hook_height') : ''}
-              />
-              {#if hookY !== null}
-                <button
-                  type="button"
-                  class="btn-secondary px-2 text-xs"
-                  onclick={() => (hookY = null)}
-                >
-                  {t('clips.edit.hook_height_reset')}
-                </button>
-              {/if}
-            </div>
-            {#if stored}
-              <div class="flex flex-col items-center gap-1">
-                <SubtitlePreview
-                  {subtitles}
-                  {splitHeight}
-                  family={previewFonts.css(subtitleFont)}
-                  sample={wordsText(chunks[shownChunk] ?? [])}
-                  label={t('clips.edit.subtitle_preview')}
-                  offLabel={t('settings.preview.off')}
-                  bind:y={subtitleY}
-                  moveLabel={t('clips.edit.subtitle_height')}
-                />
-                {#if subtitleY !== null}
-                  <button
-                    type="button"
-                    class="btn-secondary px-2 text-xs"
-                    onclick={() => (subtitleY = null)}
-                  >
-                    {t('clips.edit.subtitle_height_reset')}
-                  </button>
-                {/if}
-                <div class="flex items-center gap-2 text-xs">
-                  <button
-                    type="button"
-                    class="btn-secondary px-2"
-                    aria-label={t('clips.edit.chunk_prev')}
-                    disabled={shownChunk === 0}
-                    onclick={() => goToChunk(shownChunk - 1)}
-                  >
-                    ‹
-                  </button>
-                  <span class="text-fg-muted tabular-nums">
-                    {t('clips.edit.chunk', { n: shownChunk + 1, of: chunks.length })}
-                  </span>
-                  <button
-                    type="button"
-                    class="btn-secondary px-2"
-                    aria-label={t('clips.edit.chunk_next')}
-                    disabled={shownChunk >= chunks.length - 1}
-                    onclick={() => goToChunk(shownChunk + 1)}
-                  >
-                    ›
-                  </button>
-                </div>
-              </div>
-            {/if}
-          </div>
-        </div>
-      {:else if stored}
-        <MusicSelect
-          music={music.name}
-          noMusic={music.none}
-          {tracks}
-          {paths}
-          volume={musicVolume}
-          onchange={(name, none) => (music = { name, none })}
+        <TextTab
+          bind:hook
+          bind:text
+          bind:timed
+          bind:hookY
+          bind:subtitleY
+          bind:playhead
+          {start}
+          {end}
+          {words}
+          {chunks}
+          {shownChunk}
+          editable={!!stored}
+          hookOff={title['enabled'] === false}
+          subtitlesOff={subtitles['enabled'] === false}
         />
-        {#if !music.none}
-          <div class="flex flex-col gap-1 text-xs">
-            <span class="text-fg-muted" aria-hidden="true">{t('clips.edit.music_volume')}</span>
-            <span class="flex items-center gap-2">
-              <input
-                type="range"
-                aria-label={t('clips.edit.music_volume')}
-                class="w-64"
-                min="-45"
-                max="-15"
-                step="1"
-                value={musicLufs ?? defaultLufs}
-                oninput={(e) => (musicLufs = Number(e.currentTarget.value))}
-              />
-              <span class="text-fg-muted tabular-nums">
-                {musicLufs ?? defaultLufs} LUFS{musicLufs === null
-                  ? ` (${t('clips.edit.music_volume_default')})`
-                  : ''}
-              </span>
-              {#if musicLufs !== null}
-                <button type="button" class="btn-secondary px-2" onclick={() => (musicLufs = null)}>
-                  {t('clips.edit.music_volume_reset')}
-                </button>
-              {/if}
-            </span>
-          </div>
-        {/if}
-        <SfxList {effects} names={effectNames} {paths} onchange={() => (effects = [...effects])} />
+      {:else if stored}
+        <AudioTab
+          bind:music
+          bind:musicLufs
+          bind:effects
+          {defaultLufs}
+          {musicVolume}
+          {tracks}
+          {effectNames}
+          {paths}
+        />
       {/if}
     </div>
   </div>

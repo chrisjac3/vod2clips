@@ -22,8 +22,11 @@ export function createDrag(
     const [lo, hi] = limits();
     return Math.round(Math.min(Math.max(v, lo), Math.max(lo, hi)));
   };
-  const at = (clientY: number) =>
-    (clientY - (drag.frame?.getBoundingClientRect().top ?? 0)) / scale;
+  /** Frame px of a pointer position; the monitor shows the frame larger than `scale` (#305). */
+  const at = (clientY: number) => {
+    const box = drag.frame?.getBoundingClientRect();
+    return (clientY - (box?.top ?? 0)) / (box?.height ? box.height / 1920 : scale);
+  };
   const drag: Drag = $state({
     frame: undefined,
     down(e) {

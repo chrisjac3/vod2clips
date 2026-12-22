@@ -402,6 +402,7 @@ export const en = {
   'clips.edit.music_volume': 'Music volume',
   'clips.edit.music_volume_default': 'default',
   'clips.edit.music_volume_reset': 'Back to default',
+  'clips.edit.heights': 'Drag the hook and the subtitles up or down in the preview.',
   'clips.edit.hook_height': 'Hook height (drag or arrow keys)',
   'clips.edit.hook_height_reset': 'Hook back to the default height',
   'clips.edit.subtitle_height': 'Subtitle height (drag or arrow keys)',
@@ -1404,6 +1405,8 @@ export const de: Messages = {
   'clips.edit.music_volume': 'Musik-Lautstärke',
   'clips.edit.music_volume_default': 'Standard',
   'clips.edit.music_volume_reset': 'Zurück auf Standard',
+  'clips.edit.heights':
+    'Hook und Untertitel lassen sich in der Vorschau nach oben und unten ziehen.',
   'clips.edit.hook_height': 'Höhe des Hooks (ziehen oder Pfeiltasten)',
   'clips.edit.hook_height_reset': 'Hook auf Standardhöhe',
   'clips.edit.subtitle_height': 'Höhe der Untertitel (ziehen oder Pfeiltasten)',

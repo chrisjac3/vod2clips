@@ -8,7 +8,7 @@
   import { clipsApi, errorText, type ClipItem, type Editor } from '../api';
   import { t } from '../i18n/index.svelte';
   import TikTokSend from './TikTokSend.svelte';
-  import TrimPanel from './TrimPanel.svelte';
+  import EditorWorkspace from './EditorWorkspace.svelte';
 
   let {
     clip,
@@ -218,7 +218,7 @@
     <div class="min-h-0 flex-1">
       {#if clip.source === 'vod' || clip.source === 'twitch_clip'}
         {#key clip.created_at}
-          <TrimPanel {clip} bind:dirty {details} />
+          <EditorWorkspace {clip} bind:dirty {details} />
         {/key}
       {:else}
         <div class="mx-auto h-full max-w-5xl overflow-y-auto p-5">

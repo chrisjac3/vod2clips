@@ -810,6 +810,46 @@ describe('clips gallery', () => {
     expect((saved[0] as Record<string, unknown>[])[0]).toMatchObject({ hook: 'Hook 1' });
   });
 
+  it('drags the hook in the monitor, before the preview is loaded, as one step (#305)', async () => {
+    const user = userEvent.setup();
+    commands.set('settings_load', () => ({
+      config: { pipeline: { title_overlay: { enabled: true, size: 80, gap: 14 } } },
+    }));
+    commands.set('review_load', () => [
+      {
+        start: 3725,
+        end: 3755,
+        hook: 'Hook 1',
+        words: [{ start: 3726, end: 3726.4, word: ' hello' }],
+      },
+    ]);
+    render(App);
+    await user.click(await screen.findByRole('button', { name: 'Edit “Clip title 1”' }));
+    const edit = screen.getByRole('region', { name: 'Edit and render again' });
+    await within(edit).findByRole('tab', { name: 'Audio' });
+    const monitor = within(edit).getByRole('group', { name: 'Live preview of the edited clip' });
+    const hook = within(monitor).getByRole('slider', { name: 'Hook height (drag or arrow keys)' });
+    // Shown twice as large as 216×384: 1 px on the screen is 2.5 px of the 1920 px frame.
+    const frame = within(monitor).getByRole('group', { name: 'Hook preview' });
+    vi.spyOn(frame, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 100, 432, 768));
+    const now = () => Number(hook.getAttribute('aria-valuenow'));
+    const before = now();
+    await fireEvent.pointerDown(hook, { pointerId: 1, clientY: 300 });
+    await fireEvent.pointerMove(hook, { pointerId: 1, clientY: 320 });
+    await fireEvent.pointerMove(hook, { pointerId: 1, clientY: 340 });
+    await fireEvent.pointerUp(hook, { pointerId: 1 });
+    expect(now()).toBe(before + 100);
+    await user.click(within(edit).getByRole('button', { name: 'Undo' }));
+    expect(now()).toBe(before);
+    expect(within(edit).getByRole('button', { name: 'Undo' })).toBeDisabled();
+
+    // No words are spoken at the start: the Text tab shows the subtitles to place them.
+    const subtitles = () => within(monitor).queryByRole('group', { name: 'Subtitle preview' });
+    expect(subtitles()).toBeNull();
+    await openTab(user, 'Text');
+    expect(subtitles()).toHaveTextContent('HELLO');
+  });
+
   it('moves the time of a single word and renders the clip again (#131)', async () => {
     const user = userEvent.setup();
     const word = (t: number, w: string) => ({ start: t, end: t + 0.4, word: ` ${w}` });

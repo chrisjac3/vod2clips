@@ -47,7 +47,8 @@
     playing?: boolean;
     /** The loaded preview: its URL and the VOD second at its time 0 (#304). */
     onsource?: (src: string, offset: number) => void;
-    /** Hook and subtitles, drawn over the video. */
+    /** Hook and subtitles, drawn over the video in a frame of 216×384; they can be moved before the
+     * preview is loaded too (#305). */
     children?: Snippet;
   } = $props();
 
@@ -90,6 +91,12 @@
     if (l === 'split' || l === 'crop' || l === 'blur') return l;
     const camera = (pipeline['camera'] ?? {}) as Record<string, unknown>;
     return camera['source'] === 'none' ? 'blur' : 'split';
+  });
+
+  /** Camera and game area until the preview is loaded, for orientation. */
+  const seam = $derived.by(() => {
+    const y = (Number(pipeline['split_cam_height'] ?? 620) / 1920) * 100;
+    return `linear-gradient(#2a2f3a 0 ${y}%, #1b4b3a ${y}% 100%)`;
   });
 
   async function load() {
@@ -274,19 +281,34 @@
       role="group"
       aria-label={t('clips.monitor.label')}
       class="relative overflow-hidden rounded-lg bg-black"
+      style:background={source ? undefined : seam}
       style:width="{CW}px"
       style:height="{CH}px"
     >
       <canvas bind:this={canvas} width={PW} height={PH} class="absolute inset-0 h-full w-full"
       ></canvas>
-      {#if source}
+      <!-- Under hook and subtitles, which can be dragged over it; only its button is on top -->
+      {#if !source || stale}
         <div
-          class="pointer-events-none absolute top-0 left-0"
-          style:zoom={CW / 216}
-          aria-hidden="true"
+          class="absolute inset-x-0 bottom-0 flex flex-col items-center gap-2 bg-black/70 p-4 text-center text-xs text-white"
         >
-          {@render children?.()}
+          <p>{t(stale ? 'clips.monitor.stale' : 'clips.monitor.hint')}</p>
+          <button type="button" class="btn-primary relative z-10" disabled={loading} onclick={load}>
+            {t(loading ? 'clips.monitor.loading' : 'clips.monitor.load')}
+          </button>
+          {#if error}
+            <p role="alert" class="text-danger break-words">{error}</p>
+          {/if}
         </div>
+      {/if}
+      <!-- Scaled with a transform, so that pointer positions are the same in every webview -->
+      <div
+        class="pointer-events-none absolute top-0 left-0 origin-top-left"
+        style:transform="scale({CW / 216})"
+      >
+        {@render children?.()}
+      </div>
+      {#if source}
         {#each [0, 1] as n (n)}
           <video
             bind:this={videos[n]}
@@ -307,19 +329,6 @@
         {#if music}
           <audio bind:this={audio} src={convertFileSrc(music)} preload="auto"></audio>
         {/if}
-      {/if}
-      {#if !source || stale}
-        <div
-          class="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/70 p-4 text-center text-xs text-white"
-        >
-          <p>{t(stale ? 'clips.monitor.stale' : 'clips.monitor.hint')}</p>
-          <button type="button" class="btn-primary" disabled={loading} onclick={load}>
-            {t(loading ? 'clips.monitor.loading' : 'clips.monitor.load')}
-          </button>
-          {#if error}
-            <p role="alert" class="text-danger break-words">{error}</p>
-          {/if}
-        </div>
       {/if}
     </div>
   </div>
