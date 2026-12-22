@@ -9,6 +9,8 @@
   let {
     music = $bindable(),
     musicLufs = $bindable(),
+    musicOffset = $bindable(),
+    addAt,
     effects = $bindable(),
     defaultLufs,
     musicVolume,
@@ -19,6 +21,10 @@
     music: { name: string; none: boolean };
     /** The clip's own music loudness; null takes the setting. */
     musicLufs: number | null;
+    /** Second of the track the music starts at (#314). */
+    musicOffset: number;
+    /** Where a new effect goes: the playhead, in seconds from the clip's start. */
+    addAt: number;
     effects: ReviewClip['sfx'];
     defaultLufs: number;
     /** The loudness as a player volume, for listening (#321). */
@@ -39,7 +45,10 @@
   {tracks}
   {paths}
   volume={musicVolume}
-  onchange={(name, none) => (music = { name, none })}
+  onchange={(name, none) => {
+    if (name !== music.name) musicOffset = 0; // chosen for the other track
+    music = { name, none };
+  }}
 />
 {#if !music.none}
   <div class="flex flex-col gap-1 text-xs">
@@ -68,4 +77,23 @@
     </span>
   </div>
 {/if}
-<SfxList {effects} names={effectNames} {paths} onchange={() => (effects = [...effects])} />
+{#if music.name}
+  <label class="flex items-center gap-2 text-xs">
+    <span class="text-fg-muted">{t('clips.music.offset')}</span>
+    <input
+      class="input w-20 font-mono"
+      type="number"
+      min="0"
+      max="3600"
+      step="0.5"
+      value={musicOffset}
+      onchange={(e) => {
+        const at = Math.min(Math.max(e.currentTarget.valueAsNumber || 0, 0), 3600);
+        musicOffset = Math.round(at * 100) / 100;
+        e.currentTarget.value = String(musicOffset);
+      }}
+    />
+    <span class="text-fg-muted">s</span>
+  </label>
+{/if}
+<SfxList {effects} names={effectNames} {paths} {addAt} onchange={() => (effects = [...effects])} />

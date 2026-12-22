@@ -723,6 +723,11 @@ def test_only_the_sound_is_mixed_again_when_only_music_or_effects_changed(
     assert fake_pipeline == []
     assert len(mixed) == 1
 
+    # So does where the track starts (#314)
+    edit(music_offset=20)
+    assert fake_pipeline == []
+    assert len(mixed) == 1
+
     # "No music" and no effects: the version with music is removed, not left stale
     edit(music="", no_music=True, sfx_paths=[])
     assert fake_pipeline == [] and not (out_dir / "mit_musik" / "01_first.mp4").exists()

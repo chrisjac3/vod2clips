@@ -535,6 +535,7 @@ _AUDIO_ONLY = {
     "music",
     "music_path",
     "music_lufs",
+    "music_offset",
     "no_music",
     "sfx_paths",
     "caption",

@@ -196,6 +196,7 @@ def export_clip(
     music = None
     if clip.get("music_path") and acfg.get("music", True):
         fade = max(0.0, dur - 1.5)
+        start = f"{render.music_trim(clip, dur)}," if clip.get("music_offset") else ""
         run(
             [
                 ffmpeg(),
@@ -209,7 +210,7 @@ def export_clip(
                 "-t",
                 f"{dur:.2f}",
                 "-af",
-                f"loudnorm=I={render.music_lufs(clip, cfg)}:TP=-8:LRA=11,"
+                f"{start}loudnorm=I={render.music_lufs(clip, cfg)}:TP=-8:LRA=11,"
                 f"afade=t=in:d=0.4,afade=t=out:st={fade:.2f}:d=1.5",
                 "-ar",
                 "48000",

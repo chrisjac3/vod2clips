@@ -42,6 +42,11 @@
       "minimum": -60,
       "maximum": -6
     },
+    "music_offset": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Second of the track the music starts at; without it, at its beginning"
+    },
     "sfx_paths": {
       "type": "array",
       "items": {
