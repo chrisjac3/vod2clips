@@ -188,7 +188,7 @@ def download_section(vod_id: str, out: Path, start: int, end: int, quality: str,
     if out.exists() and out.stat().st_size > 0:
         return
     tmp = out.with_name(out.stem + ".part.mp4")
-    temp = out.parent / "tmp"
+    temp = out.with_suffix(".tmp")  # its own: sections may download at the same time (#369)
     shutil.rmtree(temp, ignore_errors=True)
     log.info("Downloading %d s of VOD %s (%s) ...", end - start, vod_id, quality)
     _download_with_progress(
@@ -216,6 +216,7 @@ def download_section(vod_id: str, out: Path, start: int, end: int, quality: str,
             "Overwrite",
         ],
         temp,
+        quiet=True,
     )
     tmp.replace(out)
     log.info("Section downloaded: %.1f MB", out.stat().st_size / 1e6)
@@ -291,11 +292,15 @@ def _dir_size(path) -> int:
 SPEED_INTERVAL = 2.0
 
 
-def _download_with_progress(vod_id: str, cmd: list, tmp_dir, clock=time.monotonic) -> None:
+def _download_with_progress(
+    vod_id: str, cmd: list, tmp_dir, clock=time.monotonic, *, quiet: bool = False
+) -> None:
     """Starts the download and shows progress, time left and speed.
 
     Time left and speed come from the last seconds only (:class:`Rate`, #170), so a slow start or a
     short stall does not throw them off; the last measured speed stays shown while downloading.
+    ``quiet`` shows nothing: a section downloads while clips render, and only their progress counts.
+    It stops on a cancel, a section is quickly downloaded again.
     """
     bar = ProgressBar(f"VOD {vod_id}")
     state = {
@@ -324,6 +329,8 @@ def _download_with_progress(vod_id: str, cmd: list, tmp_dir, clock=time.monotoni
                 return
 
     def render() -> None:
+        if quiet:
+            return
         pct = state["pct"]
         progress.add(pct)
         left = progress.eta(100.0) if pct < 100 else None
@@ -363,6 +370,8 @@ def _download_with_progress(vod_id: str, cmd: list, tmp_dir, clock=time.monotoni
             line, buf = buf.strip(), ""
             if not line:
                 continue
+            if quiet:
+                events.current().check_cancel()
             m = STATUS.search(line)
             if not m:
                 tail.append(line)

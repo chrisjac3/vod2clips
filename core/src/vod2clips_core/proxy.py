@@ -3,7 +3,7 @@
 Same format, name and range as the app makes on demand (`src-tauri/src/review/proxy.rs`, #298):
 H.264 main, 480 px high, 30 fps, a keyframe every half second, AAC, ``+faststart``, for the clip and
 :data:`MARGIN` seconds around it, in ``proxy/<clip>_<from>_<to>.mp4`` with whole VOD seconds. Made
-right after the clip is rendered, so the editor opens it at once and offline, also after the VOD
+after all clips are rendered (#369), so the editor opens it at once and offline, also after the VOD
 was deleted. The cleanup stage keeps ``proxy/``.
 """
 
@@ -15,7 +15,7 @@ import shutil
 from pathlib import Path
 
 from . import events, twitch
-from .util import ffmpeg, run
+from .util import ffmpeg, run_ffmpeg
 
 log = logging.getLogger(__name__)
 
@@ -56,8 +56,7 @@ def make(vod_id: str, d: Path, number: int, clip: dict, video: Path | None, cfg:
     out = folder / f"{number:02d}_{start}_{end}.mp4"
     if out.is_file() and out.stat().st_size > 0:
         return out
-    # A folder per clip: the download clears a ``tmp`` folder next to its file, and clips may
-    # render in parallel
+    # A folder of its own, removed below
     section_dir = d / "sections" / f"proxy_{number:02d}"
     section = section_dir / f"{start}_{end}.mp4"
     part = out.with_name(out.stem + ".part.mp4")
@@ -69,7 +68,9 @@ def make(vod_id: str, d: Path, number: int, clip: dict, video: Path | None, cfg:
             section_dir.mkdir(parents=True, exist_ok=True)
             twitch.download_section(vod_id, section, start, end, SECTION_QUALITY, cfg["download_threads"])
             source, seek = section, 0.0
-        run([ffmpeg(), *ffmpeg_args(source, seek, float(end - start), part)])
+        length = float(end - start)
+        cmd = [ffmpeg(), *ffmpeg_args(source, seek, length, part)]
+        run_ffmpeg(cmd, length, lambda _: events.current().check_cancel())
         part.replace(out)
     except events.Cancelled:
         part.unlink(missing_ok=True)

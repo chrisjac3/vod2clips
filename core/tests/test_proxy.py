@@ -13,12 +13,12 @@ MAKE = proxy.make  # conftest replaces proxy.make for the pipeline tests
 def ffmpeg_runs(monkeypatch) -> list[list[str]]:
     runs: list[list[str]] = []
 
-    def run(cmd):
+    def run(cmd, duration, on_pct):
         runs.append(cmd)
         Path(cmd[-1]).write_bytes(b"proxy")
 
     monkeypatch.setattr(proxy, "ffmpeg", lambda: "ffmpeg")
-    monkeypatch.setattr(proxy, "run", run)
+    monkeypatch.setattr(proxy, "run_ffmpeg", run)
     return runs
 
 
@@ -68,12 +68,12 @@ def test_made_from_a_480p_section_without_the_video(tmp_path, ffmpeg_runs, monke
 
 
 def test_a_failure_leaves_nothing_and_does_not_stop_the_run(tmp_path, monkeypatch):
-    def broken(cmd):
+    def broken(cmd, duration, on_pct):
         Path(cmd[-1]).write_bytes(b"half")
         raise RuntimeError("ffmpeg failed")
 
     monkeypatch.setattr(proxy, "ffmpeg", lambda: "ffmpeg")
-    monkeypatch.setattr(proxy, "run", broken)
+    monkeypatch.setattr(proxy, "run_ffmpeg", broken)
     video = tmp_path / "vod.mp4"
     video.write_bytes(b"video")
     assert MAKE("123", tmp_path, 1, {"start": 40.0, "end": 60.0}, video, {}) is None
