@@ -72,6 +72,7 @@ fn stored(access: &str, refresh: &str, expires_at: i64) -> Tokens {
         refresh: Secret::new(refresh),
         open_id: "open-1".to_owned(),
         expires_at,
+        scopes: SCOPES.to_owned(),
     }
 }
 
@@ -154,7 +155,7 @@ async fn login_without_app_keys_is_refused() {
     let server = MockServer::start().await;
     let f = fixture(&server);
     assert!(matches!(
-        f.auth.start_login().await,
+        f.auth.start_login(false).await,
         Err(AuthError::NotConfigured)
     ));
     assert_eq!(f.auth.user().await.unwrap(), None);
@@ -164,7 +165,7 @@ async fn login_without_app_keys_is_refused() {
 async fn login_exchanges_the_code_with_pkce_and_stores_the_tokens() {
     let server = MockServer::start().await;
     let f = configured(&server);
-    let login = f.auth.start_login().await.unwrap();
+    let login = f.auth.start_login(false).await.unwrap();
     let q = query_of(&login.url);
     assert!(login.url.starts_with(AUTH_URL));
     assert_eq!(q["client_key"], KEY);
@@ -228,10 +229,47 @@ async fn login_exchanges_the_code_with_pkce_and_stores_the_tokens() {
 }
 
 #[tokio::test]
+async fn the_stats_scope_is_only_asked_for_on_request() {
+    let server = MockServer::start().await;
+    let f = configured(&server);
+    let scope = |url: &str| query_of(url)["scope"].clone();
+    let login = f.auth.start_login(false).await.unwrap();
+    assert_eq!(scope(&login.url), "user.info.basic,video.upload");
+    let login = f.auth.start_login(true).await.unwrap();
+    assert_eq!(scope(&login.url), "user.info.basic,video.upload,video.list");
+
+    assert_eq!(f.auth.may_read_stats().unwrap(), None);
+    let mut tokens = stored(ACCESS, REFRESH, 0);
+    f.tokens.save(&tokens).unwrap();
+    assert_eq!(f.auth.may_read_stats().unwrap(), Some(false));
+
+    // A refresh that names no scopes keeps the ones the user agreed to
+    tokens.scopes = format!("{SCOPES},{STATS_SCOPE}");
+    f.tokens.save(&tokens).unwrap();
+    Mock::given(method("POST"))
+        .and(path("/v2/oauth/token/"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "access_token": NEW_ACCESS, "refresh_token": NEW_REFRESH, "open_id": "open-1",
+            "expires_in": 86_400
+        })))
+        .mount(&server)
+        .await;
+    f.auth.access_token().await.unwrap();
+    assert_eq!(f.auth.may_read_stats().unwrap(), Some(true));
+}
+
+#[test]
+fn a_login_from_before_the_stats_can_still_be_read() {
+    let old = json!({ "access": ACCESS, "refresh": REFRESH, "open_id": "o", "expires_at": 1 });
+    let tokens: Tokens = serde_json::from_value(old).unwrap();
+    assert_eq!(tokens.scopes, "");
+}
+
+#[tokio::test]
 async fn a_declined_login_stores_nothing() {
     let server = MockServer::start().await;
     let f = configured(&server);
-    let login = f.auth.start_login().await.unwrap();
+    let login = f.auth.start_login(false).await.unwrap();
     let q = query_of(&login.url);
     let (redirect_uri, state) = (q["redirect_uri"].clone(), q["state"].clone());
     let browser = tokio::spawn(async move {
@@ -247,7 +285,7 @@ async fn a_declined_login_stores_nothing() {
 async fn a_login_without_redirect_times_out() {
     let server = MockServer::start().await;
     let f = configured(&server);
-    let login = f.auth.start_login().await.unwrap();
+    let login = f.auth.start_login(false).await.unwrap();
     let result = f.auth.finish_login(login, Duration::from_millis(50)).await;
     assert_eq!(result.unwrap_err(), AuthError::TimedOut);
 }
@@ -264,7 +302,7 @@ async fn a_rejected_code_is_reported() {
         })))
         .mount(&server)
         .await;
-    let login = f.auth.start_login().await.unwrap();
+    let login = f.auth.start_login(false).await.unwrap();
     let q = query_of(&login.url);
     let (redirect_uri, state) = (q["redirect_uri"].clone(), q["state"].clone());
     let browser = tokio::spawn(async move {
@@ -478,7 +516,7 @@ fn debug_output_hides_the_secret() {
 async fn an_idle_connection_does_not_hold_up_the_redirect() {
     let server = MockServer::start().await;
     let f = configured(&server);
-    let login = f.auth.start_login().await.unwrap();
+    let login = f.auth.start_login(false).await.unwrap();
     let q = query_of(&login.url);
     let (redirect_uri, state) = (q["redirect_uri"].clone(), q["state"].clone());
     let port = url::Url::parse(&redirect_uri).unwrap().port().unwrap();
@@ -697,6 +735,107 @@ mod upload {
         let done = f.auth.wait_for_inbox("p1", Duration::from_millis(1)).await;
         assert_eq!(done.unwrap(), DraftStatus::InInbox);
         assert_eq!(server.received_requests().await.unwrap().len(), 3);
+    }
+
+    #[tokio::test]
+    async fn a_posted_draft_names_its_public_videos() {
+        let server = MockServer::start().await;
+        let f = logged_in(&server);
+        // Bigger than a double can hold exactly; as a number and as a string
+        Mock::given(method("POST"))
+            .and(path("/v2/post/publish/status/fetch/"))
+            .respond_with(ResponseTemplate::new(200).set_body_string(
+                r#"{"data": {"status": "PUBLISH_COMPLETE",
+                    "publicaly_available_post_id": [7512345678901234567, "7512345678901234568"]},
+                    "error": {"code": "ok"}}"#,
+            ))
+            .mount(&server)
+            .await;
+        assert_eq!(
+            f.auth.draft_posts("p1").await.unwrap(),
+            (
+                DraftStatus::Posted,
+                vec![
+                    "7512345678901234567".to_owned(),
+                    "7512345678901234568".to_owned()
+                ]
+            )
+        );
+    }
+
+    #[tokio::test]
+    async fn video_numbers_come_from_the_own_videos() {
+        let server = MockServer::start().await;
+        let f = logged_in(&server);
+        Mock::given(method("POST"))
+            .and(path("/v2/video/query/"))
+            .and(query_param(
+                "fields",
+                "id,view_count,like_count,comment_count,share_count",
+            ))
+            .and(header("Authorization", format!("Bearer {ACCESS}").as_str()))
+            .and(body_partial_json(
+                json!({ "filters": { "video_ids": ["1", "2"] } }),
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "data": { "videos": [
+                    { "id": "1", "view_count": 1200, "like_count": 30, "comment_count": 4 }
+                ]},
+                "error": { "code": "ok", "message": "", "log_id": "x" }
+            })))
+            .expect(1)
+            .mount(&server)
+            .await;
+        let found = f.auth.video_stats(&["1".into(), "2".into()]).await.unwrap();
+        assert_eq!(
+            found,
+            [VideoStats {
+                video_id: "1".into(),
+                views: 1200,
+                likes: 30,
+                comments: 4,
+                shares: 0
+            }]
+        );
+    }
+
+    #[tokio::test]
+    async fn null_instead_of_a_list_means_none() {
+        let server = MockServer::start().await;
+        let f = logged_in(&server);
+        for (at, data) in [
+            (
+                "/v2/post/publish/status/fetch/",
+                json!({ "status": "SEND_TO_USER_INBOX", "publicaly_available_post_id": null }),
+            ),
+            ("/v2/video/query/", json!({ "videos": null })),
+        ] {
+            Mock::given(method("POST"))
+                .and(path(at))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "data": data, "error": { "code": "ok" }
+                })))
+                .mount(&server)
+                .await;
+        }
+        let (status, posts) = f.auth.draft_posts("p1").await.unwrap();
+        assert_eq!((status, posts.len()), (DraftStatus::InInbox, 0));
+        assert_eq!(f.auth.video_stats(&["1".into()]).await.unwrap(), []);
+    }
+
+    #[tokio::test]
+    async fn a_missing_scope_is_not_a_missing_login() {
+        let server = MockServer::start().await;
+        let f = logged_in(&server);
+        Mock::given(method("POST"))
+            .and(path("/v2/video/query/"))
+            .respond_with(ResponseTemplate::new(401).set_body_json(json!({
+                "data": {}, "error": { "code": "scope_not_authorized", "message": "no" }
+            })))
+            .mount(&server)
+            .await;
+        let err = f.auth.video_stats(&["1".into()]).await.unwrap_err();
+        assert_eq!(err, UploadError::Auth(AuthError::MissingScope));
     }
 
     #[tokio::test]

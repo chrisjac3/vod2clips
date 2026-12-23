@@ -56,7 +56,8 @@ impl Db {
         self.conn.execute(
             "INSERT INTO tiktok_drafts (file, publish_id, state, sent_at)
              VALUES (?1, ?2, 'processing', ?3)
-             ON CONFLICT (file) DO UPDATE SET publish_id = ?2, state = 'processing', sent_at = ?3",
+             ON CONFLICT (file) DO UPDATE SET publish_id = ?2, state = 'processing', sent_at = ?3,
+                 checked_at = 0",
             params![file, publish_id, now],
         )?;
         Ok(())

@@ -199,6 +199,20 @@ fn a_discarded_clip_is_marked_and_can_be_taken_back() {
 }
 
 #[test]
+fn a_duplicate_keeps_what_the_user_decided() {
+    let dir = vod_dir();
+    let mut clips = load(dir.path()).unwrap();
+    assert_eq!(clips[1].duplicate, None);
+    for decision in [Some(true), Some(false), None] {
+        clips[1].duplicate = decision;
+        save(dir.path(), &clips).unwrap();
+        clips = load(dir.path()).unwrap();
+        assert_eq!(clips[1].duplicate, decision);
+    }
+    assert!(stored(dir.path())[1].get("duplicate").is_none());
+}
+
+#[test]
 fn a_preview_plays_the_local_vod_or_a_section_around_the_clip() {
     let dir = vod_dir();
     let p = preview(dir.path(), 2, 20.5, 30.0).unwrap();

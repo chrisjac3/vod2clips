@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Captions, Clapperboard, ListChecks, Pencil } from '@lucide/svelte';
+  import { Captions, Clapperboard, Eye, Heart, ListChecks, Pencil } from '@lucide/svelte';
   import { onMount, tick } from 'svelte';
 
   import {
@@ -10,6 +10,7 @@
     vodsApi,
     type ClipItem,
     type Editor,
+    type FileStats,
     type Vod,
   } from '../api';
   import EmptyState from '../components/EmptyState.svelte';
@@ -39,6 +40,47 @@
   let waiting = $state<Vod[]>([]);
   /** Installed video editors (#129); the others get no button. */
   let editors = $state<Editor[]>([]);
+  /** TikTok numbers per clip file (#325); empty without a login that may read them. */
+  let stats = $state<Record<string, FileStats>>({});
+  let reconnect = $state(false);
+  let sort = $state<'date' | 'views'>('date');
+
+  async function loadStats() {
+    try {
+      // The stored numbers at once, then what TikTok says now
+      for (const refresh of [false, true]) {
+        const now = await tiktokApi.stats(refresh);
+        stats = Object.fromEntries(now.stats.map((s) => [s.file, s]));
+        reconnect = now.reconnect;
+      }
+    } catch {
+      // Only extra: the gallery works without it
+    }
+  }
+
+  /** The numbers of a clip: its versions with and without music together. */
+  function clipStats(c: ClipItem) {
+    const found = [c.music_file, c.clean_file].flatMap((f) => (f && stats[f] ? [stats[f]] : []));
+    if (!found.length) return null;
+    const sum = (k: 'views' | 'likes' | 'comments' | 'shares') =>
+      found.reduce((n, s) => n + s[k], 0);
+    return {
+      views: sum('views'),
+      likes: sum('likes'),
+      comments: sum('comments'),
+      shares: sum('shares'),
+    };
+  }
+
+  const hasStats = $derived((clips ?? []).some((c) => clipStats(c)));
+  /** The clips in the order on screen; clips without numbers come last. */
+  const sorted = $derived.by(() => {
+    if (sort === 'date' || !hasStats) return clips ?? [];
+    const views = (c: ClipItem) => clipStats(c)?.views ?? -1;
+    return [...(clips ?? [])].sort((a, b) => views(b) - views(a));
+  });
+  const short = $derived(new Intl.NumberFormat(i18n.locale, { notation: 'compact' }));
+  const full = $derived(new Intl.NumberFormat(i18n.locale));
 
   async function loadWaiting() {
     try {
@@ -106,7 +148,7 @@
 
   function mark(clip: ClipItem, e: MouseEvent) {
     askingDelete = false;
-    ({ marked, anchor } = select((clips ?? []).map(key), marked, anchor, key(clip), {
+    ({ marked, anchor } = select(sorted.map(key), marked, anchor, key(clip), {
       toggle: e.ctrlKey || e.metaKey,
       range: e.shiftKey,
     }));
@@ -222,6 +264,7 @@
   onMount(() => {
     void load();
     void loadWaiting();
+    void loadStats();
     clipsApi.editors().then(
       (found) => (editors = found),
       () => {}, // no buttons then
@@ -254,6 +297,15 @@
       {t('clips.edit.hint')}
     {/if}
   </p>
+  {#if hasStats}
+    <label class="text-fg-muted flex items-center gap-2 text-sm">
+      {t('clips.sort')}
+      <select class="input" bind:value={sort}>
+        <option value="date">{t('clips.sort.date')}</option>
+        <option value="views">{t('clips.sort.views')}</option>
+      </select>
+    </label>
+  {/if}
   <button
     type="button"
     class="btn-secondary inline-flex items-center gap-1.5"
@@ -263,6 +315,15 @@
     {t('clips.own_video.add')}
   </button>
 </div>
+
+{#if reconnect && clips?.length}
+  <p class="text-fg-muted mb-4 text-xs">
+    {t('clips.stats.reconnect')}
+    <button type="button" class="text-accent-text underline" onclick={() => nav.go('settings')}>
+      {t('clips.stats.settings')}
+    </button>
+  </p>
+{/if}
 
 {#if clips && clips.length === 0 && waiting.length}
   <EmptyState
@@ -342,7 +403,8 @@
     bind:this={list}
     class="grid auto-rows-min grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-4"
   >
-    {#each clips as clip (key(clip))}
+    {#each sorted as clip (key(clip))}
+      {@const numbers = clipStats(clip)}
       <li class="relative">
         <button
           type="button"
@@ -389,6 +451,23 @@
                 {t('clips.number', { n: clip.index })}
               {/if}
             </p>
+            {#if numbers}
+              {@const said = t('clips.stats', {
+                views: full.format(numbers.views),
+                likes: full.format(numbers.likes),
+                comments: full.format(numbers.comments),
+                shares: full.format(numbers.shares),
+              })}
+              <p class="text-fg-muted mt-1 text-xs tabular-nums" title={said}>
+                <span class="sr-only">{said}</span>
+                <span class="flex items-center gap-1" aria-hidden="true">
+                  <Eye size={13} />
+                  {short.format(numbers.views)}
+                  <Heart size={13} class="ml-1.5" />
+                  {short.format(numbers.likes)}
+                </span>
+              </p>
+            {/if}
           </div>
         </button>
         <button

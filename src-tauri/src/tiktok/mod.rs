@@ -10,6 +10,7 @@
 //! `http://127.0.0.1:<port>/callback/` (registered as `http://127.0.0.1:*/callback/`).
 
 mod loopback;
+mod stats;
 mod upload;
 
 use std::sync::Arc;
@@ -21,6 +22,7 @@ use tokio::net::TcpListener;
 
 use crate::keychain::{KeyringSlot, Slot};
 pub use crate::twitch::Secret;
+pub use stats::{VIDEOS_PER_REQUEST, VideoStats};
 pub use upload::{DraftStatus, STATUS_INTERVAL, UploadError, chunk_plan};
 
 /// TikTok's authorize page.
@@ -29,6 +31,9 @@ pub const AUTH_URL: &str = "https://www.tiktok.com/v2/auth/authorize/";
 pub const API_BASE: &str = "https://open.tiktokapis.com";
 /// Profile basics for the account name, and drafts in the user's inbox.
 pub const SCOPES: &str = "user.info.basic,video.upload";
+/// Also the numbers of the user's posted videos (#325). Only asked for on request: TikTok refuses
+/// the whole login when the user's app does not have this scope.
+pub const STATS_SCOPE: &str = "video.list";
 /// How long the browser login may take.
 pub const LOGIN_TIMEOUT: Duration = Duration::from_secs(300);
 /// Refresh this long before the access token (valid for hours) expires.
@@ -51,6 +56,9 @@ pub struct Tokens {
     pub open_id: String,
     /// Access token expiry, UTC milliseconds.
     pub expires_at: i64,
+    /// What the user agreed to, comma-separated; empty for logins from before #325.
+    #[serde(default)]
+    pub scopes: String,
 }
 
 /// The logged-in TikTok account.
@@ -66,6 +74,8 @@ pub enum AuthError {
     NotConfigured,
     #[error("not logged in to TikTok")]
     NotLoggedIn,
+    #[error("the TikTok login does not allow this; connect TikTok again in the settings")]
+    MissingScope,
     #[error("the TikTok login took too long; start it again")]
     TimedOut,
     #[error("the TikTok login was declined")]
@@ -94,6 +104,8 @@ struct TokenResponse {
     refresh_token: Option<Secret>,
     open_id: Option<String>,
     expires_in: Option<i64>,
+    #[serde(default)]
+    scope: String,
     #[serde(default)]
     error: String,
     #[serde(default)]
@@ -215,11 +227,12 @@ impl TikTokAuth {
         Ok(())
     }
 
-    /// Listen on a free loopback port and build the authorize URL.
+    /// Listen on a free loopback port and build the authorize URL; `with_stats` also asks for
+    /// [`STATS_SCOPE`].
     ///
     /// # Errors
     /// [`AuthError::NotConfigured`] without app keys; [`AuthError::Network`] if no port is free.
-    pub async fn start_login(&self) -> Result<PendingLogin, AuthError> {
+    pub async fn start_login(&self, with_stats: bool) -> Result<PendingLogin, AuthError> {
         let keys = self.load_keys()?.ok_or(AuthError::NotConfigured)?;
         let listener = TcpListener::bind(("127.0.0.1", 0))
             .await
@@ -231,12 +244,17 @@ impl TikTokAuth {
         let redirect_uri = format!("http://127.0.0.1:{port}/callback/");
         let verifier = Secret::new(random_string(64));
         let state = random_string(32);
+        let scopes = if with_stats {
+            format!("{SCOPES},{STATS_SCOPE}")
+        } else {
+            SCOPES.to_owned()
+        };
         let mut url = url::Url::parse(&self.auth_url)
             .map_err(|e| AuthError::Rejected(format!("bad authorize URL: {e}")))?;
         url.query_pairs_mut()
             .append_pair("client_key", &keys.client_key)
             .append_pair("response_type", "code")
-            .append_pair("scope", SCOPES)
+            .append_pair("scope", &scopes)
             .append_pair("redirect_uri", &redirect_uri)
             .append_pair("state", &state)
             .append_pair("code_challenge", &code_challenge(verifier.expose()))
@@ -278,7 +296,7 @@ impl TikTokAuth {
             .send()
             .await
             .map_err(network)?;
-        let tokens = self.store_tokens(resp.json().await.map_err(network)?)?;
+        let tokens = self.store_tokens(resp.json().await.map_err(network)?, "")?;
         let user = self
             .user_info(&tokens.access)
             .await?
@@ -299,6 +317,15 @@ impl TikTokAuth {
             return Ok(tokens.access);
         }
         Ok(self.refresh(&tokens).await?.access)
+    }
+
+    /// Whether the login may read the numbers of posted videos (#325); `None` without a login.
+    ///
+    /// # Errors
+    /// Store errors.
+    pub fn may_read_stats(&self) -> Result<Option<bool>, AuthError> {
+        let tokens = self.load_tokens()?;
+        Ok(tokens.map(|t| t.scopes.split(',').any(|s| s.trim() == STATS_SCOPE)))
     }
 
     /// The logged-in account, or `None` without a login. No request is made without a login.
@@ -380,7 +407,7 @@ impl TikTokAuth {
                 resp.status()
             )));
         }
-        match self.store_tokens(resp.json().await.map_err(network)?) {
+        match self.store_tokens(resp.json().await.map_err(network)?, &tokens.scopes) {
             Ok(fresh) => {
                 tracing::debug!("tiktok: token refreshed");
                 Ok(fresh)
@@ -394,8 +421,9 @@ impl TikTokAuth {
         }
     }
 
-    /// Store the tokens of a successful answer; TikTok reports errors in the body.
-    fn store_tokens(&self, t: TokenResponse) -> Result<Tokens, AuthError> {
+    /// Store the tokens of a successful answer; TikTok reports errors in the body. `scopes` stay
+    /// when the answer names none.
+    fn store_tokens(&self, t: TokenResponse, scopes: &str) -> Result<Tokens, AuthError> {
         let (Some(access), Some(refresh), Some(open_id), Some(expires_in)) =
             (t.access_token, t.refresh_token, t.open_id, t.expires_in)
         else {
@@ -411,6 +439,11 @@ impl TikTokAuth {
             refresh,
             open_id,
             expires_at: now_ms() + expires_in * 1000,
+            scopes: if t.scope.is_empty() {
+                scopes.to_owned()
+            } else {
+                t.scope
+            },
         };
         self.tokens.save(&tokens).map_err(AuthError::Store)?;
         Ok(tokens)

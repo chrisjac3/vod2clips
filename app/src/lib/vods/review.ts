@@ -1,4 +1,4 @@
-import type { ReviewWord } from '../api';
+import type { ReviewWord, TwitchMoment } from '../api';
 
 const round2 = (x: number) => Math.round(x * 100) / 100;
 
@@ -122,4 +122,17 @@ export function dragWord(
   if (was && touched && now && next && Math.abs(was[edge] - touched[back]) < 1e-6)
     next[back] = now[edge];
   return out;
+}
+
+type Range = { start: number; end: number };
+
+/** Whether two clips show the same moment (#328): more than half of the shorter one is in both. */
+export function sameMoment(a: Range, b: Range): boolean {
+  const both = Math.min(a.end, b.end) - Math.max(a.start, b.start);
+  return both > Math.min(a.end - a.start, b.end - b.start) / 2;
+}
+
+/** The Twitch clip the user already made of this moment. */
+export function madeBefore(clip: Range, moments: TwitchMoment[]): TwitchMoment | undefined {
+  return moments.find((m) => sameMoment(clip, m));
 }

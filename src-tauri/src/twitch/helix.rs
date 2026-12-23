@@ -37,6 +37,15 @@ pub struct ViewerClip {
     pub views: i64,
 }
 
+/// Where a Twitch clip lies in its VOD (#328).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClipPlace {
+    pub slug: String,
+    pub vod_id: String,
+    /// Second of the VOD where the clip starts.
+    pub offset: i64,
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum HelixError {
     #[error("Twitch channel '{0}' not found")]
@@ -81,6 +90,9 @@ struct Video {
 
 #[derive(Deserialize)]
 struct ClipRow {
+    /// The slug.
+    #[serde(default)]
+    id: String,
     /// Empty when the VOD is not available.
     video_id: String,
     /// Not known for some minutes after the clip was made, and without a VOD.
@@ -198,6 +210,35 @@ impl Helix {
             }
         }
         Ok(clips)
+    }
+
+    /// Where the clips `slugs` (at most 100 count) lie in their VODs. Clips without a place are
+    /// left out: the VOD is gone, or Twitch has not worked it out yet.
+    ///
+    /// # Errors
+    /// A rejected token or network errors.
+    pub async fn clip_places(
+        &self,
+        token: &Secret,
+        slugs: &[String],
+    ) -> Result<Vec<ClipPlace>, HelixError> {
+        let query: Vec<_> = slugs
+            .iter()
+            .take(PAGE)
+            .map(|s| ("id", s.as_str()))
+            .collect();
+        if query.is_empty() {
+            return Ok(Vec::new());
+        }
+        let page: Page<ClipRow> = self.get(token, "clips", &query).await?;
+        let place = |c: ClipRow| {
+            Some(ClipPlace {
+                offset: c.vod_offset.filter(|_| !c.video_id.is_empty())?,
+                slug: c.id,
+                vod_id: c.video_id,
+            })
+        };
+        Ok(page.data.into_iter().filter_map(place).collect())
     }
 
     /// The newest `limit` past broadcasts of `channel`, newest first.

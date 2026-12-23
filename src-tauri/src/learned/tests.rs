@@ -40,6 +40,21 @@ fn a_review_save_replaces_the_vods_decisions() {
 }
 
 #[test]
+fn a_duplicate_is_no_decision_until_the_user_takes_it_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut clips = [clip("a", 0.0, 30.0, true), clip("b", 40.0, 60.0, false)];
+    clips[0].duplicate = Some(true);
+    record(dir.path(), "1", &clips, 1).unwrap();
+    let all = load(dir.path());
+    assert_eq!(all.len(), 1);
+    assert_eq!((all[0].index, all[0].title.as_str()), (2, "b"));
+
+    clips[0].duplicate = Some(false); // taken back, then discarded by hand
+    record(dir.path(), "1", &clips, 2).unwrap();
+    assert_eq!(load(dir.path()).len(), 2);
+}
+
+#[test]
 fn only_the_newest_decisions_are_kept_and_forget_removes_them() {
     let dir = tempfile::tempdir().unwrap();
     for vod in 0..120 {
