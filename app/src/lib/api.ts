@@ -526,6 +526,9 @@ export type ReviewClip = {
   source_seconds?: number | null;
   /** Discarded in the review (#169): kept in the selection, not rendered. */
   discarded?: boolean;
+  /** The app discarded it: the moment was already made from a Twitch clip (#328). False once taken
+   * back; missing or null: not looked at. */
+  duplicate?: boolean | null;
   /** Ranges cut out by hand (#261), `[start, end]` in VOD seconds. */
   removed?: [number, number][];
   /** The kept parts with an optional layout each, in time order (#306); empty: not edited. `start`,
@@ -546,9 +549,13 @@ export type ReviewClip = {
   subtitle_y?: number | null;
 };
 
+/** A part of a VOD the user already made from a Twitch clip (#328), in seconds of the VOD. */
+export type TwitchMoment = { title: string; start: number; end: number };
+
 export const reviewApi = {
   load: (vodId: string) => invoke<ReviewClip[]>('review_load', { vodId }),
   save: (vodId: string, clips: ReviewClip[]) => invoke('review_save', { vodId, clips }),
+  twitchMoments: (vodId: string) => invoke<TwitchMoment[]>('review_twitch_moments', { vodId }),
   /** Where to play clip `number` (1-based) from (#169); may download a 480p section first. */
   preview: (vodId: string, number: number, start: number, end: number) =>
     invoke<ClipPreview>('review_preview', { vodId, number, start, end }),

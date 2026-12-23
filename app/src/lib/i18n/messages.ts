@@ -210,6 +210,13 @@ export const en = {
   'review.restore': 'Take back',
   'review.discarded':
     'Discarded: this clip is not rendered. It stays here, so you can take it back.',
+  'review.duplicates': 'Already made from Twitch clips: {n}',
+  'review.duplicates.show': 'Show duplicates',
+  'review.duplicates.hide': 'Hide duplicates',
+  'review.duplicate':
+    'You already made this moment from a Twitch clip, so it is not rendered. Take it back to render it anyway.',
+  'review.duplicate_of':
+    'You already made this moment from the Twitch clip “{title}”, so it is not rendered. Take it back to render it anyway.',
   'review.preview': 'Preview',
   'review.preview_retry': 'Try again',
   'review.edit': 'Edit times, subtitles, music and effects',
@@ -1279,6 +1286,13 @@ export const de: Messages = {
   'review.restore': 'Zurückholen',
   'review.discarded':
     'Verworfen: Dieser Clip wird nicht gerendert. Er bleibt hier, du kannst ihn zurückholen.',
+  'review.duplicates': 'Schon aus Twitch-Clips erstellt: {n}',
+  'review.duplicates.show': 'Duplikate zeigen',
+  'review.duplicates.hide': 'Duplikate ausblenden',
+  'review.duplicate':
+    'Diesen Moment hast du schon aus einem Twitch-Clip erstellt, deshalb wird er nicht gerendert. Hol ihn zurück, um ihn trotzdem zu rendern.',
+  'review.duplicate_of':
+    'Diesen Moment hast du schon aus dem Twitch-Clip „{title}“ erstellt, deshalb wird er nicht gerendert. Hol ihn zurück, um ihn trotzdem zu rendern.',
   'review.preview': 'Vorschau',
   'review.preview_retry': 'Erneut versuchen',
   'review.edit': 'Zeiten, Untertitel, Musik und Effekte bearbeiten',
