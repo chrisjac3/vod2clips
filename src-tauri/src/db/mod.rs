@@ -3,6 +3,7 @@
 
 mod clips;
 mod tiktok_drafts;
+mod tiktok_posts;
 mod twitch_clips;
 mod usage;
 mod usage_import;
@@ -14,7 +15,10 @@ use serde::Serialize;
 
 pub use clips::{Clip, ClipSource, OWN_VIDEO_PREFIX};
 pub use tiktok_drafts::{DraftState, TikTokDraft};
-pub use twitch_clips::{TWITCH_CLIP_PREFIX, TwitchClip, TwitchClipInfo, twitch_clip_slug};
+pub use tiktok_posts::FileStats;
+pub use twitch_clips::{
+    TWITCH_CLIP_PREFIX, TwitchClip, TwitchClipInfo, TwitchMoment, twitch_clip_slug,
+};
 pub use usage::{TimeRange, UsageRow, UsageTotals};
 pub use usage_import::{ImportReport, UsageSummary};
 
@@ -116,10 +120,28 @@ const MIGRATIONS: &[&str] = &[
         sent_at     INTEGER NOT NULL
     );
     CREATE INDEX tiktok_drafts_publish_id ON tiktok_drafts (publish_id);",
+    // 5 → 6: where a Twitch clip lies in its VOD (#328); asked once, as Twitch forgets it with
+    // the VOD.
+    "ALTER TABLE twitch_clips ADD COLUMN vod_id TEXT;
+    ALTER TABLE twitch_clips ADD COLUMN vod_offset INTEGER;",
+    // 6 → 7: public TikTok videos made from the drafts and their numbers (#325); no numbers: not
+    // asked yet, deleted or private. `checked_at`: when TikTok was last asked, 0 for never.
+    "ALTER TABLE tiktok_drafts ADD COLUMN checked_at INTEGER NOT NULL DEFAULT 0;
+    CREATE TABLE tiktok_posts (
+        video_id   TEXT PRIMARY KEY,
+        publish_id TEXT NOT NULL,
+        file       TEXT NOT NULL,
+        views      INTEGER,
+        likes      INTEGER,
+        comments   INTEGER,
+        shares     INTEGER,
+        checked_at INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX tiktok_posts_publish_id ON tiktok_posts (publish_id);",
 ];
 
 /// Current schema version.
-pub const SCHEMA_VERSION: u32 = 5;
+pub const SCHEMA_VERSION: u32 = 7;
 
 #[derive(Debug, thiserror::Error)]
 pub enum DbError {

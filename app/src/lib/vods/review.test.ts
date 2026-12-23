@@ -3,9 +3,11 @@ import { describe, expect, it } from 'vitest';
 import {
   dragWord,
   formatTime,
+  madeBefore,
   moveWord,
   parseTime,
   retext,
+  sameMoment,
   subtitleChunks,
   wordsText,
 } from './review';
@@ -121,5 +123,26 @@ describe('dragWord', () => {
     expect(times(dragWord(words, 2, 'start', 13.2, clip))[1]).toEqual([11.5, 12]);
     expect(dragWord(words, 1, 'start', NaN, clip)).toBe(words);
     expect(words[1]).toEqual({ start: 11.5, end: 12, word: ' b' });
+  });
+});
+
+describe('sameMoment (#328)', () => {
+  const at = (start: number, end: number) => ({ start, end });
+
+  it('needs more than half of the shorter clip', () => {
+    expect(sameMoment(at(100, 130), at(114, 160))).toBe(true); // 16 of 30 s
+    expect(sameMoment(at(100, 130), at(115, 160))).toBe(false); // exactly half
+    expect(sameMoment(at(100, 130), at(130, 160))).toBe(false);
+    expect(sameMoment(at(100, 130), at(200, 230))).toBe(false);
+    expect(sameMoment(at(100, 400), at(150, 160))).toBe(true); // inside
+  });
+
+  it('finds the Twitch clip of a moment', () => {
+    const moments = [
+      { title: 'a', start: 0, end: 30 },
+      { title: 'b', start: 100, end: 130 },
+    ];
+    expect(madeBefore(at(105, 140), moments)?.title).toBe('b');
+    expect(madeBefore(at(40, 80), moments)).toBeUndefined();
   });
 });

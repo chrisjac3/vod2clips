@@ -5,12 +5,15 @@ use std::time::Duration;
 
 use serde::Serialize;
 
-use super::DbState;
-use crate::db::{Db, TwitchClip, TwitchClipInfo};
-use crate::platform;
+use super::{DbState, TwitchState};
+use crate::db::{Db, TwitchClip, TwitchClipInfo, TwitchMoment};
+use crate::{platform, twitch};
 
 /// How many Twitch clips the list shows.
 const LIMIT: usize = 50;
+/// How many clips Twitch is asked about at once, its limit per request.
+const PLACES: u32 = 100;
+const PLACES_TIMEOUT: Duration = Duration::from_secs(20);
 const CORE_CLIPS_TIMEOUT: Duration = Duration::from_secs(120);
 
 #[derive(Debug, Serialize)]
@@ -33,6 +36,50 @@ pub async fn twitch_clips_list(
     let now = chrono::Utc::now().timestamp_millis();
     let clips = db.with_app(|db| save(db, &channel, &found, now).map_err(|e| e.to_string()))?;
     Ok(TwitchClipList { channel, clips })
+}
+
+/// The moments of a VOD the user already made from Twitch clips (#328), for the review. Without a
+/// login, or when Twitch does not answer, only those whose place in the VOD is already known.
+#[tauri::command]
+pub async fn review_twitch_moments(
+    db: tauri::State<'_, DbState>,
+    login: tauri::State<'_, TwitchState>,
+    vod_id: String,
+) -> Result<Vec<TwitchMoment>, String> {
+    let unplaced = db.with_app(|db| {
+        // Own videos and Twitch clips are not in this table
+        let Some(vod) = db.vod(&vod_id).map_err(|e| e.to_string())? else {
+            return Ok(Vec::new());
+        };
+        db.unplaced_twitch_clips(&vod.channel, vod.created_at.unwrap_or(0), PLACES)
+            .map_err(|e| e.to_string())
+    })?;
+    if !unplaced.is_empty() {
+        match places(&login, &unplaced).await {
+            Ok(places) => db.with_app(|db| {
+                places
+                    .iter()
+                    .try_for_each(|p| db.place_twitch_clip(&p.slug, &p.vod_id, p.offset))
+                    .map_err(|e| e.to_string())
+            })?,
+            Err(e) => tracing::warn!("no places for the Twitch clips: {e}"),
+        }
+    }
+    db.with_app(|db| db.twitch_moments(&vod_id).map_err(|e| e.to_string()))
+}
+
+async fn places(login: &TwitchState, slugs: &[String]) -> Result<Vec<twitch::ClipPlace>, String> {
+    // Not under the timeout below: a refresh that is dropped half way would lose the login
+    let token = match login.auth.access_token().await {
+        Ok(token) => token,
+        Err(twitch::AuthError::NotLoggedIn) => return Ok(Vec::new()),
+        Err(e) => return Err(e.to_string()),
+    };
+    let helix = twitch::Helix::new(twitch::HELIX_BASE, twitch::client_id());
+    tokio::time::timeout(PLACES_TIMEOUT, helix.clip_places(&token, slugs))
+        .await
+        .map_err(|_| "Twitch took too long".to_owned())?
+        .map_err(|e| e.to_string())
 }
 
 /// Save what Twitch reported and return those clips in the same order.
