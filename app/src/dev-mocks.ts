@@ -575,6 +575,8 @@ export function installDevMocks() {
         }
         return reviewClips;
       }
+      case 'review_twitch_moments': // the second suggestion was already made (#328)
+        return reviewClips.slice(1, 2).map((c) => ({ ...c, title: 'Clip der Zuschauer' }));
       case 'review_save':
         return null;
       case 'review_chat_activity': {

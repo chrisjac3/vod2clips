@@ -196,3 +196,33 @@ async fn viewers_clips_of_the_vod_from_all_pages() {
     assert_eq!(found, [(0, "start"), (90, "second page")]);
     assert!((clips[0].seconds - 28.5).abs() < 1e-9 && clips[0].views == 7);
 }
+
+#[tokio::test]
+async fn places_of_clips_that_have_one() {
+    let server = MockServer::start().await;
+    let row = |id: &str, vod: &str, offset: serde_json::Value| {
+        json!({"id": id, "video_id": vod, "vod_offset": offset, "duration": 30.0,
+               "title": "t", "view_count": 1})
+    };
+    Mock::given(method("GET"))
+        .and(path("/clips"))
+        .and(query_param("id", "Ab-1"))
+        .respond_with(ok(json!({"data": [
+            row("Ab-1", "9", json!(0)), row("New", "9", json!(null)), row("Gone", "", json!(5))
+        ]})))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let helix = Helix::new(server.uri(), "test-client");
+    assert_eq!(helix.clip_places(&token(), &[]).await.unwrap(), []); // asks nothing
+    let slugs = ["Ab-1".to_owned()];
+    let places = helix.clip_places(&token(), &slugs).await.unwrap();
+    assert_eq!(
+        places,
+        [ClipPlace {
+            slug: "Ab-1".into(),
+            vod_id: "9".into(),
+            offset: 0
+        }]
+    );
+}

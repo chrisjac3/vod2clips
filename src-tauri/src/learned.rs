@@ -43,7 +43,8 @@ pub fn load(dir: &Path) -> Vec<Decision> {
     }
 }
 
-/// Replace the decisions of `vod_id` with the review just saved.
+/// Replace the decisions of `vod_id` with the review just saved. A clip the app discarded as a
+/// duplicate (#328) says nothing about the user's taste.
 ///
 /// # Errors
 /// If the file cannot be written.
@@ -52,7 +53,11 @@ pub fn record(dir: &Path, vod_id: &str, clips: &[ReviewClip], now: i64) -> std::
         .into_iter()
         .filter(|d| d.vod_id != vod_id)
         .collect();
-    all.extend(clips.iter().enumerate().map(|(i, c)| Decision {
+    let judged = clips
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| !(c.discarded && c.duplicate == Some(true)));
+    all.extend(judged.map(|(i, c)| Decision {
         vod_id: vod_id.to_owned(),
         index: i + 1,
         title: c.title.clone(),

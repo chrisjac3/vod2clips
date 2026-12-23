@@ -14,7 +14,9 @@ use serde::Serialize;
 
 pub use clips::{Clip, ClipSource, OWN_VIDEO_PREFIX};
 pub use tiktok_drafts::{DraftState, TikTokDraft};
-pub use twitch_clips::{TWITCH_CLIP_PREFIX, TwitchClip, TwitchClipInfo, twitch_clip_slug};
+pub use twitch_clips::{
+    TWITCH_CLIP_PREFIX, TwitchClip, TwitchClipInfo, TwitchMoment, twitch_clip_slug,
+};
 pub use usage::{TimeRange, UsageRow, UsageTotals};
 pub use usage_import::{ImportReport, UsageSummary};
 
@@ -116,10 +118,14 @@ const MIGRATIONS: &[&str] = &[
         sent_at     INTEGER NOT NULL
     );
     CREATE INDEX tiktok_drafts_publish_id ON tiktok_drafts (publish_id);",
+    // 5 → 6: where a Twitch clip lies in its VOD (#328); asked once, as Twitch forgets it with
+    // the VOD.
+    "ALTER TABLE twitch_clips ADD COLUMN vod_id TEXT;
+    ALTER TABLE twitch_clips ADD COLUMN vod_offset INTEGER;",
 ];
 
 /// Current schema version.
-pub const SCHEMA_VERSION: u32 = 5;
+pub const SCHEMA_VERSION: u32 = 6;
 
 #[derive(Debug, thiserror::Error)]
 pub enum DbError {

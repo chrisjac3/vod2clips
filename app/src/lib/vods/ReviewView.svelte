@@ -11,6 +11,7 @@
     reviewApi,
     vodsApi,
     type ReviewClip,
+    type TwitchMoment,
     type Vod,
   } from '../api';
   import { listen } from '../clips/listen.svelte';
@@ -18,7 +19,7 @@
   import SfxList from '../clips/SfxList.svelte';
   import { t } from '../i18n/index.svelte';
   import { queue } from './queue.svelte';
-  import { formatTime, parseTime, retext, wordsText } from './review';
+  import { formatTime, madeBefore, parseTime, retext, wordsText } from './review';
 
   let { vod, onclose }: { vod: Vod; onclose: (notice?: string) => void } = $props();
 
@@ -36,6 +37,11 @@
   let busy = $state(false);
   let error = $state('');
   let saved = $state(false);
+  /** Moments of this VOD the user already made from Twitch clips (#328). */
+  let moments = $state<TwitchMoment[]>([]);
+  let showDuplicates = $state(false);
+  const duplicates = $derived(clips.filter((c) => c.discarded && c.duplicate).length);
+
   type PreviewState =
     { state: 'loading' } | { state: 'error'; message: string } | { state: 'ready'; src: string };
   const previews = new SvelteMap<number, PreviewState>();
@@ -73,12 +79,33 @@
     }
   }
 
+  /** Discard what was already made from a Twitch clip, but nothing the user has touched (#328). */
+  function dropDuplicates() {
+    if (!inReview) return;
+    clips.forEach((c, i) => {
+      if (c.duplicate != null || c.discarded || changed.has(i) || !madeBefore(c, moments)) return;
+      c.discarded = true;
+      c.duplicate = true;
+    });
+  }
+
+  async function loadMoments() {
+    try {
+      moments = await reviewApi.twitchMoments(vod.id);
+      // While saving, the clips are about to be loaded again
+      if (!loading && !busy) dropDuplicates();
+    } catch {
+      // Only a help: without it every clip is shown.
+    }
+  }
+
   function show(next: ReviewClip[]) {
     tried.clear();
     clips = next;
     times = next.map((c) => ({ start: formatTime(c.start), end: formatTime(c.end) }));
     texts = next.map((c) => wordsText(c.words));
     changed.clear();
+    dropDuplicates();
   }
 
   async function load() {
@@ -161,6 +188,8 @@
     const clip = clips[i];
     if (!clip) return;
     clip.discarded = !clip.discarded;
+    // From now on it is the user's decision
+    if (clip.duplicate) clip.duplicate = false;
     touch(i);
     preload();
   }
@@ -199,6 +228,7 @@
 
   onMount(() => {
     void load();
+    void loadMoments();
     return () => listen.stop();
   });
 </script>
@@ -257,10 +287,27 @@
     <p class="text-fg-muted text-sm">{t('review.none')}</p>
   {/if}
 
+  {#if duplicates > 0}
+    <div class="flex flex-wrap items-center gap-3">
+      <p role="status" class="text-fg-muted text-sm">
+        {t('review.duplicates', { n: duplicates })}
+      </p>
+      <button
+        type="button"
+        class="btn-secondary"
+        aria-pressed={showDuplicates}
+        onclick={() => (showDuplicates = !showDuplicates)}
+      >
+        {showDuplicates ? t('review.duplicates.hide') : t('review.duplicates.show')}
+      </button>
+    </div>
+  {/if}
+
   {#each clips as clip, i (i)}
     {@const preview = previews.get(i)}
     <section
-      class="bg-surface-2 flex flex-col gap-3 rounded-lg p-4"
+      hidden={clip.discarded && !!clip.duplicate && !showDuplicates}
+      class="bg-surface-2 flex flex-col gap-3 rounded-lg p-4 [&[hidden]]:hidden"
       class:opacity-60={clip.discarded}
       aria-label={t('review.clip', { n: i + 1 })}
     >
@@ -284,7 +331,14 @@
 
       <div class="grid items-start gap-4 md:grid-cols-[minmax(0,1fr)_13rem]">
         {#if clip.discarded}
-          <p class="text-fg-muted text-xs">{t('review.discarded')}</p>
+          <p class="text-fg-muted text-xs">
+            {#if clip.duplicate}
+              {@const made = madeBefore(clip, moments)}
+              {made ? t('review.duplicate_of', { title: made.title }) : t('review.duplicate')}
+            {:else}
+              {t('review.discarded')}
+            {/if}
+          </p>
         {:else}
           <div
             class="flex aspect-video max-h-80 w-full items-center justify-center overflow-hidden rounded-md bg-black"

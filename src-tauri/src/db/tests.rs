@@ -573,6 +573,55 @@ fn version_3_databases_get_the_twitch_clips_table() {
 }
 
 #[test]
+fn only_twitch_clips_the_user_has_are_moments_of_a_vod() {
+    let db = Db::open_in_memory().unwrap();
+    for (slug, status) in [
+        ("done", VodStatus::Done),
+        ("queued", VodStatus::Queued),
+        ("open", VodStatus::Open),
+        ("deleted", VodStatus::Done),
+    ] {
+        db.upsert_twitch_clip("c", &twitch_clip_info(slug, 10), 1)
+            .unwrap();
+        db.set_twitch_clip_status(slug, status, None, None, 1)
+            .unwrap();
+    }
+    db.conn
+        .execute(
+            "INSERT INTO clips (vod_id, idx, start_s, end_s, created_at)
+             VALUES ('clip:done', 1, 0, 30, 1)",
+            [],
+        )
+        .unwrap();
+    let mut unplaced = db.unplaced_twitch_clips("c", 10, 100).unwrap();
+    unplaced.sort();
+    assert_eq!(unplaced, ["done", "queued"]);
+    assert_eq!(db.unplaced_twitch_clips("c", 11, 100).unwrap(), [""; 0]);
+    assert_eq!(db.unplaced_twitch_clips("other", 0, 100).unwrap(), [""; 0]);
+
+    for (slug, offset) in [("done", 100), ("queued", 0), ("open", 50), ("deleted", 60)] {
+        db.place_twitch_clip(slug, "9", offset).unwrap();
+    }
+    db.upsert_twitch_clip("c", &twitch_clip_info("done", 10), 2)
+        .unwrap(); // a new listing keeps the place
+    assert_eq!(db.unplaced_twitch_clips("c", 0, 100).unwrap(), [""; 0]);
+    let found: Vec<_> = db
+        .twitch_moments("9")
+        .unwrap()
+        .into_iter()
+        .map(|m| (m.title, m.start, m.end))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            ("Clip queued".to_owned(), 0.0, 30.0),
+            ("Clip done".to_owned(), 100.0, 130.0)
+        ]
+    );
+    assert_eq!(db.twitch_moments("8").unwrap(), []);
+}
+
+#[test]
 fn twitch_clips_keep_their_status_and_reset_after_a_restart() {
     let db = Db::open_in_memory().unwrap();
     db.upsert_twitch_clip("c", &twitch_clip_info("old", 1), 1)
@@ -696,7 +745,7 @@ mod tiktok_drafts {
             .unwrap();
         }
         let db = Db::open(&path).unwrap();
-        assert_eq!(db.schema_version().unwrap(), 5);
+        assert_eq!(db.schema_version().unwrap(), SCHEMA_VERSION);
         assert!(db.vod("9").unwrap().is_some());
         db.tiktok_draft_sent("a.mp4", "p1", 1).unwrap();
     }
