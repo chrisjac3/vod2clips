@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
 
   import { api, errorText, type FfmpegProblem, type ToolsStatus } from '../api';
   import { formatBytes } from '../format';
@@ -30,8 +30,16 @@
   const systemFfmpeg = $derived(
     status && 'Ok' in status.system_ffmpeg ? status.system_ffmpeg.Ok : null,
   );
+  // A download may end at any time, also while the status is being asked for (#333). It counts only
+  // for the same folder: the data folder can be changed two steps earlier.
+  const shown = $derived(
+    (status?.tools ?? []).map((tool) => {
+      const after = tools.result?.dir === status?.dir ? tools.result?.tools : undefined;
+      return after?.find((a) => a.id === tool.id && a.installed) ?? tool;
+    }),
+  );
   const needed = $derived(
-    (status?.tools ?? []).filter((tool) => !(tool.id === 'ffmpeg' && systemFfmpeg && useSystem)),
+    shown.filter((tool) => !(tool.id === 'ffmpeg' && systemFfmpeg && useSystem)),
   );
   const missing = $derived(needed.filter((tool) => !tool.installed));
   const download = $derived(missing.reduce((sum, tool) => sum + tool.size, 0));
@@ -49,6 +57,7 @@
   $effect(() => {
     const running = tools.running;
     void tick().then(() => (busy = running));
+    if (!running && tools.error) void untrack(refresh); // some may be in place
   });
 
   function problemText(problem: FfmpegProblem): string {
@@ -72,13 +81,7 @@
   }
 
   async function install() {
-    const after = await downloads.installTools(Boolean(systemFfmpeg && useSystem));
-    if (!after) return refresh(); // some may be in place
-    // The install reports only the tools it handled; keep the others from before.
-    status = {
-      ...after,
-      tools: (status?.tools ?? []).map((tool) => after.tools.find((a) => a.id === tool.id) ?? tool),
-    };
+    await downloads.installTools(Boolean(systemFfmpeg && useSystem));
   }
 
   function name(id: string): string {
@@ -94,7 +97,7 @@
 
   onMount(() => {
     void resumeModel();
-    void refresh().then(() => (downloads.toolsRun ? install() : undefined));
+    void refresh();
   });
 </script>
 
@@ -104,7 +107,7 @@
 {/if}
 {#if status}
   <ul class="mb-4 flex flex-col gap-2">
-    {#each status.tools as tool (tool.id)}
+    {#each shown as tool (tool.id)}
       {#if !(tool.id === 'ffmpeg' && systemFfmpeg && useSystem)}
         <Check
           ok={tool.installed}

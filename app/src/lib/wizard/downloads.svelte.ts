@@ -10,23 +10,28 @@ import {
   type ToolsStatus,
 } from '../api';
 
-const tools = $state({ running: false, progress: null as ToolProgress | null, error: '' });
+const tools = $state({
+  running: false,
+  progress: null as ToolProgress | null,
+  /** What the last download put in place; only the tools it handled. */
+  result: null as ToolsStatus | null,
+  error: '',
+});
 const model = $state({
   state: 'idle' as 'idle' | 'running' | 'done' | 'failed',
   progress: null as ModelProgress | null,
   error: '',
 });
-let toolsRun: Promise<ToolsStatus | null> | null = null;
+let toolsRun: Promise<void> | null = null;
 
-async function runTools(useSystemFfmpeg: boolean): Promise<ToolsStatus | null> {
-  Object.assign(tools, { running: true, progress: null, error: '' });
+async function runTools(useSystemFfmpeg: boolean): Promise<void> {
+  Object.assign(tools, { running: true, progress: null, result: null, error: '' });
   let stop = () => {};
   try {
     stop = await onToolProgress((p) => (tools.progress = p));
-    return await api.toolsInstall(useSystemFfmpeg);
+    tools.result = await api.toolsInstall(useSystemFfmpeg);
   } catch (e) {
     tools.error = errorText(e);
-    return null;
   } finally {
     stop();
     tools.running = false;
@@ -37,12 +42,8 @@ async function runTools(useSystemFfmpeg: boolean): Promise<ToolsStatus | null> {
 export const downloads = {
   tools,
   model,
-  /** The running tools download; it resolves to what is installed, or null after an error. */
-  get toolsRun() {
-    return toolsRun;
-  },
   /** Download the missing tools, or join the download that already runs. */
-  installTools(useSystemFfmpeg: boolean): Promise<ToolsStatus | null> {
+  installTools(useSystemFfmpeg: boolean): Promise<void> {
     toolsRun ??= runTools(useSystemFfmpeg);
     return toolsRun;
   },

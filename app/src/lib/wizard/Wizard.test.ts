@@ -60,7 +60,7 @@ const tool = (id: string, installed: boolean, size = 1024 ** 2) => ({
 beforeEach(() => {
   wizard.restart();
   Object.assign(downloads.model, { state: 'idle', progress: null, error: '' });
-  downloads.tools.error = '';
+  Object.assign(downloads.tools, { result: null, error: '' });
   i18n.locale = 'en';
   commands.clear();
   commands.set('system_check', () => ({
@@ -256,6 +256,28 @@ describe('first-run wizard', () => {
     ).toBeVisible();
     model?.ok(null);
     await waitFor(() => expect(screen.queryByRole('progressbar')).not.toBeInTheDocument());
+  });
+
+  it('takes over a background download that ends while the tools are checked (#333)', async () => {
+    wizard.go('tools');
+    let status: (v: unknown) => void = () => {};
+    commands.set('tools_status', () => new Promise((resolve) => (status = resolve)));
+    const system_ffmpeg = { Ok: '7.1' };
+    const result = (dir: string) => ({
+      dir,
+      tools: [tool('twitch-downloader', true)],
+      system_ffmpeg,
+    });
+    render(App);
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Tools and models' }),
+    ).toBeVisible();
+    downloads.tools.result = result('t');
+    status({ dir: 't', tools: [tool('twitch-downloader', false)], system_ffmpeg });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled());
+    // One into another data folder does not count.
+    downloads.tools.result = result('elsewhere');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled());
   });
 
   it('shows an error of the background download with a way to retry (#333)', async () => {
