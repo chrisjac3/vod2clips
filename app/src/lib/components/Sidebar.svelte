@@ -42,7 +42,7 @@
   <nav aria-label={t('nav.label')} class="flex-1 px-2">
     <ul class="flex flex-col gap-1">
       {#each items as item (item.view)}
-        {@const active = nav.view === item.view}
+        {const active = $derived(nav.view === item.view)}
         <li>
           <button
             type="button"

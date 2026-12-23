@@ -50,6 +50,20 @@ pub struct TwitchClip {
     pub updated_at: i64,
 }
 
+/// The part of a VOD the user already made a clip of, from a Twitch clip (#328).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct TwitchMoment {
+    pub title: String,
+    /// Seconds in the VOD.
+    pub start: f64,
+    pub end: f64,
+}
+
+/// In the gallery, or about to be. The status alone does not tell: rendering a clip again and
+/// stopping it leaves the clip in the gallery.
+const MADE: &str = "(status IN ('queued', 'running')
+    OR EXISTS (SELECT 1 FROM clips c WHERE c.vod_id = 'clip:' || twitch_clips.slug))";
+
 const SELECT: &str =
     "SELECT slug, channel, title, created_at, duration_s, views, thumbnail, status,
     error, out_dir, updated_at FROM twitch_clips";
@@ -114,6 +128,57 @@ impl Db {
             "{SELECT} WHERE channel = ?1 ORDER BY created_at DESC, slug"
         ))?;
         let rows = stmt.query_map([channel], from_row)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Rendered Twitch clips of `channel` whose place in a VOD is not known, made after `since`
+    /// (UTC milliseconds); the newest `limit`.
+    ///
+    /// # Errors
+    /// SQLite errors.
+    pub fn unplaced_twitch_clips(
+        &self,
+        channel: &str,
+        since: i64,
+        limit: u32,
+    ) -> Result<Vec<String>> {
+        let mut stmt = self.conn.prepare(&format!(
+            "SELECT slug FROM twitch_clips
+             WHERE channel = ?1 AND created_at >= ?2 AND vod_offset IS NULL AND {MADE}
+             ORDER BY created_at DESC LIMIT ?3"
+        ))?;
+        let rows = stmt.query_map(params![channel, since, limit], |r| r.get(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Remember that a Twitch clip starts at second `offset` of the VOD `vod_id`.
+    ///
+    /// # Errors
+    /// SQLite errors.
+    pub fn place_twitch_clip(&self, slug: &str, vod_id: &str, offset: i64) -> Result<()> {
+        self.conn.execute(
+            "UPDATE twitch_clips SET vod_id = ?2, vod_offset = ?3 WHERE slug = ?1",
+            params![slug, vod_id, offset],
+        )?;
+        Ok(())
+    }
+
+    /// The moments of the VOD `vod_id` the user already made from Twitch clips, in time order.
+    ///
+    /// # Errors
+    /// SQLite errors.
+    pub fn twitch_moments(&self, vod_id: &str) -> Result<Vec<TwitchMoment>> {
+        let mut stmt = self.conn.prepare(&format!(
+            "SELECT title, CAST(vod_offset AS REAL), vod_offset + duration_s FROM twitch_clips
+             WHERE vod_id = ?1 AND duration_s > 0 AND {MADE} ORDER BY vod_offset, slug"
+        ))?;
+        let rows = stmt.query_map([vod_id], |r| {
+            Ok(TwitchMoment {
+                title: r.get(0)?,
+                start: r.get(1)?,
+                end: r.get(2)?,
+            })
+        })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 

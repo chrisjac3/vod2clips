@@ -39,7 +39,11 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: uv export --frozen --no-emit-project --no-hashes --project core --output-file requirements.txt
-      - run: uvx pip-audit@2.10.1 --requirement requirements.txt --no-deps --disable-pip --strict
+      # CVE-2026-137940 (Pillow 13.0.0, no fixed version yet): a crash in ImageMath, which the core
+      # never uses. Remove the exception once a fixed Pillow is out.
+      - run: >-
+          uvx pip-audit@2.10.1 --requirement requirements.txt --no-deps --disable-pip --strict
+          --ignore-vuln CVE-2026-137940
 
   npm:
     name: npm (pnpm audit)
