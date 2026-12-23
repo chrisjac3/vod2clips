@@ -238,8 +238,8 @@
           </thead>
           <tbody>
             {#each vods as vod, i (vod.id)}
-              {@const status = statusOf(vod)}
-              <tr class="border-line border-b" class:bg-surface-2={selected.has(vod.id)}>
+              {const status = $derived(statusOf(vod))}
+              <tr class={['border-line border-b', { 'bg-surface-2': selected.has(vod.id) }]}>
                 <td class="py-2 pl-2">
                   <input
                     id={`vod-${vod.id}`}

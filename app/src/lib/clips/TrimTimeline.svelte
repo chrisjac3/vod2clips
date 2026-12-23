@@ -516,7 +516,7 @@
           role="presentation"
         >
           {#each thumbList as at (at)}
-            {@const image = thumbs.get(at)}
+            {const image = $derived(thumbs.get(at))}
             {#if image}
               <div
                 class="pointer-events-none absolute inset-y-0 overflow-hidden opacity-40"
@@ -542,8 +542,8 @@
             ></div>
           {/each}
           {#each segs as [a, b], i (i)}
-            {@const on = selected.includes(i)}
-            {@const layout = segLooks[i]?.layout}
+            {const on = $derived(selected.includes(i))}
+            {const layout = $derived(segLooks[i]?.layout)}
             <button
               type="button"
               aria-pressed={on}
@@ -570,7 +570,7 @@
               {/if}
             </button>
             {#each [0, 1] as const as side (side)}
-              {@const h = edge(i, side)}
+              {const h = $derived(edge(i, side))}
               <div
                 role="slider"
                 tabindex="0"

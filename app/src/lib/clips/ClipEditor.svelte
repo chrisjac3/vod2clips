@@ -192,7 +192,7 @@
               </button>
             {/if}
             {#if clip.resolve_dir}
-              {@const dir = clip.resolve_dir}
+              {const dir = $derived(clip.resolve_dir)}
               <button type="button" class="btn-secondary" onclick={() => reveal(dir)}>
                 {t('clips.resolve')}
               </button>

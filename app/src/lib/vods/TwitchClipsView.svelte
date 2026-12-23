@@ -221,7 +221,7 @@
       </thead>
       <tbody>
         {#each clips as clip, i (clip.slug)}
-          <tr class="border-line border-b" class:bg-surface-2={selected.has(clip.slug)}>
+          <tr class={['border-line border-b', { 'bg-surface-2': selected.has(clip.slug) }]}>
             <td class="py-2 pl-2">
               <input
                 id={`tclip-${clip.slug}`}
