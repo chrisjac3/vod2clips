@@ -5064,7 +5064,7 @@ dependencies = [
  "chrono-tz",
  "dbus-secret-service-keyring-store",
  "flate2",
- "getrandom 0.3.4",
+ "getrandom 0.4.4",
  "jsonschema",
  "keyring-core",
  "libc",
