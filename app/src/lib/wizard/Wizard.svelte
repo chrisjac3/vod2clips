@@ -48,7 +48,7 @@
     <p class="text-fg mb-6 text-sm font-semibold">{t('wizard.title')}</p>
     <ol class="flex flex-col gap-1">
       {#each STEPS as step, i (step)}
-        {@const state = wizard.state(step)}
+        {const state = $derived(wizard.state(step))}
         <li
           aria-current={step === wizard.step ? 'step' : undefined}
           class="flex items-center gap-3 rounded-lg px-3 py-2 text-sm {step === wizard.step

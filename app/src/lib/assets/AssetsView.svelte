@@ -278,9 +278,9 @@
           {@render fileRow(file)}
         {/each}
         {#each groups.folders as folder (folder.name)}
-          {@const asking = confirming === `folder:${folder.name}`}
-          {@const key = `${kind}:${folder.name}`}
-          {@const listId = `assets-folder-${kind}-${groups.folders.indexOf(folder)}`}
+          {const asking = $derived(confirming === `folder:${folder.name}`)}
+          {const key = $derived(`${kind}:${folder.name}`)}
+          {const listId = $derived(`assets-folder-${kind}-${groups.folders.indexOf(folder)}`)}
           <li class="py-2.5">
             <div class="flex items-center gap-3">
               <div class="min-w-0 flex-1">

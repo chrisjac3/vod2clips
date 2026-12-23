@@ -415,10 +415,12 @@
 {/snippet}
 
 {#snippet field(f: Field)}
-  {@const problem = local[f.path]
-    ? t(local[f.path]?.key ?? '', local[f.path]?.values ?? {})
-    : fieldProblem(f)}
-  {@const describedBy = `${id(f.path)}-help${f.type === 'select' && f.about ? ` ${id(f.path)}-about` : ''}${problem ? ` ${id(f.path)}-err` : ''}`}
+  {const problem = $derived(
+    local[f.path] ? t(local[f.path]?.key ?? '', local[f.path]?.values ?? {}) : fieldProblem(f),
+  )}
+  {const describedBy = $derived(
+    `${id(f.path)}-help${f.type === 'select' && f.about ? ` ${id(f.path)}-about` : ''}${problem ? ` ${id(f.path)}-err` : ''}`,
+  )}
   <div class="grid grid-cols-[minmax(0,16rem)_minmax(0,1fr)] items-start gap-x-6 gap-y-1 py-3">
     {#if f.type === 'bool'}
       <div class="flex items-start gap-1.5">
@@ -462,7 +464,7 @@
           />
           {#if f.unit}<span class="text-fg-muted text-sm">{f.unit}</span>{/if}
         {:else if f.type === 'select'}
-          {@const current = String(value(f.path) ?? '')}
+          {const current = $derived(String(value(f.path) ?? ''))}
           <select
             id={id(f.path)}
             class="input {f.recommended ? 'w-64' : 'w-auto max-w-full min-w-48'}"
@@ -488,7 +490,7 @@
             aria-describedby={describedBy}
             oninput={(e) => onList(f, e.currentTarget.value)}></textarea>
         {:else if f.type === 'color'}
-          {@const ass = String(value(f.path) ?? '&H00FFFFFF')}
+          {const ass = $derived(String(value(f.path) ?? '&H00FFFFFF'))}
           <input
             type="color"
             id={id(f.path)}
@@ -511,7 +513,7 @@
             onchange={(family) => set(f.path, family)}
           />
         {:else if f.type === 'folder'}
-          {@const folder = String(value(f.path) ?? '')}
+          {const folder = $derived(String(value(f.path) ?? ''))}
           <input
             id={id(f.path)}
             class="input w-full"
@@ -589,7 +591,7 @@
       </label>
       <ul class="flex flex-col gap-0.5 text-sm">
         {#each CATEGORIES as c (c.id)}
-          {@const count = problemCount(c.groups.flatMap((g) => g.fields))}
+          {const count = $derived(problemCount(c.groups.flatMap((g) => g.fields)))}
           <li>
             <button
               type="button"
@@ -645,8 +647,8 @@
         {/each}
       {/if}
       {#each pageGroups as group (group.id)}
-        {@const basic = group.fields.filter((f) => !f.advanced && visible(f))}
-        {@const expert = group.fields.filter((f) => f.advanced && visible(f))}
+        {const basic = $derived(group.fields.filter((f) => !f.advanced && visible(f)))}
+        {const expert = $derived(group.fields.filter((f) => f.advanced && visible(f)))}
         <section aria-labelledby="group-{group.id}">
           <div class="border-line flex items-center justify-between border-b pb-2">
             <h2 id="group-{group.id}" tabindex="-1" class="text-fg text-base font-medium">

@@ -404,7 +404,7 @@
     class="grid auto-rows-min grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-4"
   >
     {#each sorted as clip (key(clip))}
-      {@const numbers = clipStats(clip)}
+      {const numbers = $derived(clipStats(clip))}
       <li class="relative">
         <button
           type="button"
@@ -452,12 +452,14 @@
               {/if}
             </p>
             {#if numbers}
-              {@const said = t('clips.stats', {
-                views: full.format(numbers.views),
-                likes: full.format(numbers.likes),
-                comments: full.format(numbers.comments),
-                shares: full.format(numbers.shares),
-              })}
+              {const said = $derived(
+                t('clips.stats', {
+                  views: full.format(numbers.views),
+                  likes: full.format(numbers.likes),
+                  comments: full.format(numbers.comments),
+                  shares: full.format(numbers.shares),
+                }),
+              )}
               <p class="text-fg-muted mt-1 text-xs tabular-nums" title={said}>
                 <span class="sr-only">{said}</span>
                 <span class="flex items-center gap-1" aria-hidden="true">
