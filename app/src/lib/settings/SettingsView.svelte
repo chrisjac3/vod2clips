@@ -35,6 +35,9 @@
   import FontPicker from './FontPicker.svelte';
   import HookPreview from './HookPreview.svelte';
   import { channelName, drawName, loadInfo, type LogoInfo } from './logo';
+  import { storedPlatform, type PlatformId } from '../clips/edit/platforms';
+  import PlatformSelect from '../clips/PlatformSelect.svelte';
+  import SafeZone from '../clips/SafeZone.svelte';
   import LogoPreview from './LogoPreview.svelte';
   import {
     FRAME_WIDTH,
@@ -47,6 +50,9 @@
   import LearnedCard from './LearnedCard.svelte';
   import PreviewsCard from './PreviewsCard.svelte';
   import TikTokCard from './TikTokCard.svelte';
+
+  /** Whose safe zone the previews show (#326); the same choice as in the clip editor. */
+  let platform = $state<PlatformId | ''>(storedPlatform());
 
   /** Keys built from field paths; the test checks that every one exists. */
   const t = (key: string, vars: Record<string, string | number> = {}) =>
@@ -387,6 +393,13 @@
   });
 </script>
 
+{#snippet platformSelect()}
+  <label class="flex flex-col gap-1">
+    <span>{t('clips.platform.label')}</span>
+    <PlatformSelect bind:value={platform} />
+  </label>
+{/snippet}
+
 {#snippet resetButton(f: Field)}
   {#if changed(f)}
     <button
@@ -661,19 +674,25 @@
           {/if}
           {#if group.id === 'subtitles'}
             <div class="mt-4 flex items-start gap-6">
-              <SubtitlePreview
-                {subtitles}
-                splitHeight={Number(value('pipeline.split_cam_height') ?? 620)}
-                family={previewFonts.css(subtitleFont)}
-                sample={t('settings.preview.sample')}
-                label={t('settings.preview.label')}
-                offLabel={t('settings.preview.off')}
-                background={frame}
-                bind:y={() => Number(subtitles['y'] ?? 1150), (v) => set('pipeline.subtitles.y', v)}
-                moveLabel={t('settings.preview.height')}
-              />
+              <div class="relative shrink-0">
+                <SubtitlePreview
+                  {subtitles}
+                  splitHeight={Number(value('pipeline.split_cam_height') ?? 620)}
+                  family={previewFonts.css(subtitleFont)}
+                  sample={t('settings.preview.sample')}
+                  label={t('settings.preview.label')}
+                  offLabel={t('settings.preview.off')}
+                  background={frame}
+                  bind:y={
+                    () => Number(subtitles['y'] ?? 1150), (v) => set('pipeline.subtitles.y', v)
+                  }
+                  moveLabel={t('settings.preview.height')}
+                />
+                {#if platform}<SafeZone {platform} />{/if}
+              </div>
               <div class="text-fg-muted flex max-w-xs flex-col gap-2 text-xs">
                 <p>{t('settings.preview.hint')}</p>
+                {@render platformSelect()}
                 {#if frameSources.length > 0}
                   <PreviewClipPicker
                     clips={frameSources}
@@ -692,21 +711,24 @@
           {/if}
           {#if group.id === 'overlay' && logo['enabled'] !== false}
             <div class="mt-4 flex items-start gap-6">
-              <LogoPreview
-                src={nameLogo ? nameLogo.src : logoSrc}
-                info={nameLogo ? nameLogo.info : logoInfo}
-                settings={{
-                  x: logo['x'] as number | undefined,
-                  y: logo['y'] as number | undefined,
-                  width: logo['width'] as number | undefined,
-                }}
-                splitHeight={Number(value('pipeline.split_cam_height') ?? 620)}
-                background={frame}
-                label={t('settings.logo_preview.label')}
-                moveLabel={t('settings.logo_preview.move')}
-                sizeLabel={t('settings.logo_preview.size')}
-                onchange={placeLogo}
-              />
+              <div class="relative shrink-0">
+                <LogoPreview
+                  src={nameLogo ? nameLogo.src : logoSrc}
+                  info={nameLogo ? nameLogo.info : logoInfo}
+                  settings={{
+                    x: logo['x'] as number | undefined,
+                    y: logo['y'] as number | undefined,
+                    width: logo['width'] as number | undefined,
+                  }}
+                  splitHeight={Number(value('pipeline.split_cam_height') ?? 620)}
+                  background={frame}
+                  label={t('settings.logo_preview.label')}
+                  moveLabel={t('settings.logo_preview.move')}
+                  sizeLabel={t('settings.logo_preview.size')}
+                  onchange={placeLogo}
+                />
+                {#if platform}<SafeZone {platform} width={270} />{/if}
+              </div>
               <div class="text-fg-muted flex max-w-xs min-w-0 flex-col gap-2 text-xs">
                 <p>
                   {t(
@@ -722,6 +744,7 @@
                     {t('settings.logo_preview.to_seam')}
                   </button>
                 {/if}
+                {@render platformSelect()}
                 {#if frameSources.length > 0}
                   <PreviewClipPicker
                     clips={frameSources}
@@ -735,17 +758,21 @@
           {/if}
           {#if group.id === 'title'}
             <div class="mt-4 flex items-start gap-6">
-              <HookPreview
-                title={titleOverlay}
-                splitHeight={Number(value('pipeline.split_cam_height') ?? 620)}
-                family={previewFonts.css(hookFont)}
-                text={t('settings.hook_preview.sample')}
-                label={t('settings.hook_preview.label')}
-                offLabel={t('settings.hook_preview.off')}
-                background={frame}
-              />
+              <div class="relative shrink-0">
+                <HookPreview
+                  title={titleOverlay}
+                  splitHeight={Number(value('pipeline.split_cam_height') ?? 620)}
+                  family={previewFonts.css(hookFont)}
+                  text={t('settings.hook_preview.sample')}
+                  label={t('settings.hook_preview.label')}
+                  offLabel={t('settings.hook_preview.off')}
+                  background={frame}
+                />
+                {#if platform}<SafeZone {platform} />{/if}
+              </div>
               <div class="text-fg-muted flex max-w-xs flex-col gap-2 text-xs">
                 <p>{t('settings.hook_preview.hint')}</p>
+                {@render platformSelect()}
                 {#if frameSources.length > 0}
                   <PreviewClipPicker
                     clips={frameSources}

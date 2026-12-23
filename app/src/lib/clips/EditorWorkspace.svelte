@@ -39,16 +39,11 @@
     withPauses,
   } from './edit/pauses';
   import { plannedCuts } from './edit/plan';
-  import {
-    PLATFORM_IDS,
-    PLATFORMS,
-    storedPlatform,
-    storePlatform,
-    type PlatformId,
-  } from './edit/platforms';
+  import { PLATFORMS, storedPlatform, type PlatformId } from './edit/platforms';
   import { fromStored, toStored, type LookStep } from './edit/segments';
   import { duration, pieces, toOutput } from './edit/time';
   import LayoutTab from './LayoutTab.svelte';
+  import PlatformSelect from './PlatformSelect.svelte';
   import SafeZone from './SafeZone.svelte';
   import ShortcutsDialog from './ShortcutsDialog.svelte';
   import TextOverlay from './TextOverlay.svelte';
@@ -655,17 +650,7 @@
       {/if}
       <label class="flex items-center gap-1">
         {t('clips.platform.label')}
-        <select
-          class="input py-1 text-xs"
-          title={t('clips.platform.help')}
-          bind:value={platform}
-          onchange={() => storePlatform(platform)}
-        >
-          <option value="">{t('clips.platform.none')}</option>
-          {#each PLATFORM_IDS as id (id)}
-            <option value={id}>{PLATFORMS[id].name}</option>
-          {/each}
-        </select>
+        <PlatformSelect bind:value={platform} />
       </label>
       {#if tooLong}
         <p role="status" class="text-danger">{tooLong}</p>
