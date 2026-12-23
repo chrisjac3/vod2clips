@@ -40,10 +40,10 @@
       await load();
     });
 
-  const login = () =>
+  const login = (stats: boolean) =>
     run(async () => {
       waiting = true;
-      await setupApi.tiktokLogin();
+      await setupApi.tiktokLogin(stats);
       await load();
     });
 
@@ -121,16 +121,26 @@
           ? t('tiktok.logged_in', { name: status.user.display_name || status.user.open_id })
           : t('tiktok.logged_out')}
       </p>
+      {#if status.user}
+        <p class="text-fg-muted text-xs">
+          {status.stats ? t('tiktok.stats.on') : t('tiktok.stats.hint')}
+        </p>
+      {/if}
       {#if waiting}
         <p class="text-fg-muted text-xs" role="status">{t('tiktok.waiting')}</p>
       {/if}
       <div class="flex flex-wrap gap-3">
         {#if status.user}
+          {#if !status.stats}
+            <button type="button" class="btn-secondary" disabled={busy} onclick={() => login(true)}>
+              {t('tiktok.stats.connect')}
+            </button>
+          {/if}
           <button type="button" class="btn-secondary" disabled={busy} onclick={logout}>
             {t('tiktok.logout')}
           </button>
         {:else}
-          <button type="button" class="btn-primary" disabled={busy} onclick={login}>
+          <button type="button" class="btn-primary" disabled={busy} onclick={() => login(false)}>
             {t('tiktok.login')}
           </button>
         {/if}

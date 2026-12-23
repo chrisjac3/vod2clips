@@ -102,7 +102,12 @@ export type TwitchUser = { login: string; user_id: string };
 export type TwitchPrompt = { user_code: string; verification_uri: string; expires_in_s: number };
 export type TikTokUser = { open_id: string; display_name: string };
 /** The user's own TikTok app (its client key, not secret) and the login (#127). */
-export type TikTokStatus = { client_key: string | null; user: TikTokUser | null };
+export type TikTokStatus = {
+  client_key: string | null;
+  user: TikTokUser | null;
+  /** The login may read views and likes of posted clips (#325). */
+  stats: boolean;
+};
 
 /** Who picks the clips (`pipeline.ai.provider`, #130). */
 export const AI_PROVIDERS = ['claude', 'codex', 'local'] as const;
@@ -142,7 +147,8 @@ export const setupApi = {
     invoke<null>('tiktok_set_app', { clientKey, clientSecret }),
   tiktokRemoveApp: () => invoke<null>('tiktok_remove_app'),
   /** Opens TikTok's login in the browser and resolves once the user is back (at most 5 min). */
-  tiktokLogin: () => invoke<TikTokUser>('tiktok_login'),
+  /** `withStats`: also ask to read views and likes, which the user's TikTok app must allow (#325). */
+  tiktokLogin: (withStats: boolean) => invoke<TikTokUser>('tiktok_login', { withStats }),
   tiktokLogout: () => invoke<null>('tiktok_logout'),
   claudeStatus: () => invoke<ClaudeStatus>('claude_status'),
   claudeLogin: () => invoke<ClaudeStatus>('claude_login'),
@@ -324,12 +330,28 @@ export type TikTokDraft = {
   sent_at: number;
 };
 
+/** The numbers of all TikTok videos posted from one clip file (#325). */
+export type FileStats = {
+  file: string;
+  views: number;
+  likes: number;
+  comments: number;
+  shares: number;
+};
+export type TikTokStats = {
+  stats: FileStats[];
+  /** Drafts were sent, but the login may not read numbers: connect again. */
+  reconnect: boolean;
+};
+
 export const tiktokApi = {
   /** Sends a clip from the output folder; resolves with the publish id once TikTok has it. */
   uploadDraft: (path: string) => invoke<string>('tiktok_upload_draft', { path }),
   draftStatus: (publishId: string) => invoke<DraftStatus>('tiktok_draft_status', { publishId }),
   /** The latest draft sent of `path`, or null if it was never sent. */
   draft: (path: string) => invoke<TikTokDraft | null>('tiktok_draft', { path }),
+  /** The numbers of posted clips; `refresh` asks TikTok for those older than an hour (#325). */
+  stats: (refresh: boolean) => invoke<TikTokStats>('tiktok_stats', { refresh }),
 };
 
 export function onTikTokUpload(cb: (p: UploadProgress) => void): Promise<UnlistenFn> {

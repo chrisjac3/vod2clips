@@ -467,7 +467,22 @@ export function installDevMocks() {
       case 'previews_delete':
         return 734_003_200;
       case 'tiktok_status':
-        return { client_key: 'demo-client-key', user: { open_id: 'demo', display_name: 'Demo' } };
+        return {
+          client_key: 'demo-client-key',
+          user: { open_id: 'demo', display_name: 'Demo' },
+          stats: false,
+        };
+      case 'tiktok_stats':
+        return {
+          stats: clips.slice(1, 3).map((c, i) => ({
+            file: c.music_file ?? c.clean_file,
+            views: 1840 * (i * 9 + 1),
+            likes: 96 * (i * 7 + 1),
+            comments: 12,
+            shares: 4,
+          })),
+          reconnect: params.has('reconnect'),
+        };
       case 'tiktok_set_app':
       case 'tiktok_remove_app':
       case 'tiktok_logout':

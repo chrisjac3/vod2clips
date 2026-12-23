@@ -103,6 +103,47 @@ describe('clips gallery', () => {
     ]);
   });
 
+  it('shows TikTok numbers of posted clips and sorts by views (#325)', async () => {
+    const numbers = (file: string, views: number) => ({
+      file: `D:/out/7/${file}_a.mp4`,
+      views,
+      likes: 30,
+      comments: 4,
+      shares: 2,
+    });
+    const asked: unknown[] = [];
+    commands.set('tiktok_stats', (args) => {
+      asked.push(args?.['refresh']);
+      return {
+        stats: [
+          numbers('ohne_musik/03', 900),
+          numbers('mit_musik/03', 600),
+          numbers('mit_musik/01', 5),
+        ],
+        reconnect: false,
+      };
+    });
+    const user = userEvent.setup();
+    render(App);
+    const both = 'TikTok: 1,500 views, 60 likes, 8 comments, 4 shares';
+    expect(await screen.findByText(both)).toBeInTheDocument();
+    await waitFor(() => expect(asked).toEqual([false, true]));
+    const titles = () => screen.getAllByText(/^Clip title \d$/).map((e) => e.textContent);
+    expect(titles()).toEqual(['Clip title 1', 'Clip title 2', 'Clip title 3']);
+    await user.selectOptions(screen.getByLabelText('Sort by'), 'TikTok views');
+    expect(titles()).toEqual(['Clip title 3', 'Clip title 1', 'Clip title 2']);
+  });
+
+  it('shows no sorting without TikTok numbers, and how to connect again (#325)', async () => {
+    commands.set('tiktok_stats', () => ({ stats: [], reconnect: true }));
+    render(App);
+    expect(await screen.findByText(/connect TikTok again/)).toBeInTheDocument();
+    expect(screen.queryByLabelText('Sort by')).toBeNull();
+    commands.set('settings_load', () => Promise.reject('not in this test'));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Open settings' }));
+    expect(nav.view).toBe('settings');
+  });
+
   it('plays a clip, switches between the versions and copies the caption', async () => {
     const user = userEvent.setup();
     const writeText = vi.fn(() => Promise.resolve());

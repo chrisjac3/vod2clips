@@ -85,10 +85,27 @@ struct InitData {
 }
 
 #[derive(Deserialize)]
-struct StatusData {
+pub(super) struct StatusData {
     status: String,
     #[serde(default)]
     fail_reason: String,
+    /// Public videos made from the draft (#325), missing or null without any; the name is
+    /// TikTok's spelling.
+    #[serde(default, rename = "publicaly_available_post_id")]
+    pub(super) posts: Option<Vec<serde_json::Value>>,
+}
+
+impl From<StatusData> for DraftStatus {
+    fn from(data: StatusData) -> Self {
+        match data.status.as_str() {
+            "SEND_TO_USER_INBOX" => Self::InInbox,
+            "PUBLISH_COMPLETE" => Self::Posted,
+            "FAILED" => Self::Failed {
+                reason: data.fail_reason,
+            },
+            _ => Self::Processing,
+        }
+    }
 }
 
 /// `(chunk_size, total_chunk_count)` as TikTok wants them: the count is the size divided by the
@@ -209,6 +226,10 @@ impl TikTokAuth {
     /// # Errors
     /// Login, API and network errors.
     pub async fn draft_status(&self, publish_id: &str) -> Result<DraftStatus, UploadError> {
+        Ok(self.fetch_status(publish_id).await?.into())
+    }
+
+    pub(super) async fn fetch_status(&self, publish_id: &str) -> Result<StatusData, UploadError> {
         let access = self.access_token().await?;
         let resp = self
             .http
@@ -218,15 +239,7 @@ impl TikTokAuth {
             .send()
             .await
             .map_err(network)?;
-        let data: StatusData = api_data(resp).await?;
-        Ok(match data.status.as_str() {
-            "SEND_TO_USER_INBOX" => DraftStatus::InInbox,
-            "PUBLISH_COMPLETE" => DraftStatus::Posted,
-            "FAILED" => DraftStatus::Failed {
-                reason: data.fail_reason,
-            },
-            _ => DraftStatus::Processing,
-        })
+        api_data(resp).await
     }
 
     /// Ask for the status every [`STATUS_INTERVAL`] until the draft is no longer processing.
@@ -265,7 +278,7 @@ impl TikTokAuth {
 
 /// `data` of a TikTok API answer, with its error codes mapped. The error is read before
 /// `data`, which TikTok sends as `{}` next to an error.
-async fn api_data<T: serde::de::DeserializeOwned>(
+pub(super) async fn api_data<T: serde::de::DeserializeOwned>(
     resp: reqwest::Response,
 ) -> Result<T, UploadError> {
     let status = resp.status().as_u16();
@@ -278,9 +291,8 @@ async fn api_data<T: serde::de::DeserializeOwned>(
     };
     match body.error {
         Some(e) if e.code != "ok" => Err(match e.code.as_str() {
-            "access_token_invalid" | "scope_not_authorized" => {
-                UploadError::Auth(AuthError::NotLoggedIn)
-            }
+            "access_token_invalid" => UploadError::Auth(AuthError::NotLoggedIn),
+            "scope_not_authorized" => UploadError::Auth(AuthError::MissingScope),
             "spam_risk_too_many_pending_share" => UploadError::TooManyDrafts,
             "rate_limit_exceeded" => UploadError::RateLimited,
             _ if e.message.is_empty() => UploadError::Rejected(e.code),
