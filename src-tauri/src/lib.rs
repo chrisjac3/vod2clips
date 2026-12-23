@@ -132,6 +132,7 @@ pub fn run() {
             commands::tiktok_upload_draft,
             commands::tiktok_draft_status,
             commands::tiktok_draft,
+            commands::tiktok_stats,
             commands::runtime_status,
             commands::runtime_install,
             commands::whisper_model_fetch,
