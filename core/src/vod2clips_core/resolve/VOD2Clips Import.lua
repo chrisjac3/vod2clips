@@ -15,6 +15,9 @@ Aufruf: Workspace > Scripts > VOD2Clips Import
 Hat die App gerade einen Clip vorbereitet ("In DaVinci Resolve oeffnen"), wird er ohne Rueckfrage
 importiert. Sonst fragt ein Dateidialog nach der index.lua im resolve-Ordner eines VODs.
 Ausgaben und Fehler: Workspace > Console
+
+Ab Resolve 21.1 (kostenlose Version) duerfen Skripte keine Dateien mehr lesen (#395). Deshalb
+schreibt die App die Daten der Clips zusaetzlich zwischen die beiden READY-Zeilen unten.
 ]]
 
 local OUTPUT_ROOT = [==[__OUTPUT_ROOT__]==]
@@ -23,9 +26,17 @@ local HOOK_TEMPLATE = "TikTok Hook"
 local SUB_TEMPLATE = "TikTok Untertitel"
 local OWN_TEMPLATE = "VOD2Clips Text"
 
+local READY = nil
+-- READY BEGIN
+-- READY END
+
+-- All of these are there up to Resolve 21.0; later versions take some or all of them away
+local canRead = io and io.open and os and os.remove and dofile and true or false
+
 local function log(fmt, ...) print("[VOD2Clips] " .. string.format(fmt, ...)) end
 
-local resolve = resolve or Resolve()
+local resolve = resolve or (Resolve and Resolve())
+if not resolve then log("Diese Resolve-Version gibt dem Skript keinen Zugriff auf das Projekt."); return end
 local fu = fu or fusion
 local project = resolve:GetProjectManager():GetCurrentProject()
 if not project then log("Kein Projekt geoeffnet. Ein Projekt oeffnen und das Skript erneut starten."); return end
@@ -62,14 +73,15 @@ local function findTemplate(folder, name)
   return nil
 end
 
--- Clip waehlen: den gerade von der App vorbereiteten (einmalig), sonst per Dateidialog
+-- Clip waehlen: den gerade von der App vorbereiteten (einmalig), sonst per Dateidialog.
+-- Ohne Dateizugriff: die Clips, die die App zuletzt in dieses Skript geschrieben hat.
 local latest = OUTPUT_ROOT .. "/resolve_latest.lua"  -- "/" works on Windows and macOS
-local indexPath = exists(latest) and dofile(latest) or nil
+local indexPath = canRead and exists(latest) and dofile(latest) or nil
 local prepared = indexPath and exists(indexPath)
-if not prepared then
+if canRead and not prepared then
   indexPath = nil
   if fu and fu.RequestFile then
-    local sep = package.config:sub(1, 1)
+    local sep = OUTPUT_ROOT:find("\\", 1, true) and "\\" or "/"
     local ok, chosen = pcall(function()
       return fu:RequestFile(OUTPUT_ROOT .. sep, "index.lua",
         { FReqS_Title = "index.lua im resolve-Ordner des VODs waehlen" })
@@ -80,20 +92,31 @@ if not prepared then
     end
   end
 end
-if not indexPath or not exists(indexPath) then
+if not canRead and not READY then
+  log("Kein Clip vorbereitet. In der App beim Clip \"In DaVinci Resolve oeffnen\" waehlen und das Skript")
+  log("erneut starten.")
+  return
+end
+if canRead and (not indexPath or not exists(indexPath)) then
   log("Kein Clip-Paket gefunden. In der App beim Clip \"In DaVinci Resolve oeffnen\" waehlen oder")
   log("eine index.lua aus dem resolve-Ordner eines VODs angeben. Ausgabeordner: %s", OUTPUT_ROOT)
   return
 end
-local index = dofile(indexPath)
+local index = canRead and dofile(indexPath) or READY
 log("VOD %s: %d Clip(s)", index.vod, #index.clips)
+
+-- A clip is its package folder, or the content of its clip.lua when it comes from READY
+local function clipData(clip)
+  if type(clip) == "table" then return clip end
+  return dofile(clip .. "/clip.lua")
+end
 
 local root = mp:GetRootFolder()
 
 -- An empty project takes the clips' frame rate, so titles and music line up frame by frame;
 -- Resolve allows this only before the first media is imported.
 if #list(root:GetClipList()) == 0 and #list(root:GetSubFolderList()) == 0 and index.clips[1] then
-  local first = dofile(index.clips[1] .. "/clip.lua")
+  local first = clipData(index.clips[1])
   project:SetSetting("timelineFrameRate", tostring(first.fps))
 end
 
@@ -103,7 +126,7 @@ local subTpl = findTemplate(root, SUB_TEMPLATE)
 local ownTpl = nil
 if not hookTpl or not subTpl then
   ownTpl = findTemplate(root, OWN_TEMPLATE)
-  if not ownTpl and exists(TEMPLATE_BIN) then
+  if not ownTpl and (not canRead or exists(TEMPLATE_BIN)) then
     mp:SetCurrentFolder(root)
     mp:ImportFolderFromFile(TEMPLATE_BIN)
     ownTpl = findTemplate(root, OWN_TEMPLATE)
@@ -145,8 +168,8 @@ local function setText(item, text, y, style)
   return true
 end
 
-local function importClip(pkgPath)
-  local C = dofile(pkgPath .. "/clip.lua")
+local function importClip(clip)
+  local C = clipData(clip)
   mp:SetCurrentFolder(bin)
   local files = { C.video }
   if C.music then files[#files + 1] = C.music.file end
@@ -241,9 +264,9 @@ local function importClip(pkgPath)
       C.name, subs, #C.subs, hooks, C.music and "mit" or "ohne", #C.sfx)
 end
 
-for _, pkg in ipairs(index.clips) do
-  local ok, err = pcall(importClip, pkg)
-  if not ok then log("Fehler bei %s: %s", pkg, tostring(err)) end
+for i, clip in ipairs(index.clips) do
+  local ok, err = pcall(importClip, clip)
+  if not ok then log("Fehler bei Clip %d: %s", i, tostring(err)) end
 end
 if prepared then os.remove(latest) end  -- once: the next start asks again
 log("Fertig.")

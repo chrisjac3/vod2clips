@@ -22,6 +22,9 @@ SCRIPT_TEMPLATE = Path(__file__).parent / "resolve" / "VOD2Clips Import.lua"
 # A bin with one plain Text+ ("VOD2Clips Text"), exported from Resolve 21. The script imports it
 # when the project has no own templates, since scripts cannot create a Text+ in the media pool (#224).
 TEMPLATE_BIN = Path(__file__).parent / "resolve" / "VOD2Clips Text.drb"
+# Between these lines of the installed script stand the clips' data: scripts cannot read files in
+# the free Resolve 21.1 and later (#395). The app writes them too (`fill_script` in clips.rs).
+READY_BEGIN, READY_END = "-- READY BEGIN", "-- READY END"
 
 
 def _lua_str(value: str) -> str:
@@ -272,23 +275,54 @@ def write_index(resolve_dir: Path, vod_id: str, packages: list[Path]) -> None:
     (paths.current().output / "resolve_latest.lua").write_text(
         f"return {_lua_str(str(index.resolve()))}\n", encoding="utf-8"
     )
+    try:
+        _fill_script(vod_id, packages)
+    except OSError as e:  # the packages are fine, and Resolve up to 21.0 reads the files above
+        log.warning("Resolve script not updated: %s", e)
+
+
+def _script_file() -> Path | None:
+    """The installed import script, or None without Resolve."""
+    target = paths.current().resolve_scripts or platform.resolve_scripts_dir()
+    return target / SCRIPT_TEMPLATE.name if target else None
+
+
+def _ready_block(text: str) -> tuple[int, int] | None:
+    """Where the clips' data stands in the script, without the marker lines."""
+    begin, end = text.find(f"\n{READY_BEGIN}\n"), text.rfind(f"\n{READY_END}\n")
+    return (begin + len(READY_BEGIN) + 2, end + 1) if 0 <= begin < end else None
+
+
+def _fill_script(vod_id: str, packages: list[Path]) -> None:
+    """Writes the clips' data into the installed import script (#395)."""
+    script = _script_file()
+    if script is None or not script.exists():
+        return
+    text = script.read_text(encoding="utf-8")
+    block = _ready_block(text)
+    if block is None:
+        return
+    # Each clip.lua is a chunk that returns a table, so it works as a function's body as it is
+    clips = "".join(f"(function()\n{(p / 'clip.lua').read_text(encoding='utf-8')}end)(),\n" for p in packages)
+    ready = f'READY = {{ ["vod"] = {_lua_str(vod_id)}, ["clips"] = {{\n{clips}}} }}\n'
+    script.write_text(text[: block[0]] + ready + text[block[1] :], encoding="utf-8")
 
 
 def install_script() -> None:
     """Puts the import script into Resolve's script folder (Workspace > Scripts) if Resolve is installed."""
-    if not SCRIPT_TEMPLATE.exists():
+    dst = _script_file()
+    if dst is None or not SCRIPT_TEMPLATE.exists():
         return
-    target = paths.current().resolve_scripts or platform.resolve_scripts_dir()
-    if target is None:
-        return
-    target.mkdir(parents=True, exist_ok=True)
+    dst.parent.mkdir(parents=True, exist_ok=True)
     text = (
         SCRIPT_TEMPLATE.read_text(encoding="utf-8")
         .replace("__OUTPUT_ROOT__", str(paths.current().output.resolve()))
         .replace("__TEMPLATE_BIN__", str(TEMPLATE_BIN.resolve()))
     )
-    dst = target / SCRIPT_TEMPLATE.name
-    if not dst.exists() or dst.read_text(encoding="utf-8") != text:
+    old = dst.read_text(encoding="utf-8") if dst.exists() else None
+    if old and (kept := _ready_block(old)) and (block := _ready_block(text)):
+        text = text[: block[0]] + old[kept[0] : kept[1]] + text[block[1] :]  # clips not imported yet
+    if old != text:
         dst.write_text(text, encoding="utf-8")
         log.info("Resolve script installed: %s", dst)
 

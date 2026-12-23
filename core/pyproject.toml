@@ -26,6 +26,7 @@ vod2clips-core = "vod2clips_core.__main__:main"
 [dependency-groups]
 dev = [
     "jsonschema[format-nongpl]>=4.23",
+    "lupa>=2.9",
     "pytest>=8",
     "ruff>=0.8",
 ]
