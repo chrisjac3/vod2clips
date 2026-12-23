@@ -141,6 +141,10 @@ pub struct ReviewClip {
     /// Not rendered (#169): kept in the selection so it can be taken back.
     #[serde(default)]
     pub discarded: bool,
+    /// The app discarded it because the user already made the moment from a Twitch clip (#328);
+    /// `false` once the user took it back, so it is not discarded again. `None`: not looked at.
+    #[serde(default)]
+    pub duplicate: Option<bool>,
     /// Ranges cut out by hand (#261), `[start, end]` in VOD seconds.
     #[serde(default)]
     pub removed: Vec<[f64; 2]>,
@@ -416,6 +420,11 @@ fn apply(obj: &mut Map<String, Value>, c: &ReviewClip, transcript: &[Word]) {
     } else {
         obj.remove("discarded");
     }
+    if let Some(duplicate) = c.duplicate {
+        obj.insert("duplicate".into(), Value::Bool(duplicate));
+    } else {
+        obj.remove("duplicate");
+    }
     let words: Vec<Word> = c
         .words
         .iter()
@@ -476,6 +485,7 @@ fn from_json(c: &Value, transcript: &[Word]) -> Result<ReviewClip, String> {
         words: own.unwrap_or_else(|| words_in(transcript, start, end)),
         cut_seconds: num("cut_seconds"),
         discarded: c.get("discarded").and_then(Value::as_bool) == Some(true),
+        duplicate: c.get("duplicate").and_then(Value::as_bool),
         hook_y: int("hook_y"),
         hook_start: num("hook_start"),
         hook_end: num("hook_end"),

@@ -210,6 +210,13 @@ export const en = {
   'review.restore': 'Take back',
   'review.discarded':
     'Discarded: this clip is not rendered. It stays here, so you can take it back.',
+  'review.duplicates': 'Already made from Twitch clips: {n}',
+  'review.duplicates.show': 'Show duplicates',
+  'review.duplicates.hide': 'Hide duplicates',
+  'review.duplicate':
+    'You already made this moment from a Twitch clip, so it is not rendered. Take it back to render it anyway.',
+  'review.duplicate_of':
+    'You already made this moment from the Twitch clip “{title}”, so it is not rendered. Take it back to render it anyway.',
   'review.preview': 'Preview',
   'review.preview_retry': 'Try again',
   'review.edit': 'Edit times, subtitles, music and effects',
@@ -362,6 +369,12 @@ export const en = {
   'clips.batch.marked': '{n} clips marked',
   'clips.batch.render': 'Render again',
   'clips.batch.tiktok': 'Send as TikTok drafts',
+  'clips.stats': 'TikTok: {views} views, {likes} likes, {comments} comments, {shares} shares',
+  'clips.stats.reconnect': 'To see views and likes of your posted clips, connect TikTok again.',
+  'clips.stats.settings': 'Open settings',
+  'clips.sort': 'Sort by',
+  'clips.sort.date': 'Newest',
+  'clips.sort.views': 'TikTok views',
   'clips.batch.reveal': 'Show in folder',
   'clips.batch.clear': 'Clear marks',
   'clips.batch.delete': 'Delete',
@@ -668,6 +681,10 @@ export const en = {
   'tiktok.logged_out': 'Not logged in',
   'tiktok.waiting': 'Finish the login in your browser …',
   'tiktok.login': 'Log in with TikTok',
+  'tiktok.stats.on': 'Views and likes of your posted clips show in the gallery.',
+  'tiktok.stats.hint':
+    'The gallery can also show views and likes of the clips you posted. For that, add the scope video.list to your TikTok app (in the Sandbox settings under Scopes), then connect again.',
+  'tiktok.stats.connect': 'Connect again with views and likes',
   'tiktok.logout': 'Log out',
   'tiktok.change': 'Change app',
   'tiktok.remove': 'Remove app',
@@ -1279,6 +1296,13 @@ export const de: Messages = {
   'review.restore': 'Zurückholen',
   'review.discarded':
     'Verworfen: Dieser Clip wird nicht gerendert. Er bleibt hier, du kannst ihn zurückholen.',
+  'review.duplicates': 'Schon aus Twitch-Clips erstellt: {n}',
+  'review.duplicates.show': 'Duplikate zeigen',
+  'review.duplicates.hide': 'Duplikate ausblenden',
+  'review.duplicate':
+    'Diesen Moment hast du schon aus einem Twitch-Clip erstellt, deshalb wird er nicht gerendert. Hol ihn zurück, um ihn trotzdem zu rendern.',
+  'review.duplicate_of':
+    'Diesen Moment hast du schon aus dem Twitch-Clip „{title}“ erstellt, deshalb wird er nicht gerendert. Hol ihn zurück, um ihn trotzdem zu rendern.',
   'review.preview': 'Vorschau',
   'review.preview_retry': 'Erneut versuchen',
   'review.edit': 'Zeiten, Untertitel, Musik und Effekte bearbeiten',
@@ -1432,6 +1456,14 @@ export const de: Messages = {
   'clips.batch.marked': '{n} Clips markiert',
   'clips.batch.render': 'Neu rendern',
   'clips.batch.tiktok': 'Als TikTok-Entwürfe senden',
+  'clips.stats':
+    'TikTok: {views} Aufrufe, {likes} Likes, {comments} Kommentare, {shares}-mal geteilt',
+  'clips.stats.reconnect':
+    'Um Aufrufe und Likes deiner veröffentlichten Clips zu sehen, verbinde TikTok neu.',
+  'clips.stats.settings': 'Einstellungen öffnen',
+  'clips.sort': 'Sortieren nach',
+  'clips.sort.date': 'Neueste',
+  'clips.sort.views': 'TikTok-Aufrufe',
   'clips.batch.reveal': 'Im Ordner zeigen',
   'clips.batch.clear': 'Markierung aufheben',
   'clips.batch.delete': 'Löschen',
@@ -1747,6 +1779,10 @@ export const de: Messages = {
   'tiktok.logged_out': 'Nicht angemeldet',
   'tiktok.waiting': 'Schließe die Anmeldung im Browser ab …',
   'tiktok.login': 'Mit TikTok anmelden',
+  'tiktok.stats.on': 'Aufrufe und Likes deiner veröffentlichten Clips stehen in der Galerie.',
+  'tiktok.stats.hint':
+    'Die Galerie kann auch Aufrufe und Likes deiner veröffentlichten Clips zeigen. Füge dafür deiner TikTok-App den Scope video.list hinzu (in den Sandbox settings unter Scopes) und verbinde dich dann neu.',
+  'tiktok.stats.connect': 'Neu verbinden, mit Aufrufen und Likes',
   'tiktok.logout': 'Abmelden',
   'tiktok.change': 'App ändern',
   'tiktok.remove': 'App entfernen',

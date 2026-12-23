@@ -68,6 +68,7 @@ beforeEach(() => {
     saved.push(stored);
     return null;
   });
+  commands.set('review_twitch_moments', () => []);
   commands.set('assets_list', () => ({
     dir: 'D:/assets',
     active_overlay: '',
@@ -158,6 +159,69 @@ describe('ReviewView', () => {
     await waitFor(() => expect(onclose).toHaveBeenCalled());
     expect(saved[0]?.map((c) => !!c.discarded)).toEqual([true, false]);
     expect(calls).toEqual([['jobs_enqueue', { vodIds: ['42'], reselect: false }]]);
+  });
+
+  it('hides a moment already made from a Twitch clip until it is taken back (#328)', async () => {
+    commands.set('review_twitch_moments', () => [{ title: 'Viewers clip', start: 105, end: 135 }]);
+    const onclose = vi.fn();
+    const user = userEvent.setup();
+    const { unmount } = render(ReviewView, { vod: vod('review'), onclose });
+    await user.click(await screen.findByRole('button', { name: 'Render kept clips (1)' }));
+    await waitFor(() => expect(onclose).toHaveBeenCalled());
+    expect(saved[0]?.map((c) => [!!c.discarded, c.duplicate])).toEqual([
+      [true, true],
+      [false, undefined],
+    ]);
+    unmount();
+
+    render(ReviewView, { vod: vod('review'), onclose });
+    await user.click(await screen.findByRole('button', { name: 'Show duplicates' }));
+    const first = screen.getByRole('region', { name: 'Clip 1' });
+    expect(within(first).getByText(/from the Twitch clip “Viewers clip”/)).toBeVisible();
+    await user.click(within(first).getByRole('button', { name: 'Take back' }));
+    expect(screen.queryByRole('button', { name: 'Hide duplicates' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByText('Saved.');
+    // The clips were loaded again: the user's decision stays
+    expect(saved[1]?.[0]).toMatchObject({ discarded: false, duplicate: false });
+    expect(screen.getByRole('button', { name: 'Render clips' })).toBeEnabled();
+  });
+
+  it('brings a duplicate back when its Twitch clip is gone (#328)', async () => {
+    stored = [{ ...clip(1), discarded: true, duplicate: true }, clip(2)];
+    render(ReviewView, { vod: vod('review'), onclose: vi.fn() });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Render clips' })).toBeEnabled());
+    expect(screen.queryByRole('button', { name: 'Show duplicates' })).toBeNull();
+  });
+
+  it('keeps a duplicate when the Twitch clips cannot be loaded (#328)', async () => {
+    commands.set('review_twitch_moments', () => Promise.reject(new Error('locked')));
+    stored = [{ ...clip(1), discarded: true, duplicate: true }, clip(2)];
+    render(ReviewView, { vod: vod('review'), onclose: vi.fn() });
+    expect(await screen.findByRole('button', { name: 'Show duplicates' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Render kept clips (1)' })).toBeEnabled();
+  });
+
+  it('leaves a clip alone that was edited before the Twitch clips are known (#328)', async () => {
+    let answer: (v: unknown) => void = () => {};
+    commands.set('review_twitch_moments', () => new Promise((r) => (answer = r)));
+    render(ReviewView, { vod: vod('review'), onclose: vi.fn() });
+    const first = await screen.findByRole('region', { name: 'Clip 1' });
+    const user = userEvent.setup();
+    await user.type(within(first).getByLabelText('Hook'), '!');
+    answer([
+      { title: 'a', start: 100, end: 130 },
+      { title: 'b', start: 200, end: 230 },
+    ]);
+    expect(await screen.findByRole('button', { name: 'Render kept clips (1)' })).toBeEnabled();
+    expect(within(first).getByLabelText('Hook')).toHaveValue('HOOK 1!');
+
+    // Saving loads the clips again: the edited one still stays
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByText('Saved.');
+    expect(saved[0]?.map((c) => !!c.discarded)).toEqual([false, true]);
+    expect(screen.getByRole('button', { name: 'Render kept clips (1)' })).toBeEnabled();
+    expect(within(first).getByLabelText('Hook')).toHaveValue('HOOK 1!');
   });
 
   it('cannot render when every clip is discarded', async () => {
