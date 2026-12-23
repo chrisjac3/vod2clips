@@ -39,6 +39,7 @@
   let saved = $state(false);
   /** Moments of this VOD the user already made from Twitch clips (#328). */
   let moments = $state<TwitchMoment[]>([]);
+  let momentsKnown = false;
   let showDuplicates = $state(false);
   const duplicates = $derived(clips.filter((c) => c.discarded && c.duplicate).length);
 
@@ -79,21 +80,27 @@
     }
   }
 
-  /** Discard what was already made from a Twitch clip, but nothing the user has touched (#328). */
+  /** Discard what was already made from a Twitch clip, but nothing the user has touched (#328).
+   * A duplicate whose Twitch clip failed or was deleted since comes back. */
   function dropDuplicates() {
-    if (!inReview) return;
+    if (!inReview || !momentsKnown) return;
     clips.forEach((c, i) => {
-      if (c.duplicate != null || c.discarded || changed.has(i) || !madeBefore(c, moments)) return;
-      c.discarded = true;
-      c.duplicate = true;
+      if (changed.has(i)) return;
+      const made = !!madeBefore(c, moments);
+      if (c.duplicate ? made : c.duplicate != null || c.discarded || !made) return;
+      c.discarded = made;
+      c.duplicate = made || null;
     });
   }
 
   async function loadMoments() {
     try {
       moments = await reviewApi.twitchMoments(vod.id);
+      momentsKnown = true;
       // While saving, the clips are about to be loaded again
-      if (!loading && !busy) dropDuplicates();
+      if (loading || busy) return;
+      dropDuplicates();
+      preload();
     } catch {
       // Only a help: without it every clip is shown.
     }

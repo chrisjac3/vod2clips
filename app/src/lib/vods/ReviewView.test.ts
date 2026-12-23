@@ -187,6 +187,21 @@ describe('ReviewView', () => {
     expect(screen.getByRole('button', { name: 'Render clips' })).toBeEnabled();
   });
 
+  it('brings a duplicate back when its Twitch clip is gone (#328)', async () => {
+    stored = [{ ...clip(1), discarded: true, duplicate: true }, clip(2)];
+    render(ReviewView, { vod: vod('review'), onclose: vi.fn() });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Render clips' })).toBeEnabled());
+    expect(screen.queryByRole('button', { name: 'Show duplicates' })).toBeNull();
+  });
+
+  it('keeps a duplicate when the Twitch clips cannot be loaded (#328)', async () => {
+    commands.set('review_twitch_moments', () => Promise.reject(new Error('locked')));
+    stored = [{ ...clip(1), discarded: true, duplicate: true }, clip(2)];
+    render(ReviewView, { vod: vod('review'), onclose: vi.fn() });
+    expect(await screen.findByRole('button', { name: 'Show duplicates' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Render kept clips (1)' })).toBeEnabled();
+  });
+
   it('leaves a clip alone that was edited before the Twitch clips are known (#328)', async () => {
     let answer: (v: unknown) => void = () => {};
     commands.set('review_twitch_moments', () => new Promise((r) => (answer = r)));

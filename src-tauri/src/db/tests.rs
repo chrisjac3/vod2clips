@@ -619,6 +619,13 @@ fn only_twitch_clips_the_user_has_are_moments_of_a_vod() {
         ]
     );
     assert_eq!(db.twitch_moments("8").unwrap(), []);
+
+    // Rendered again, but stopped or failed: the first version is still there
+    for status in [VodStatus::Open, VodStatus::Error] {
+        db.set_twitch_clip_status("done", status, None, None, 3)
+            .unwrap();
+        assert_eq!(db.twitch_moments("9").unwrap().len(), 2);
+    }
 }
 
 #[test]

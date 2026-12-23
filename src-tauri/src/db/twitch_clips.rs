@@ -59,9 +59,10 @@ pub struct TwitchMoment {
     pub end: f64,
 }
 
-/// Rendered and still in the gallery, or about to be.
-const MADE: &str = "(status IN ('queued', 'running') OR (status = 'done'
-    AND EXISTS (SELECT 1 FROM clips c WHERE c.vod_id = 'clip:' || twitch_clips.slug)))";
+/// In the gallery, or about to be. The status alone does not tell: rendering a clip again and
+/// stopping it leaves the clip in the gallery.
+const MADE: &str = "(status IN ('queued', 'running')
+    OR EXISTS (SELECT 1 FROM clips c WHERE c.vod_id = 'clip:' || twitch_clips.slug))";
 
 const SELECT: &str =
     "SELECT slug, channel, title, created_at, duration_s, views, thumbnail, status,
