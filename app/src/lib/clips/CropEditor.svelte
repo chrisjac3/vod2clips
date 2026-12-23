@@ -108,7 +108,7 @@
     ></video>
   {/if}
   {#each list as area (area.part)}
-    {@const r = area.rect}
+    {const r = $derived(area.rect)}
     <button
       type="button"
       aria-label={t(`clips.crop.${area.part}`)}

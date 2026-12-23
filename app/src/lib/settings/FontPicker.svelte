@@ -81,7 +81,7 @@
 </script>
 
 {#snippet option(family: string)}
-  {@const i = options.indexOf(family)}
+  {const i = $derived(options.indexOf(family))}
   <div
     id={optionId(i)}
     role="option"

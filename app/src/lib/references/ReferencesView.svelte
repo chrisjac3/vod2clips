@@ -97,7 +97,7 @@
   {:else}
     <ul class="flex flex-col gap-3">
       {#each references as ref (ref.name)}
-        {@const asking = confirming === ref.name}
+        {const asking = $derived(confirming === ref.name)}
         <li class="border-line bg-surface flex flex-col gap-3 rounded-lg border p-4">
           <div class="flex items-start gap-3">
             <div class="min-w-0 flex-1">

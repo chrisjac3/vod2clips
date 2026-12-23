@@ -160,7 +160,7 @@
     {t('wizard.claude.recheck')}
   </button>
 {:else if status?.state === 'installed'}
-  {@const auth = status.auth}
+  {const auth = $derived(status.auth)}
   <ul class="mb-4 flex flex-col gap-2">
     <Check
       ok={true}

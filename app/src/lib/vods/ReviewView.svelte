@@ -316,7 +316,7 @@
   {/if}
 
   {#each clips as clip, i (i)}
-    {@const preview = previews.get(i)}
+    {const preview = $derived(previews.get(i))}
     <section
       hidden={clip.discarded && !!clip.duplicate && !showDuplicates}
       class="bg-surface-2 flex flex-col gap-3 rounded-lg p-4 [&[hidden]]:hidden"
@@ -345,7 +345,7 @@
         {#if clip.discarded}
           <p class="text-fg-muted text-xs">
             {#if clip.duplicate}
-              {@const made = madeBefore(clip, moments)}
+              {const made = $derived(madeBefore(clip, moments))}
               {made ? t('review.duplicate_of', { title: made.title }) : t('review.duplicate')}
             {:else}
               {t('review.discarded')}
