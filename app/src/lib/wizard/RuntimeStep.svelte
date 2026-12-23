@@ -11,6 +11,7 @@
   import { t } from '../i18n/index.svelte';
   import type { MessageKey } from '../i18n/messages';
   import Check from './Check.svelte';
+  import { downloads } from './downloads.svelte';
   import Progress from './Progress.svelte';
 
   let { ready = $bindable(false), busy = $bindable(false) }: { ready?: boolean; busy?: boolean } =
@@ -34,10 +35,12 @@
     busy = true;
     error = '';
     progress = null;
+    void downloads.installMissingTools();
     const stop = await onRuntimeProgress((p) => (progress = p));
     try {
       info = await api.runtimeInstall(repair);
       ready = info.state === 'ready';
+      if (ready) void downloads.fetchModel();
     } catch (e) {
       error = errorText(e);
     } finally {

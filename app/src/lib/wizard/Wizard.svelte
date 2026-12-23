@@ -6,7 +6,9 @@
   import type { MessageKey } from '../i18n/messages';
   import CameraStep from './CameraStep.svelte';
   import ClaudeStep from './ClaudeStep.svelte';
+  import { downloads } from './downloads.svelte';
   import OutputStep from './OutputStep.svelte';
+  import Progress from './Progress.svelte';
   import RuntimeStep from './RuntimeStep.svelte';
   import SystemStep from './SystemStep.svelte';
   import ToolsStep from './ToolsStep.svelte';
@@ -74,6 +76,20 @@
     >
       {t('wizard.later')}
     </button>
+    {#if wizard.step !== 'tools'}
+      <!-- The tools step shows them itself -->
+      <div class="mt-6 flex flex-col gap-3">
+        {#if downloads.tools.running}
+          <Progress
+            label={t('wizard.background.tools')}
+            pct={downloads.tools.progress?.pct ?? null}
+          />
+        {/if}
+        {#if downloads.model.state === 'running'}
+          <Progress label={t('wizard.tools.whisper')} pct={downloads.model.progress?.pct ?? null} />
+        {/if}
+      </div>
+    {/if}
   </nav>
   <main class="flex min-w-0 flex-1 flex-col">
     <div class="flex-1 overflow-auto p-8">

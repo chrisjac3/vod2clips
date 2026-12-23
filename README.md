@@ -39,7 +39,7 @@ Download the installer (`VOD2Clips_<version>_x64-setup.exe`) from the [Releases]
 
 At start, the app asks GitHub whether there is a newer release and then shows an update button in the sidebar. "Check for updates" there asks again at any time. It installs only after you click it, and only if the installer carries the maintainer's update signature. Version 0.1.0-beta.1 has no updater; to move on from it, install the current version by hand once.
 
-On first start, a setup wizard checks your system, installs the Python runtime and downloads the tools (FFmpeg, TwitchDownloaderCLI, face detection and noise models). It then connects Twitch, checks the AI you choose and asks for the output folder. Clips go to `Videos\VOD2Clips` by default.
+On first start, a setup wizard checks your system, installs the Python runtime and downloads the tools (FFmpeg, TwitchDownloaderCLI, face detection and noise models) at the same time. The speech recognition model then loads in the background while you go on. It then connects Twitch, checks the AI you choose and asks for the output folder. Clips go to `Videos\VOD2Clips` by default.
 
 ### macOS (preview)
 

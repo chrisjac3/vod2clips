@@ -26,6 +26,8 @@ def build_parser() -> argparse.ArgumentParser:
     still.add_argument("--config", required=True, type=Path)
     still.add_argument("--video", required=True, type=Path)
     still.add_argument("--out", required=True, type=Path)
+    model = sub.add_parser("fetch-model", help="download the Whisper model of the settings (#333)")
+    model.add_argument("--config", required=True, type=Path)
     return parser
 
 
@@ -85,6 +87,16 @@ def main(argv: list[str] | None = None) -> int:
             make(args.video, request, args.out, load_config(args.config))
         except Exception as e:  # noqa: BLE001
             print(f"could not render the frame: {str(e)[-500:]}", file=sys.stderr)
+            return 2
+        return 0
+    if args.command == "fetch-model":
+        from . import models
+        from .util import load_config
+
+        try:
+            models.fetch(load_config(args.config))
+        except Exception as e:  # noqa: BLE001
+            print(f"could not download the speech model: {str(e)[-500:]}", file=sys.stderr)
             return 2
         return 0
     build_parser().print_help()

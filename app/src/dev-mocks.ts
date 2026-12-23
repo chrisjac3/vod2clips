@@ -403,7 +403,11 @@ export function installDevMocks() {
           webview2: '143.0.3650.75',
         };
       case 'runtime_status':
-        return { state: 'missing', cuda: true, root: '' };
+        // `?runtime=ready` shows the model download (#333)
+        return { state: params.get('runtime') ?? 'missing', cuda: true, root: '' };
+      case 'whisper_model_fetch':
+        void emit('model://progress', { model: 'large-v3-turbo', pct: 38 });
+        return new Promise(() => {});
       case 'runtime_install':
         void emit('runtime://progress', { step: 'sync_packages', pct: null });
         return new Promise(() => {}); // stays busy for the screenshot

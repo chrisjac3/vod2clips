@@ -94,7 +94,7 @@ export const en = {
   'wizard.runtime.step.sync_packages': 'Installing packages',
   'wizard.tools.title': 'Tools and models',
   'wizard.tools.intro':
-    'ffmpeg cuts the videos, TwitchDownloader fetches VODs and chat, the models find faces and reduce noise. Every download is checked against a fixed checksum.',
+    'ffmpeg cuts the videos, TwitchDownloader fetches VODs and chat, the models find faces and reduce noise. These downloads are checked against fixed checksums.',
   'wizard.tools.installed': 'Installed',
   'wizard.tools.install': 'Download ({size})',
   'wizard.tools.system_ffmpeg': 'Use the ffmpeg already installed ({version})',
@@ -111,6 +111,13 @@ export const en = {
   'wizard.tools.name.twitch-downloader': 'TwitchDownloaderCLI',
   'wizard.tools.name.yunet': 'Face detection model',
   'wizard.tools.name.rnnoise': 'Noise reduction model',
+  'wizard.tools.whisper': 'Speech recognition model',
+  'wizard.tools.whisper_name': 'Speech recognition model ({model})',
+  'wizard.tools.whisper.background':
+    'Loads in the background. You can go on; if it is not finished, the first VOD waits for it.',
+  'wizard.tools.whisper.failed': 'Not downloaded; the first VOD tries again. {error}',
+  'wizard.tools.whisper.retry': 'Download the model again',
+  'wizard.background.tools': 'Downloading the tools',
   'wizard.save': 'Save',
   'wizard.twitch.title': 'Twitch',
   'wizard.twitch.intro':
@@ -1155,7 +1162,7 @@ export const de: Messages = {
   'wizard.runtime.step.sync_packages': 'Pakete werden installiert',
   'wizard.tools.title': 'Tools und Modelle',
   'wizard.tools.intro':
-    'ffmpeg schneidet die Videos, TwitchDownloader lädt VODs und Chat, die Modelle finden Gesichter und reduzieren Rauschen. Jeder Download wird gegen eine feste Prüfsumme geprüft.',
+    'ffmpeg schneidet die Videos, TwitchDownloader lädt VODs und Chat, die Modelle finden Gesichter und reduzieren Rauschen. Diese Downloads werden gegen feste Prüfsummen geprüft.',
   'wizard.tools.installed': 'Installiert',
   'wizard.tools.install': 'Herunterladen ({size})',
   'wizard.tools.system_ffmpeg': 'Vorhandenes ffmpeg verwenden ({version})',
@@ -1173,6 +1180,13 @@ export const de: Messages = {
   'wizard.tools.name.twitch-downloader': 'TwitchDownloaderCLI',
   'wizard.tools.name.yunet': 'Gesichtserkennungsmodell',
   'wizard.tools.name.rnnoise': 'Modell zur Rauschunterdrückung',
+  'wizard.tools.whisper': 'Spracherkennungsmodell',
+  'wizard.tools.whisper_name': 'Spracherkennungsmodell ({model})',
+  'wizard.tools.whisper.background':
+    'Lädt im Hintergrund. Du kannst weitermachen; ist es noch nicht fertig, wartet das erste VOD darauf.',
+  'wizard.tools.whisper.failed': 'Nicht geladen; das erste VOD versucht es erneut. {error}',
+  'wizard.tools.whisper.retry': 'Modell erneut laden',
+  'wizard.background.tools': 'Tools werden geladen',
   'wizard.save': 'Speichern',
   'wizard.twitch.title': 'Twitch',
   'wizard.twitch.intro':

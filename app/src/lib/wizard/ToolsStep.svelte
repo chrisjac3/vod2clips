@@ -1,19 +1,13 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
 
-  import {
-    api,
-    errorText,
-    onToolProgress,
-    type FfmpegProblem,
-    type ToolProgress,
-    type ToolsStatus,
-  } from '../api';
+  import { api, errorText, type FfmpegProblem, type ToolsStatus } from '../api';
   import { formatBytes } from '../format';
   import { i18n, t } from '../i18n/index.svelte';
   import type { MessageKey } from '../i18n/messages';
   import Loading from '../components/Loading.svelte';
   import Check from './Check.svelte';
+  import { downloads } from './downloads.svelte';
   import Progress from './Progress.svelte';
 
   let { ready = $bindable(false), busy = $bindable(false) }: { ready?: boolean; busy?: boolean } =
@@ -23,8 +17,15 @@
 
   let status = $state<ToolsStatus | null>(null);
   let useSystem = $state(true);
-  let progress = $state<ToolProgress | null>(null);
-  let error = $state('');
+  let statusError = $state('');
+
+  const { tools, model } = downloads;
+  const error = $derived(statusError || tools.error);
+  const modelLabel = $derived(
+    model.progress
+      ? t('wizard.tools.whisper_name', { model: model.progress.model })
+      : t('wizard.tools.whisper'),
+  );
 
   const systemFfmpeg = $derived(
     status && 'Ok' in status.system_ffmpeg ? status.system_ffmpeg.Ok : null,
@@ -44,6 +45,12 @@
     ready = status != null && missing.length === 0 && !ffmpegProblem;
   });
 
+  // After the wizard has reset it for the new step: the download may already run (#333)
+  $effect(() => {
+    const running = tools.running;
+    void tick().then(() => (busy = running));
+  });
+
   function problemText(problem: FfmpegProblem): string {
     switch (problem.reason) {
       case 'not_found':
@@ -56,41 +63,39 @@
   }
 
   async function refresh() {
-    error = '';
+    statusError = '';
     try {
       status = await api.toolsStatus();
     } catch (e) {
-      error = errorText(e);
+      statusError = errorText(e);
     }
   }
 
   async function install() {
-    busy = true;
-    error = '';
-    const stop = await onToolProgress((p) => (progress = p));
-    try {
-      const after = await api.toolsInstall(Boolean(systemFfmpeg && useSystem));
-      // The install reports only the tools it handled; keep the others from before.
-      status = {
-        ...after,
-        tools: (status?.tools ?? []).map(
-          (tool) => after.tools.find((a) => a.id === tool.id) ?? tool,
-        ),
-      };
-    } catch (e) {
-      error = errorText(e);
-    } finally {
-      stop();
-      busy = false;
-      progress = null;
-    }
+    const after = await downloads.installTools(Boolean(systemFfmpeg && useSystem));
+    if (!after) return refresh(); // some may be in place
+    // The install reports only the tools it handled; keep the others from before.
+    status = {
+      ...after,
+      tools: (status?.tools ?? []).map((tool) => after.tools.find((a) => a.id === tool.id) ?? tool),
+    };
   }
 
   function name(id: string): string {
     return t(`wizard.tools.name.${id}` as MessageKey);
   }
 
-  onMount(refresh);
+  /** The model starts after the runtime; here for a setup that was closed in between. */
+  async function resumeModel() {
+    if (model.state !== 'idle') return;
+    const runtime = await api.runtimeStatus().catch(() => null);
+    if (runtime?.state === 'ready') await downloads.fetchModel();
+  }
+
+  onMount(() => {
+    void resumeModel();
+    void refresh().then(() => (downloads.toolsRun ? install() : undefined));
+  });
 </script>
 
 <p class="text-fg-muted mb-4 text-sm">{t('wizard.tools.intro')}</p>
@@ -130,15 +135,20 @@
   {/if}
   {#if systemFfmpeg && ffmpegDownload}
     <label class="text-fg mb-4 flex items-center gap-2 text-sm">
-      <input type="checkbox" bind:checked={useSystem} disabled={busy} class="accent-accent" />
+      <input
+        type="checkbox"
+        bind:checked={useSystem}
+        disabled={tools.running}
+        class="accent-accent"
+      />
       {t('wizard.tools.system_ffmpeg', { version: systemFfmpeg })}
     </label>
   {/if}
 {/if}
-{#if busy}
+{#if tools.running}
   <Progress
-    label={progress ? name(progress.id) : t('wizard.starting')}
-    pct={progress?.pct ?? null}
+    label={tools.progress ? name(tools.progress.id) : t('wizard.starting')}
+    pct={tools.progress?.pct ?? null}
   />
 {:else}
   {#if error}
@@ -151,4 +161,27 @@
   {:else if (!status && error) || ffmpegProblem}
     <button type="button" class="btn-secondary" onclick={refresh}>{t('wizard.retry')}</button>
   {/if}
+{/if}
+{#if model.state !== 'idle'}
+  <div class="mt-6">
+    {#if model.state === 'running'}
+      <Progress label={modelLabel} pct={model.progress?.pct ?? null} />
+      <p class="text-fg-muted mt-2 text-xs">{t('wizard.tools.whisper.background')}</p>
+    {:else}
+      <ul>
+        <Check
+          ok={model.state === 'done'}
+          label={modelLabel}
+          detail={model.state === 'done'
+            ? t('wizard.tools.installed')
+            : t('wizard.tools.whisper.failed', { error: model.error })}
+        />
+      </ul>
+      {#if model.state === 'failed'}
+        <button type="button" class="btn-secondary mt-2" onclick={() => downloads.fetchModel()}>
+          {t('wizard.tools.whisper.retry')}
+        </button>
+      {/if}
+    {/if}
+  </div>
 {/if}
