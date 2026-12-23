@@ -319,8 +319,10 @@
     {const preview = $derived(previews.get(i))}
     <section
       hidden={clip.discarded && !!clip.duplicate && !showDuplicates}
-      class="bg-surface-2 flex flex-col gap-3 rounded-lg p-4 [&[hidden]]:hidden"
-      class:opacity-60={clip.discarded}
+      class={[
+        'bg-surface-2 flex flex-col gap-3 rounded-lg p-4 [&[hidden]]:hidden',
+        { 'opacity-60': clip.discarded },
+      ]}
       aria-label={t('review.clip', { n: i + 1 })}
     >
       <div class="flex flex-wrap items-center gap-3">
@@ -424,8 +426,10 @@
               <label class="flex flex-col gap-1 text-xs">
                 <span class="text-fg-muted">{t('review.field.start')}</span>
                 <input
-                  class="input font-mono"
-                  class:border-danger={parseTime(times[i]?.start ?? '') == null}
+                  class={[
+                    'input font-mono',
+                    { 'border-danger': parseTime(times[i]?.start ?? '') == null },
+                  ]}
                   value={times[i]?.start}
                   oninput={(e) => setTime(i, 'start', e.currentTarget.value)}
                 />
@@ -433,8 +437,7 @@
               <label class="flex flex-col gap-1 text-xs">
                 <span class="text-fg-muted">{t('review.field.end')}</span>
                 <input
-                  class="input font-mono"
-                  class:border-danger={invalid[i]}
+                  class={['input font-mono', { 'border-danger': invalid[i] }]}
                   value={times[i]?.end}
                   oninput={(e) => setTime(i, 'end', e.currentTarget.value)}
                 />

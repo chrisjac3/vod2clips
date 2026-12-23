@@ -86,9 +86,10 @@
     id={optionId(i)}
     role="option"
     aria-selected={norm(family) === norm(value)}
-    class="cursor-pointer truncate rounded px-2 py-1 text-sm"
-    class:bg-line={i === active}
-    class:text-accent-text={norm(family) === norm(value)}
+    class={[
+      'cursor-pointer truncate rounded px-2 py-1 text-sm',
+      { 'bg-line': i === active, 'text-accent-text': norm(family) === norm(value) },
+    ]}
     tabindex="-1"
     onmousedown={(e) => e.preventDefault()}
     onclick={() => choose(family)}
