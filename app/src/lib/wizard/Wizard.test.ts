@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import App from '../../App.svelte';
 import { i18n } from '../i18n/index.svelte';
+import { downloads } from './downloads.svelte';
 import { wizard } from './state.svelte';
 
 const commands = new Map<string, (args?: Record<string, unknown>) => unknown>();
@@ -58,6 +59,8 @@ const tool = (id: string, installed: boolean, size = 1024 ** 2) => ({
 
 beforeEach(() => {
   wizard.restart();
+  Object.assign(downloads.model, { state: 'idle', progress: null, error: '' });
+  Object.assign(downloads.tools, { result: null, error: '' });
   i18n.locale = 'en';
   commands.clear();
   commands.set('system_check', () => ({
@@ -196,6 +199,110 @@ describe('first-run wizard', () => {
     expect(screen.getByRole('button', { name: 'Install' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Reinstall from scratch' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Skip for now' })).toBeEnabled();
+  });
+
+  it('downloads the tools next to the runtime and then the speech model (#333)', async () => {
+    const user = userEvent.setup();
+    wizard.go('runtime');
+    let runtime: (v: unknown) => void = () => {};
+    let tools: (v: unknown) => void = () => {};
+    let model: { ok: (v: unknown) => void; fail: (e: string) => void } | undefined;
+    const installs: unknown[] = [];
+    const system_ffmpeg = { Ok: '7.1' };
+    commands.set('tools_status', () => ({
+      dir: 't',
+      tools: [tool('ffmpeg', false), tool('twitch-downloader', false)],
+      system_ffmpeg,
+    }));
+    commands.set('runtime_install', () => new Promise((resolve) => (runtime = resolve)));
+    commands.set('tools_install', (args) => {
+      installs.push(args);
+      return new Promise((resolve) => (tools = resolve));
+    });
+    commands.set('whisper_model_fetch', () => new Promise((ok, fail) => (model = { ok, fail })));
+    render(App);
+    await user.click(await screen.findByRole('button', { name: 'Install' }));
+    await waitFor(() => expect(installs).toEqual([{ useSystemFfmpeg: true }]));
+    listeners.get('tools://progress')?.({ payload: { id: 'twitch-downloader', pct: 30 } });
+    const background = await screen.findByRole('progressbar', { name: 'Downloading the tools' });
+    await waitFor(() => expect(background).toHaveAttribute('aria-valuenow', '30'));
+    expect(model).toBeUndefined();
+
+    runtime({ state: 'ready', cuda: true, root: 'r' });
+    await waitFor(() => expect(model).toBeDefined());
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+
+    // The tools step joins the running download instead of starting another one.
+    expect(await screen.findByRole('progressbar', { name: 'TwitchDownloaderCLI' })).toBeVisible();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Back' })).toBeDisabled());
+    tools({ dir: 't', tools: [tool('twitch-downloader', true)], system_ffmpeg });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled());
+    expect(installs).toHaveLength(1);
+
+    // The model does not hold up the setup; an error can be retried here.
+    listeners.get('model://progress')?.({ payload: { model: 'small', pct: 12 } });
+    const label = 'Speech recognition model (small)';
+    expect(await screen.findByRole('progressbar', { name: label })).toHaveAttribute(
+      'aria-valuenow',
+      '12',
+    );
+    model?.fail('no network');
+    expect(await screen.findByText(/the first VOD tries again\. no network/)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled();
+    await user.click(screen.getByRole('button', { name: 'Download the model again' }));
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    expect(
+      await screen.findByRole('progressbar', { name: 'Speech recognition model' }),
+    ).toBeVisible();
+    model?.ok(null);
+    await waitFor(() => expect(screen.queryByRole('progressbar')).not.toBeInTheDocument());
+  });
+
+  it('takes over a background download that ends while the tools are checked (#333)', async () => {
+    wizard.go('tools');
+    let status: (v: unknown) => void = () => {};
+    commands.set('tools_status', () => new Promise((resolve) => (status = resolve)));
+    const system_ffmpeg = { Ok: '7.1' };
+    const result = (dir: string) => ({
+      dir,
+      tools: [tool('twitch-downloader', true)],
+      system_ffmpeg,
+    });
+    render(App);
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Tools and models' }),
+    ).toBeVisible();
+    downloads.tools.result = result('t');
+    status({ dir: 't', tools: [tool('twitch-downloader', false)], system_ffmpeg });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled());
+    // One into another data folder does not count.
+    downloads.tools.result = result('elsewhere');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled());
+  });
+
+  it('shows an error of the background download with a way to retry (#333)', async () => {
+    const user = userEvent.setup();
+    wizard.go('runtime');
+    let tries = 0;
+    commands.set('tools_status', () => ({
+      dir: 't',
+      tools: [tool('twitch-downloader', false)],
+      system_ffmpeg: { Ok: '7.1' },
+    }));
+    commands.set('runtime_install', () => ({ state: 'ready', cuda: true, root: 'r' }));
+    commands.set('whisper_model_fetch', () => null);
+    commands.set('tools_install', () => {
+      if (tries++ === 0) throw 'could not download twitch-downloader';
+      return { dir: 't', tools: [tool('twitch-downloader', true)], system_ffmpeg: { Ok: '7.1' } };
+    });
+    render(App);
+    await user.click(await screen.findByRole('button', { name: 'Install' }));
+    await waitFor(() => expect(downloads.tools.error).not.toBe(''));
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('could not download');
+    await user.click(screen.getByRole('button', { name: /^Download/ }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled());
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('can use the installed ffmpeg instead of downloading one', async () => {

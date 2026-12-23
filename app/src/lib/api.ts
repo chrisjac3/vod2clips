@@ -30,6 +30,7 @@ export type ToolsStatus = {
   system_ffmpeg: { Ok: string } | { Err: FfmpegProblem };
 };
 export type ToolProgress = { id: string; pct: number };
+export type ModelProgress = { model: string; pct: number };
 
 export const api = {
   systemCheck: () => invoke<SystemCheck>('system_check'),
@@ -38,6 +39,7 @@ export const api = {
   toolsStatus: () => invoke<ToolsStatus>('tools_status'),
   toolsInstall: (useSystemFfmpeg: boolean) =>
     invoke<ToolsStatus>('tools_install', { useSystemFfmpeg }),
+  whisperModelFetch: () => invoke<null>('whisper_model_fetch'),
 };
 
 /** Opens the maintainer's Buy Me a Coffee page in the browser (the URL is fixed in Rust). */
@@ -55,6 +57,10 @@ export function onRuntimeProgress(cb: (p: RuntimeProgress) => void): Promise<Unl
 
 export function onToolProgress(cb: (p: ToolProgress) => void): Promise<UnlistenFn> {
   return listen<ToolProgress>('tools://progress', (e) => cb(e.payload));
+}
+
+export function onModelProgress(cb: (p: ModelProgress) => void): Promise<UnlistenFn> {
+  return listen<ModelProgress>('model://progress', (e) => cb(e.payload));
 }
 
 /** The message of a rejected command (commands reject with a string). */

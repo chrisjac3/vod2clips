@@ -110,6 +110,7 @@ pub fn run() {
         .manage(commands::TikTokState::new())
         .manage(commands::RuntimeLock::default())
         .manage(commands::ToolsLock::default())
+        .manage(commands::ModelDownload::default())
         .manage(commands::DbState::default())
         .setup(move |app| setup(app, start))
         .on_window_event(tray::on_window_event)
@@ -133,6 +134,7 @@ pub fn run() {
             commands::tiktok_draft,
             commands::runtime_status,
             commands::runtime_install,
+            commands::whisper_model_fetch,
             commands::tools_status,
             commands::tools_install,
             commands::tools_updates,

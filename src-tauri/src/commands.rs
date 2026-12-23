@@ -9,9 +9,11 @@ use crate::{claude, codex, db, local_ai, platform, runtime, twitch};
 
 mod assets;
 mod clips;
+mod models;
 mod tools;
 pub use assets::*;
 pub use clips::*;
+pub use models::*;
 pub use tools::*;
 mod jobs;
 mod logs;
@@ -238,9 +240,10 @@ pub async fn runtime_install(
 
 /// Install or update the runtime; the caller holds the [`RuntimeLock`].
 async fn sync_runtime(app: &tauri::AppHandle, repair: bool) -> Result<RuntimeInfo, String> {
-    use tauri::Emitter;
+    use tauri::{Emitter, Manager};
     let platform = platform::current();
     let (layout, core) = runtime_paths(app, platform.as_ref())?;
+    app.state::<ModelDownload>().stop().await;
     let cuda = platform.has_nvidia_gpu();
     let installer = runtime::Installer::new(
         layout.clone(),
