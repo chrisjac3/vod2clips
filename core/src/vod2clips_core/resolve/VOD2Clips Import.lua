@@ -30,8 +30,12 @@ local READY = nil
 -- READY BEGIN
 -- READY END
 
--- All of these are there up to Resolve 21.0; later versions take some or all of them away
-local canRead = io and io.open and os and os.remove and dofile and true or false
+-- Up to Resolve 21.0 scripts can read files; later versions take the functions away or make them
+-- fail, so really open a file that comes with the app
+local canRead = pcall(function()
+  assert(dofile and os.remove)
+  assert(io.open(TEMPLATE_BIN, "rb")):close()
+end)
 
 local function log(fmt, ...) print("[VOD2Clips] " .. string.format(fmt, ...)) end
 

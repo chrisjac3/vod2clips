@@ -10,6 +10,8 @@ from vod2clips_core import resolve_export
 STUB = Path(__file__).parent / "resolve_stub.lua"
 # What the free Resolve 21.1 and later take away from scripts (#395)
 SANDBOX = "io, package, require, dofile, loadfile, os.remove, os.execute = nil"
+# Reported for some builds: the functions are there but fail
+BLOCKED = "io.open = function() return nil, 'Permission denied' end"
 
 
 @pytest.fixture
@@ -38,16 +40,15 @@ def _package(tmp_paths, name: str) -> Path:
     return pkg
 
 
-def _run(script: Path, sandbox: bool):
+def _run(script: Path, sandbox: str = ""):
     lua = lua51.LuaRuntime(encoding="utf-8")
     lua.execute(STUB.read_text(encoding="utf-8"))
-    if sandbox:
-        lua.execute(SANDBOX)
+    lua.execute(sandbox)
     lua.execute(script.read_text(encoding="utf-8"))
     return lua.globals().CALLS
 
 
-@pytest.mark.parametrize("sandbox", [False, True])
+@pytest.mark.parametrize("sandbox", ["", SANDBOX, BLOCKED])
 def test_the_script_imports_the_clips_with_and_without_file_access(tmp_paths, script, sandbox):
     packages = [_package(tmp_paths, "01_a"), _package(tmp_paths, "02_b")]
     resolve_export.write_index(packages[0].parent, "1", packages)
@@ -58,12 +59,12 @@ def test_the_script_imports_the_clips_with_and_without_file_access(tmp_paths, sc
     assert calls.template == str(resolve_export.TEMPLATE_BIN.resolve())
     assert calls.asked == 0
     # With file access a prepared clip is imported once, then the script asks again
-    assert (tmp_paths.output / "resolve_latest.lua").exists() == sandbox
+    assert (tmp_paths.output / "resolve_latest.lua").exists() == bool(sandbox)
 
 
 def test_without_a_prepared_clip_the_script_asks_or_says_so(script):
-    assert _run(script, sandbox=False).asked == 1
-    calls = _run(script, sandbox=True)
+    assert _run(script).asked == 1
+    calls = _run(script, SANDBOX)
     assert calls.asked == 0 and not list(calls.timelines.values())
     assert "Kein Clip vorbereitet" in calls.log[1]
 
@@ -82,3 +83,10 @@ def test_a_missing_script_does_not_stop_the_export(tmp_paths):
     pkg = _package(tmp_paths, "01_a")
     resolve_export.write_index(pkg.parent, "1", [pkg])
     assert (tmp_paths.output / "resolve_latest.lua").exists()
+
+
+def test_a_script_that_is_not_utf8_does_not_stop_the_export(tmp_paths, script):
+    script.write_bytes(b"-- \xe4")  # saved as ANSI by an editor
+    pkg = _package(tmp_paths, "01_a")
+    resolve_export.write_index(pkg.parent, "1", [pkg])
+    assert script.read_bytes() == b"-- \xe4"

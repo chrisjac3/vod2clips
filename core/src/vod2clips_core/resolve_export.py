@@ -277,7 +277,10 @@ def write_index(resolve_dir: Path, vod_id: str, packages: list[Path]) -> None:
     )
     try:
         _fill_script(vod_id, packages)
-    except OSError as e:  # the packages are fine, and Resolve up to 21.0 reads the files above
+    except (
+        OSError,
+        UnicodeDecodeError,
+    ) as e:  # the packages are fine, and Resolve up to 21.0 reads the files above
         log.warning("Resolve script not updated: %s", e)
 
 
