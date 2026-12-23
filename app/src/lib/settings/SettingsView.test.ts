@@ -628,6 +628,22 @@ describe('settings view', () => {
     expect((saved[0] as { app: Record<string, unknown> }).app['preview_clip']).toBe('7/1');
   });
 
+  it('shows the safe zone of the chosen platform on every preview (#326)', async () => {
+    const user = userEvent.setup();
+    render(App);
+    await openCategory(user, 'Look');
+    const zones = () => screen.queryAllByRole('img', { name: 'Area TikTok leaves free' });
+    const selects = await screen.findAllByLabelText('Post on');
+    expect(zones()).toHaveLength(0);
+    await user.selectOptions(selects[0] as HTMLElement, 'TikTok');
+    expect(zones()).toHaveLength(selects.length);
+    expect(selects.map((s) => (s as HTMLSelectElement).value)).toEqual(selects.map(() => 'tiktok'));
+    expect(localStorage.getItem('vod2clips.platform')).toBe('tiktok');
+    await user.selectOptions(selects[0] as HTMLElement, 'No guide');
+    expect(zones()).toHaveLength(0);
+    localStorage.clear();
+  });
+
   it('warns when the subtitle font is not in the assets', async () => {
     commands.set('assets_list', () => ({ dir: 'D:/assets', active_overlay: '', files: [] }));
     render(App);
