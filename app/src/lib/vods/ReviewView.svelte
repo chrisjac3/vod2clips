@@ -197,6 +197,11 @@
   async function save(): Promise<boolean> {
     busy = true;
     error = '';
+    // A clip the user worked on stays as they left it, also after it is loaded again (#328)
+    for (const i of changed) {
+      const clip = clips[i];
+      if (clip) clip.duplicate ??= false;
+    }
     try {
       await reviewApi.save(vod.id, $state.snapshot(clips));
       show(await reviewApi.load(vod.id));

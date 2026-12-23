@@ -200,6 +200,13 @@ describe('ReviewView', () => {
     ]);
     expect(await screen.findByRole('button', { name: 'Render kept clips (1)' })).toBeEnabled();
     expect(within(first).getByLabelText('Hook')).toHaveValue('HOOK 1!');
+
+    // Saving loads the clips again: the edited one still stays
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByText('Saved.');
+    expect(saved[0]?.map((c) => !!c.discarded)).toEqual([false, true]);
+    expect(screen.getByRole('button', { name: 'Render kept clips (1)' })).toBeEnabled();
+    expect(within(first).getByLabelText('Hook')).toHaveValue('HOOK 1!');
   });
 
   it('cannot render when every clip is discarded', async () => {
