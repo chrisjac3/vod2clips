@@ -321,10 +321,26 @@ const RESOLVE_SCRIPT: &str = "VOD2Clips Import.lua";
 /// The line of the import script that names the output folder.
 const OUTPUT_ROOT_LINE: &str = "local OUTPUT_ROOT = ";
 
-/// Point the installed import script at `output`. The core writes the output folder of the run
-/// into it, so after the folder changed in the settings the script would look in the old one
-/// until the next run. Returns whether the script was changed; a missing script is left alone.
-fn point_script_at(script: &Path, output: &Path) -> std::io::Result<bool> {
+/// The lines of the import script around the clips' data (like `resolve_export.READY_BEGIN`).
+const READY_BEGIN: &str = "-- READY BEGIN";
+const READY_END: &str = "-- READY END";
+
+/// The clip's data for the import script itself: in the free Resolve 21.1 and later, scripts
+/// cannot read files (#395). `clip.lua` returns a table, so it works as a function's body as it is.
+fn ready_clip(package: &Path, vod_id: &str) -> std::io::Result<String> {
+    let clip = std::fs::read_to_string(package.join("clip.lua"))?;
+    let vod = lua_string(&vod_id.replace(':', "_"));
+    Ok(format!(
+        "READY = {{ [\"vod\"] = {vod}, [\"clips\"] = {{\n(function()\n{}\nend)(),\n}} }}",
+        clip.trim_end()
+    ))
+}
+
+/// Point the installed import script at `output` and put `ready` (from `ready_clip`) into it.
+/// The core writes the output folder of the run into it, so after the folder changed in the
+/// settings the script would look in the old one until the next run. Returns whether the script
+/// was changed; a missing script is left alone, and so is one without the marker lines.
+fn fill_script(script: &Path, output: &Path, ready: &str) -> std::io::Result<bool> {
     let text = match std::fs::read_to_string(script) {
         Ok(text) => text,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
@@ -334,23 +350,30 @@ fn point_script_at(script: &Path, output: &Path) -> std::io::Result<bool> {
         "{OUTPUT_ROOT_LINE}{}",
         lua_string(&output.to_string_lossy())
     );
-    let mut changed = false;
-    let lines: Vec<String> = text
+    let mut lines: Vec<String> = text
         .split('\n')
         .map(|line| {
             let (body, cr) = line.strip_suffix('\r').map_or((line, ""), |b| (b, "\r"));
-            if body.starts_with(OUTPUT_ROOT_LINE) && body != wanted {
-                changed = true;
+            if body.starts_with(OUTPUT_ROOT_LINE) {
                 format!("{wanted}{cr}")
             } else {
                 line.to_owned()
             }
         })
         .collect();
-    if changed {
-        std::fs::write(script, lines.join("\n"))?;
+    let begin = lines.iter().position(|l| l.trim_end() == READY_BEGIN);
+    let end = lines.iter().rposition(|l| l.trim_end() == READY_END);
+    if let (Some(begin), Some(end)) = (begin, end)
+        && begin < end
+    {
+        lines.splice(begin + 1..end, ready.lines().map(str::to_owned));
     }
-    Ok(changed)
+    let filled = lines.join("\n");
+    if filled == text {
+        return Ok(false);
+    }
+    std::fs::write(script, filled)?;
+    Ok(true)
 }
 
 /// Open a clip's package (`resolve_dir`) in an editor. Premiere gets the timeline. Resolve allows
@@ -378,8 +401,10 @@ pub async fn clip_open_in(
             offer_to_resolve(&output, &package, &vod_id)
                 .map_err(|e| format!("could not prepare the import: {e}"))?;
             if let Some(dir) = platform.resolve_scripts_dir() {
-                match point_script_at(&dir.join(RESOLVE_SCRIPT), &output) {
-                    Ok(true) => tracing::info!("Resolve import script now uses the output folder"),
+                let filled = ready_clip(&package, &vod_id)
+                    .and_then(|ready| fill_script(&dir.join(RESOLVE_SCRIPT), &output, &ready));
+                match filled {
+                    Ok(true) => tracing::info!("Resolve import script now holds the clip"),
                     Ok(false) => {}
                     // The script then asks for the clip's index.lua; opening Resolve still helps.
                     Err(e) => tracing::warn!("could not update the Resolve import script: {e}"),

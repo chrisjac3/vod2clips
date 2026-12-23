@@ -136,22 +136,30 @@ fn resolve_is_offered_only_the_chosen_clip() {
 }
 
 #[test]
-fn the_import_script_is_pointed_at_the_current_output_folder() {
+fn the_import_script_gets_the_output_folder_and_the_clip() {
     let tmp = tempfile::tempdir().unwrap();
     let script = tmp.path().join(RESOLVE_SCRIPT);
-    assert!(!point_script_at(&script, Path::new(r"D:\new")).unwrap());
+    let package = tmp.path().join("01_a");
+    std::fs::create_dir_all(&package).unwrap();
+    assert!(ready_clip(&package, "1").is_err(), "no clip.lua");
+    std::fs::write(package.join("clip.lua"), "return {\r\n  1\r\n}\r\n").unwrap();
+    let ready = ready_clip(&package, "clip:A").unwrap();
+    assert!(!fill_script(&script, Path::new(r"D:\new"), &ready).unwrap());
 
     std::fs::write(
         &script,
-        "-- header\r\nlocal OUTPUT_ROOT = [==[D:\\old]==]\r\nlocal TEMPLATE_BIN = [==[x]==]\r\n",
+        "-- header\r\nlocal OUTPUT_ROOT = [==[D:\\old]==]\r\nlocal TEMPLATE_BIN = [==[x]==]\r\n\
+         -- READY BEGIN\r\nold\r\nolder\r\n-- READY END\r\nlog()\r\n",
     )
     .unwrap();
-    assert!(point_script_at(&script, Path::new(r"D:\new]]")).unwrap());
+    assert!(fill_script(&script, Path::new(r"D:\new]]"), &ready).unwrap());
     assert_eq!(
         std::fs::read_to_string(&script).unwrap(),
-        "-- header\r\nlocal OUTPUT_ROOT = [==[D:\\new]]]==]\r\nlocal TEMPLATE_BIN = [==[x]==]\r\n"
+        "-- header\r\nlocal OUTPUT_ROOT = [==[D:\\new]]]==]\r\nlocal TEMPLATE_BIN = [==[x]==]\r\n\
+         -- READY BEGIN\r\nREADY = { [\"vod\"] = [==[clip_A]==], [\"clips\"] = {\n(function()\n\
+         return {\n  1\n}\nend)(),\n} }\n-- READY END\r\nlog()\r\n"
     );
-    assert!(!point_script_at(&script, Path::new(r"D:\new]]")).unwrap());
+    assert!(!fill_script(&script, Path::new(r"D:\new]]"), &ready).unwrap());
 }
 
 #[test]
@@ -162,10 +170,13 @@ fn the_script_name_and_its_output_line_match_the_core_template() {
     let text = std::fs::read_to_string(template).unwrap();
     assert_eq!(
         text.lines()
-            .filter(|l| l.starts_with("local OUTPUT_ROOT = "))
+            .filter(|l| l.starts_with(OUTPUT_ROOT_LINE))
             .count(),
         1
     );
+    for marker in [READY_BEGIN, READY_END] {
+        assert_eq!(text.lines().filter(|l| *l == marker).count(), 1, "{marker}");
+    }
 }
 
 fn clip_with(clean: Option<PathBuf>, music: Option<PathBuf>) -> Clip {
