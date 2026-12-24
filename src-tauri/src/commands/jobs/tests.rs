@@ -158,6 +158,13 @@ fn review_runs_pass_select_only_or_the_clips() {
         ..Job::new("123")
     };
     assert_eq!(args(clips), ["123", "--clips", "2,4"]);
+    let edit = ai_cut_job("123".into(), vec![2]).unwrap();
+    assert_eq!(args(edit), ["123", "--clips", "2", "--ai-cut"]);
+    let edit = ai_cut_job("clip:FunnySlug".into(), vec![1]).unwrap();
+    assert_eq!(args(edit), ["FunnySlug", "--ai-cut"]);
+    for (vod, clips) in [("123", vec![]), ("file:0123", vec![1]), ("../x", vec![1])] {
+        assert!(ai_cut_job(vod.into(), clips).is_err(), "{vod}");
+    }
 }
 
 #[test]

@@ -176,6 +176,7 @@ pub fn run() {
             commands::jobs_state,
             commands::jobs_enqueue,
             commands::jobs_render_clips,
+            commands::jobs_ai_cut,
             commands::jobs_enqueue_twitch_clips,
             commands::jobs_pick_own_videos,
             commands::twitch_clips_list,

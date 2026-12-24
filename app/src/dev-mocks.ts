@@ -63,7 +63,16 @@ const twitchClips = twitchClipTitles.map((title, i) => ({
 }));
 const running = {
   state: { state: 'running', vod_id: vods[1]?.id },
-  pending: [{ vod_id: vods[2]?.id, reselect: false, select_only: false, clips: [], title: null }],
+  pending: [
+    {
+      vod_id: vods[2]?.id,
+      reselect: false,
+      select_only: false,
+      clips: [],
+      ai_cut: false,
+      title: null,
+    },
+  ],
 };
 
 const tools = (installed: boolean) => [
@@ -115,6 +124,7 @@ const clips: ClipItem[] = clipTitles.map((title, i) => {
     created_at: vod?.created_at ?? 0,
     clean_exists: true,
     music_exists: i !== 5,
+    ai_file: null,
     resolve_dir: `${dir}/resolve/${file}`,
     premiere: true,
   };
@@ -136,6 +146,7 @@ if (fromTwitch) {
     created_at: fromTwitch.created_at,
     clean_exists: true,
     music_exists: true,
+    ai_file: null,
     resolve_dir: `${dir}/resolve/01_clip`,
     premiere: true,
   });
@@ -155,6 +166,7 @@ clips.unshift({
   created_at: Date.UTC(2026, 11, 12),
   clean_exists: true,
   music_exists: false,
+  ai_file: null,
   resolve_dir: null,
   premiere: false,
 });

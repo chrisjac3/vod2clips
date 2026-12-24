@@ -228,6 +228,28 @@ def test_one_clip_is_rendered_again_with_edited_subtitles(config, fake_pipeline,
     assert "01_first.mp4" in notes and "02_second.mp4" in notes
 
 
+def test_the_ai_edits_only_the_asked_clip(config, fake_pipeline, capsys, monkeypatch):
+    """ADR 0013: an extra version; the selection and the rendered clips stay as they are."""
+    assert cli(["run", "--config", str(config), "--vod", VOD, "--json"]) == 0
+    files = {e["index"]: e["files"] for e in parse(capsys.readouterr().out) if e["type"] == "clip_done"}
+    sel_file = config.parent / "data" / VOD / "selection.json"
+    selection = sel_file.read_bytes()
+    fake_pipeline.clear()
+    made = []
+
+    def make(source, clip, words, chat, out, work, cfg, vod_id, progress):
+        made.append((clip["start"], clip["end"], out.parent.name, out.name, vod_id))
+
+    monkeypatch.setattr(main.ai_cut_render, "make", make)
+    assert cli(["run", "--config", str(config), "--vod", VOD, "--clips", "2", "--ai-cut", "--json"]) == 0
+    evs = parse(capsys.readouterr().out)
+    clip = json.loads(selection)[1]
+    assert made == [(clip["start"], clip["end"], "ki_schnitt", "02_second.mp4", VOD)]
+    assert [(e["index"], e["files"]) for e in evs if e["type"] == "clip_done"] == [(2, files[2])]
+    assert fake_pipeline == []
+    assert sel_file.read_bytes() == selection
+
+
 def test_unknown_clip_numbers_fail_the_vod(config, fake_pipeline, capsys):
     assert cli(["run", "--config", str(config), "--vod", VOD, "--clips", "3", "--json"]) == 1
     evs = parse(capsys.readouterr().out)

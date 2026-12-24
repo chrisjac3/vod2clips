@@ -21,6 +21,8 @@ pub struct ClipView {
     /// Whether the files are still there (the user may have moved or deleted them).
     clean_exists: bool,
     music_exists: bool,
+    /// The version the AI edited, if there is one (ADR 0013).
+    ai_file: Option<PathBuf>,
     /// The clip's Resolve package folder, if one was exported.
     resolve_dir: Option<PathBuf>,
     /// The package has a timeline for Premiere; packages from before #194 have none.
@@ -40,6 +42,17 @@ fn resolve_dir(clip: &Clip) -> Option<PathBuf> {
         .join("resolve")
         .join(file.file_stem()?);
     dir.is_dir().then_some(dir)
+}
+
+/// `<VOD folder>\ki_schnitt\<clip name>.mp4` (`ai_cut.FOLDER` in the core), the AI's edit.
+fn ai_file(clip: &Clip) -> Option<PathBuf> {
+    let file = Path::new(clip.clean_file.as_ref().or(clip.music_file.as_ref())?);
+    let edit = file
+        .parent()?
+        .parent()?
+        .join("ki_schnitt")
+        .join(file.file_name()?);
+    edit.is_file().then_some(edit)
 }
 
 /// The timeline for Premiere in a package (`premiere_export.XML_NAME`).
@@ -92,6 +105,7 @@ pub async fn clips_list(
             ClipView {
                 clean_exists: exists(clip.clean_file.as_ref()),
                 music_exists: exists(clip.music_file.as_ref()),
+                ai_file: ai_file(&clip),
                 premiere: resolve_dir
                     .as_ref()
                     .is_some_and(|d| d.join(PREMIERE_XML).is_file()),
@@ -115,8 +129,8 @@ pub struct ClipRef {
 fn delete_files(clip: &Clip, output: &Path) -> std::io::Result<bool> {
     let mut all_gone = true;
     let package = resolve_dir(clip);
-    let files = [clip.clean_file.as_ref(), clip.music_file.as_ref()];
-    for path in files.into_iter().flatten().map(PathBuf::from) {
+    let files = [&clip.clean_file, &clip.music_file].map(|f| f.as_ref().map(PathBuf::from));
+    for path in files.into_iter().chain([ai_file(clip)]).flatten() {
         if !path.exists() {
             continue;
         }

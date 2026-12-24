@@ -38,6 +38,8 @@ pub struct Job {
     pub select_only: bool,
     /// Render only these clips, 1-based (`--clips`); empty renders all.
     pub clips: Vec<u32>,
+    /// The AI edits `clips`, or the Twitch clip, as an extra version (`--ai-cut`, ADR 0013).
+    pub ai_cut: bool,
     /// A Twitch clip's title, used as its hook and caption (`--title`).
     pub title: Option<String>,
     /// The finished video that only gets subtitles (`--subtitle-file`, #230).
@@ -150,15 +152,26 @@ pub struct Change {
     pub status: VodStatus,
     pub error: Option<String>,
     pub out_dir: Option<String>,
+    /// Of an AI edit: the VOD keeps its status, since its clips are rendered already. An `open` or
+    /// `error` would have the automatic check render all of them again.
+    pub ai_cut: bool,
 }
 
 impl Change {
+    fn of_job(job: &Job, status: VodStatus) -> Self {
+        Self {
+            ai_cut: job.ai_cut,
+            ..Self::to(&job.vod_id, status)
+        }
+    }
+
     fn to(vod_id: &str, status: VodStatus) -> Self {
         Self {
             vod_id: vod_id.to_owned(),
             status,
             error: None,
             out_dir: None,
+            ai_cut: false,
         }
     }
 
@@ -174,6 +187,8 @@ impl Change {
 pub struct Queue {
     pending: VecDeque<Job>,
     state: QueueState,
+    /// The running job is an AI edit.
+    ai_cut: bool,
 }
 
 impl Default for Queue {
@@ -181,6 +196,7 @@ impl Default for Queue {
         Self {
             pending: VecDeque::new(),
             state: QueueState::Idle,
+            ai_cut: false,
         }
     }
 }
@@ -206,18 +222,21 @@ impl Queue {
     }
 
     /// Add a VOD at the end. A VOD that is already waiting keeps its place and its job grows to
-    /// cover both requests (see [`Job::merge`]). Returns `None` if nothing changed.
+    /// cover both requests (see [`Job::merge`]). An AI edit is a job of its own next to a render of
+    /// the same VOD, also while that runs. Returns `None` if no status changed.
     pub fn enqueue(&mut self, job: Job) -> Option<Change> {
-        if self.running() == Some(job.vod_id.as_str()) {
+        let running = self.running() == Some(job.vod_id.as_str());
+        if running && !job.ai_cut {
             return None;
         }
-        if let Some(waiting) = self.pending.iter_mut().find(|j| j.vod_id == job.vod_id) {
+        let same = |j: &&mut Job| j.vod_id == job.vod_id && j.ai_cut == job.ai_cut;
+        if let Some(waiting) = self.pending.iter_mut().find(same) {
             waiting.merge(job);
             return None;
         }
-        let change = Change::to(&job.vod_id, VodStatus::Queued);
+        let change = Change::of_job(&job, VodStatus::Queued);
         self.pending.push_back(job);
-        Some(change)
+        (!running).then_some(change)
     }
 
     /// Take the next job if the queue is idle.
@@ -230,7 +249,8 @@ impl Queue {
             vod_id: job.vod_id.clone(),
             select_only: job.select_only,
         };
-        let change = Change::to(&job.vod_id, VodStatus::Running);
+        self.ai_cut = job.ai_cut;
+        let change = Change::of_job(&job, VodStatus::Running);
         Some((job, change))
     }
 
@@ -265,28 +285,37 @@ impl Queue {
         };
         let stopping = matches!(self.state, QueueState::Stopping { .. });
         self.state = QueueState::Idle;
+        let mut changes = self.changes_after(&vod_id, outcome, stopping);
+        // The first one is about the job that ran
+        if let Some(own) = changes.first_mut() {
+            own.ai_cut = self.ai_cut;
+        }
+        changes
+    }
+
+    fn changes_after(&mut self, vod_id: &str, outcome: Outcome, stopping: bool) -> Vec<Change> {
         match outcome {
             Outcome::Done { out_dir } => vec![Change {
                 out_dir,
-                ..Change::to(&vod_id, VodStatus::Done)
+                ..Change::to(vod_id, VodStatus::Done)
             }],
-            Outcome::SelectionReady => vec![Change::to(&vod_id, VodStatus::Review)],
+            Outcome::SelectionReady => vec![Change::to(vod_id, VodStatus::Review)],
             // A failure while stopping is most likely the stop itself.
             Outcome::Cancelled | Outcome::Failed { .. } if stopping => {
-                vec![Change::to(&vod_id, VodStatus::Open)]
+                vec![Change::to(vod_id, VodStatus::Open)]
             }
             Outcome::Cancelled => {
                 // Cancelled without a stop request (e.g. the core was killed): stop the queue too.
-                let mut changes = vec![Change::to(&vod_id, VodStatus::Open)];
+                let mut changes = vec![Change::to(vod_id, VodStatus::Open)];
                 changes.extend(self.drain_to_open());
                 changes
             }
-            Outcome::Failed { message } => vec![Change::failed(&vod_id, message)],
+            Outcome::Failed { message } => vec![Change::failed(vod_id, message)],
             Outcome::ClaudeUnavailable { message } => {
                 self.state = QueueState::Paused {
                     reason: message.clone(),
                 };
-                let mut changes = vec![Change::failed(&vod_id, message)];
+                let mut changes = vec![Change::failed(vod_id, message)];
                 changes.extend(self.drain_to_open());
                 changes
             }
@@ -296,7 +325,7 @@ impl Queue {
     fn drain_to_open(&mut self) -> Vec<Change> {
         self.pending
             .drain(..)
-            .map(|job| Change::to(&job.vod_id, VodStatus::Open))
+            .map(|job| Change::of_job(&job, VodStatus::Open))
             .collect()
     }
 }
@@ -309,6 +338,9 @@ pub fn apply(db: &Db, changes: &[Change], now: i64) -> db::Result<()> {
     for c in changes {
         if c.vod_id.starts_with(OWN_VIDEO_PREFIX) {
             continue; // no status of its own
+        }
+        if c.ai_cut {
+            continue;
         }
         let (error, out_dir) = (c.error.as_deref(), c.out_dir.as_deref());
         let known = match twitch_clip_slug(&c.vod_id) {

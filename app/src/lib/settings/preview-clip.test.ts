@@ -19,6 +19,7 @@ const clip = (vod: string, index: number, created: number, resolve: string | nul
   music_exists: false,
   resolve_dir: resolve,
   premiere: false,
+  ai_file: null,
 });
 
 describe('preview clip (#165)', () => {

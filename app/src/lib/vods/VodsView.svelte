@@ -129,7 +129,7 @@
       if (!list) return;
       for (const c of changes) {
         const vod = list.vods.find((v) => v.id === c.vod_id);
-        if (!vod) continue;
+        if (!vod || c.ai_cut) continue;
         vod.status = c.status;
         vod.error = c.error;
         if (c.out_dir) vod.out_dir = c.out_dir;

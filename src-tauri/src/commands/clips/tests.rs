@@ -199,18 +199,23 @@ fn deleting_a_clip_removes_its_videos_and_package_only_inside_the_output() {
     let tmp = tempfile::tempdir().unwrap();
     let out = tmp.path().join("out");
     let vod = out.join("2026-12-10_1");
-    for dir in ["ohne_musik", "mit_musik", "resolve/01_a"] {
+    for dir in ["ohne_musik", "mit_musik", "ki_schnitt", "resolve/01_a"] {
         std::fs::create_dir_all(vod.join(dir)).unwrap();
     }
     let clean = vod.join("ohne_musik/01_a.mp4");
     let music = vod.join("mit_musik/01_a.mp4");
     let other = vod.join("mit_musik/02_b.mp4");
-    for f in [&clean, &music, &other] {
+    let edit = vod.join("ki_schnitt/01_a.mp4");
+    for f in [&clean, &music, &other, &edit] {
         std::fs::write(f, b"x").unwrap();
     }
     std::fs::write(vod.join("resolve/01_a/clip.xml"), b"x").unwrap();
 
-    assert!(delete_files(&clip_with(Some(clean.clone()), Some(music.clone())), &out).unwrap());
+    let clip = clip_with(Some(clean.clone()), Some(music.clone()));
+    assert_eq!(ai_file(&clip), Some(edit.clone()));
+    assert_eq!(ai_file(&clip_with(None, Some(other.clone()))), None);
+    assert!(delete_files(&clip, &out).unwrap());
+    assert!(!edit.exists(), "the AI's edit goes with the clip");
     assert!(!clean.exists() && !music.exists());
     assert!(!vod.join("resolve/01_a").exists());
     assert!(other.exists(), "other clips stay");

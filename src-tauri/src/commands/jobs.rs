@@ -79,6 +79,30 @@ pub async fn jobs_render_clips(
     Ok(jobs.snapshot())
 }
 
+/// Let the AI edit these clips (1-based) as an extra version next to the rendered ones (ADR 0013).
+#[tauri::command]
+pub async fn jobs_ai_cut(
+    jobs: tauri::State<'_, Arc<Jobs>>,
+    vod_id: String,
+    clips: Vec<u32>,
+) -> Result<Snapshot, String> {
+    jobs.enqueue([ai_cut_job(vod_id, clips)?]);
+    Ok(jobs.snapshot())
+}
+
+fn ai_cut_job(vod_id: String, clips: Vec<u32>) -> Result<Job, String> {
+    if clips.is_empty() || clips.contains(&0) {
+        return Err("no clips to edit".into());
+    }
+    super::review::vod_dir(&vod_id)?; // only a VOD or a Twitch clip has a selection
+    let twitch_clip = crate::db::twitch_clip_slug(&vod_id).is_some();
+    Ok(Job {
+        clips: if twitch_clip { Vec::new() } else { clips },
+        ai_cut: true,
+        ..Job::new(vod_id)
+    })
+}
+
 /// The jobs for these VODs. With the review before rendering on, a VOD first only gets its
 /// selection; a VOD that waits for its review is rendered, unless it gets a new selection.
 pub fn jobs_for(app: &tauri::AppHandle, vod_ids: Vec<String>, reselect: bool) -> Vec<Job> {
@@ -473,6 +497,9 @@ fn prepare_run(
     if !job.clips.is_empty() {
         let clips: Vec<String> = job.clips.iter().map(u32::to_string).collect();
         args.extend(["--clips".into(), clips.join(",").into()]);
+    }
+    if job.ai_cut {
+        args.push("--ai-cut".into());
     }
     Ok(CoreCommand {
         program: dirs.core_exe.clone(),

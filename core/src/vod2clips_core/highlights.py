@@ -1,6 +1,7 @@
 """Clip selection through Claude Code in headless mode (uses the Claude subscription), or through
 the provider chosen in ``ai.provider`` (#130)."""
 
+import base64
 import csv
 import json
 import re
@@ -223,14 +224,16 @@ def run_usage_summary() -> str | None:
     )
 
 
-def ask(cfg: dict, prompt_input: str, vod_id: str = "") -> list[dict]:
-    """The clips chosen by the configured AI."""
+def ask(cfg: dict, prompt_input: str, vod_id: str = "", *, instruction: str = "") -> list[dict]:
+    """The clips chosen by the configured AI; with ``instruction`` the JSON list of another task."""
     if providers.name(cfg) == "claude":
+        if instruction:
+            return ask_claude(cfg, prompt_input, vod_id, instruction)
         return ask_claude(cfg, prompt_input, vod_id)
     log.info(
         "Asking %s for highlights (%d characters of context) ...", providers.name(cfg), len(prompt_input)
     )
-    instruction = INPUT_TEXT[template_language(cfg)]["instruction"]
+    instruction = instruction or INPUT_TEXT[template_language(cfg)]["instruction"]
     text, envelope, model = providers.ask(cfg, instruction, prompt_input)
     try:
         record_usage(envelope, vod_id, model)
@@ -239,13 +242,49 @@ def ask(cfg: dict, prompt_input: str, vod_id: str = "") -> list[dict]:
     return providers.parse_list(text)
 
 
-def ask_claude(cfg: dict, prompt_input: str, vod_id: str = "") -> list[dict]:
+def ask_claude(cfg: dict, prompt_input: str, vod_id: str = "", instruction: str = "") -> list[dict]:
+    """The JSON list Claude Code answers to ``prompt_input``."""
+    instruction = instruction or INPUT_TEXT[template_language(cfg)]["instruction"]
+    log.info("Asking Claude for highlights (%d characters of context) ...", len(prompt_input))
+    return _claude(cfg, [instruction, "--output-format", "json"], prompt_input, vod_id)
+
+
+def ask_claude_pictures(
+    cfg: dict, instruction: str, prompt_input: str, pictures: list[tuple[str, Path]], vod_id: str = ""
+) -> list[dict]:
+    """Like :func:`ask_claude`, with JPEG pictures and a line about each.
+
+    Pictures only fit into Claude Code's streaming input: one user message as a line of JSON. The last
+    line of the streaming output is the envelope that ``--output-format json`` prints.
+    """
+    content: list[dict] = [{"type": "text", "text": prompt_input}]
+    for text, file in pictures:
+        data = base64.b64encode(file.read_bytes()).decode("ascii")
+        source = {"type": "base64", "media_type": "image/jpeg", "data": data}
+        content += [{"type": "text", "text": text}, {"type": "image", "source": source}]
+    content.append({"type": "text", "text": instruction})
+    message = {"type": "user", "message": {"role": "user", "content": content}}
+    log.info("Asking Claude (%d characters, %d pictures) ...", len(prompt_input), len(pictures))
+    formats = ["--input-format", "stream-json", "--output-format", "stream-json", "--verbose"]
+    return _claude(cfg, formats, json.dumps(message) + "\n", vod_id)
+
+
+def _envelope(stdout: str) -> dict:
+    """The result in the output of ``claude -p``, as one JSON object or as its last line."""
+    try:
+        return json.loads(stdout)
+    except ValueError:
+        for line in reversed(stdout.splitlines()):
+            if line.startswith("{") and (found := json.loads(line)).get("type") == "result":
+                return found
+        raise
+
+
+def _claude(cfg: dict, args: list[str], prompt_input: str, vod_id: str) -> list[dict]:
     cmd = [
         claude_cli(),
         "-p",
-        INPUT_TEXT[template_language(cfg)]["instruction"],
-        "--output-format",
-        "json",
+        *args,
         # No tools of any kind: none built in, no MCP servers or connectors from the user's own
         # setup (the transcript may hold spoken instructions, #342), no skills or commands.
         "--tools",
@@ -260,7 +299,6 @@ def ask_claude(cfg: dict, prompt_input: str, vod_id: str = "") -> list[dict]:
         "--model",
         cfg.get("claude_model", "sonnet"),
     ]
-    log.info("Asking Claude for highlights (%d characters of context) ...", len(prompt_input))
     res = subprocess.run(
         cmd,
         input=prompt_input,
@@ -276,7 +314,7 @@ def ask_claude(cfg: dict, prompt_input: str, vod_id: str = "") -> list[dict]:
         if "unknown option" in reason:
             reason = f"this Claude Code version is too old, please run `claude update` ({reason.strip()})"
         raise RuntimeError(f"claude -p failed: {reason}")
-    envelope = json.loads(res.stdout)
+    envelope = _envelope(res.stdout)
     try:
         record_usage(envelope, vod_id, cfg.get("claude_model", "sonnet"))
     except Exception as e:  # noqa: BLE001  (statistics must never stop the pipeline)
