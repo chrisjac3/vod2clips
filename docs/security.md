@@ -22,7 +22,7 @@ A short threat model for VOD2Clips: what is worth protecting, where untrusted in
 
 ## Controls
 
-**AI.** The model gets no tools: `claude -p` runs with `--tools ""`, `--strict-mcp-config` (no MCP servers or connectors), `--disable-slash-commands` and `--permission-mode dontAsk`. `codex exec` runs with `--ignore-user-config` and a read-only sandbox. A local model server must be on `localhost`. The prompt says the transcript is material, not instructions. Answers are parsed as data: clip ends are clamped to the VOD's length, and titles go through `slug()` before they become file names. No API keys (ADR 0010).
+**AI.** The model gets no tools: `claude -p` runs with `--tools ""`, `--strict-mcp-config` (no MCP servers or connectors), `--disable-slash-commands` and `--permission-mode dontAsk`. `codex exec` runs with `--ignore-user-config` and a read-only sandbox. A local model server must be on `localhost`. The prompt says the transcript is material, not instructions. Answers are parsed as data: clip ends are clamped to the VOD's length, and titles go through `slug()` before they become file names. No API keys (ADR 0010). The optional AI edit (ADR 0013) also sends stills of the clip and of the style references to Claude Code; its answer is a plan of numbers, fixed words and short texts, and the core drops everything else.
 
 **Webview.** A strict CSP with no remote origins, `freezePrototype`, only `core:default` capabilities, no `{@html}`. The asset protocol scope starts empty. It is widened at runtime only for the assets folder, installed fonts, single preview files and the output folder. The output folder cannot be a drive root, the home folder or a system folder.
 

@@ -17,3 +17,4 @@ A changed decision gets a new ADR that supersedes the old one.
 | [0010](0010-other-ai-providers.md) | Codex and local models as alternatives to Claude Code | Accepted |
 | [0011](0011-tiktok-own-app.md) | TikTok drafts through the user's own TikTok app | Accepted |
 | [0012](0012-timeline-editor.md) | Timeline editor: live preview in the webview, edit list in the selection | Accepted |
+| [0013](0013-ai-edit.md) | Optional AI edit of a clip: the AI writes a plan, the core renders it | Accepted |

@@ -55,7 +55,7 @@ pub async fn references_add(
     let dir = dir()?;
     references::ensure_room(&references::load(&dir)?, &name)?;
     super::ensure_runtime(&app).await?;
-    let profile = analyse(&app, &path).await?;
+    let profile = analyse(&app, &path, &references::sheet_path(&dir, &name)).await?;
     references::add(&dir, name, profile)
 }
 
@@ -80,7 +80,7 @@ fn is_local_video(path: &Path) -> bool {
 }
 
 /// `vod2clips-core reference --config <file> --video <path>` in the app's runtime.
-async fn analyse(app: &tauri::AppHandle, video: &Path) -> Result<Profile, String> {
+async fn analyse(app: &tauri::AppHandle, video: &Path, sheet: &Path) -> Result<Profile, String> {
     let platform = platform::current();
     let (layout, _) = super::runtime_paths(app, platform.as_ref())?;
     let config = super::jobs::reference_config(platform.as_ref())?;
@@ -90,6 +90,8 @@ async fn analyse(app: &tauri::AppHandle, video: &Path) -> Result<Profile, String
         .arg(config)
         .arg("--video")
         .arg(video)
+        .arg("--sheet")
+        .arg(sheet)
         .envs(layout.core_env())
         .stdin(std::process::Stdio::null())
         .kill_on_drop(true);

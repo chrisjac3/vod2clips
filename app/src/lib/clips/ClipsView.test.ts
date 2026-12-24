@@ -57,6 +57,7 @@ const clip = (index: number, over: Record<string, unknown> = {}) => ({
   music_exists: true,
   resolve_dir: `D:/out/7/resolve/0${index}_a`,
   premiere: true,
+  ai_file: null,
   ...over,
 });
 
@@ -101,6 +102,35 @@ describe('clips gallery', () => {
       'data:image/jpeg;base64,D:/out/7/mit_musik/01_a.mp4',
       'data:image/jpeg;base64,D:/out/7/ohne_musik/02_a.mp4',
     ]);
+  });
+
+  it('has the AI edit a clip on demand and shows the result as a version of its own', async () => {
+    const calls: unknown[] = [];
+    commands.set('clips_list', () => [
+      clip(1),
+      clip(2, { ai_file: 'D:/out/7/ki_schnitt/02_a.mp4' }),
+    ]);
+    commands.set('jobs_ai_cut', (args) => {
+      calls.push(args);
+      const job = { vod_id: '7', clips: [1], ai_cut: true };
+      return { state: { state: 'idle' }, pending: [job] };
+    });
+    const user = userEvent.setup();
+    const { container } = render(App);
+    await user.click(await screen.findByRole('button', { name: 'Edit “Clip title 1”' }));
+    expect(screen.queryByRole('button', { name: 'AI edit' })).toBeNull();
+    const button = screen.getByRole('button', { name: 'Edit with AI' });
+    await user.click(button);
+    expect(calls).toEqual([{ vodId: '7', clips: [1] }]);
+    await waitFor(() => expect(button).toBeDisabled());
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+
+    await user.click(await screen.findByRole('button', { name: 'Edit “Clip title 2”' }));
+    await user.click(screen.getByRole('button', { name: 'AI edit' }));
+    expect(container.querySelector('dialog video[controls]')?.getAttribute('src')).toBe(
+      `asset://localhost/${encodeURIComponent('D:/out/7/ki_schnitt/02_a.mp4')}`,
+    );
+    expect(calls).toHaveLength(1);
   });
 
   it('shows TikTok numbers of posted clips and sorts by views (#325)', async () => {

@@ -100,6 +100,8 @@ def _font(name: str) -> str:
 
 # Left and right margin of the subtitle style; libass wraps a chunk within the rest of the width.
 SUB_MARGIN = 60
+# Centre of an extra text of the AI's edit: below the seam, above the subtitles
+TEXT_Y = 860
 
 
 def _font_file(name: str) -> Path | None:
@@ -384,6 +386,11 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 f"Dialogue: 0,{_ass_time(s)},{_ass_time(max(e, s + 0.05))},Sub,,0,0,0,,"
                 f"{{\\pos({W // 2},{y})}}{text}"
             )
+    for text in clip.get("texts") or []:  # only in the AI's edit (ai_cut_render.py)
+        lines.append(
+            f"Dialogue: 2,{_ass_time(text['start'])},{_ass_time(text['end'])},Sub,,0,0,0,,"
+            f"{{\\pos({W // 2},{TEXT_Y})}}{_clean(text['text'], True)}"
+        )
     return header + "\n".join(lines) + "\n"
 
 
@@ -397,6 +404,8 @@ def _cover(src: dict, w: int, h: int) -> str:
 
 def _chain(layout: str, params: dict, cfg: dict, inp: str, out: str, k: int) -> str:
     """Filter chain for one layout from label inp to label out, from the steps in ``geometry.py``."""
+    if params.get("ready"):  # drawn before (ai_cut_render.py)
+        return f"[{inp}]null[{out}]"
     ops = geometry.layout_ops(layout, params, cfg)
     if layout in ("crop", "fullcam") and ops[0].src and ops[0].fit == "cover":
         return f"[{inp}]{_cover(ops[0].src, W, H)},setsar=1[{out}]"

@@ -22,6 +22,7 @@ def build_parser() -> argparse.ArgumentParser:
     ref = sub.add_parser("reference", help="style profile of a short video as JSON (#167)")
     ref.add_argument("--config", required=True, type=Path)
     ref.add_argument("--video", required=True, type=Path)
+    ref.add_argument("--sheet", type=Path, help="write small pictures of the video to this JPEG")
     still = sub.add_parser("still", help="one frame of a clip as rendered, as PNG (#316); request on stdin")
     still.add_argument("--config", required=True, type=Path)
     still.add_argument("--video", required=True, type=Path)
@@ -70,7 +71,7 @@ def main(argv: list[str] | None = None) -> int:
         from .util import load_config
 
         try:
-            result = profile(args.video, load_config(args.config))
+            result = profile(args.video, load_config(args.config), args.sheet)
         except Exception as e:  # noqa: BLE001
             print(f"could not analyse the video: {str(e)[-500:]}", file=sys.stderr)
             return 2

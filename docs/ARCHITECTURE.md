@@ -68,7 +68,7 @@ their own issue and are called out in the PR.
 | Python runtime, tools, models | `%LOCALAPPDATA%\VOD2Clips\runtime`, `…\tools`, `…\models` |
 | User assets (music, SFX, overlay, fonts, endcard) | `%LOCALAPPDATA%\VOD2Clips\assets` |
 | VOD status, token usage | `%LOCALAPPDATA%\VOD2Clips\state.db` (SQLite) |
-| Style references (profiles and notes, no videos) | `%LOCALAPPDATA%\VOD2Clips\references.json` |
+| Style references (profiles, notes and small pictures, no videos) | `%LOCALAPPDATA%\VOD2Clips\references.json`, `references\` |
 | Logs | `%LOCALAPPDATA%\VOD2Clips\logs` |
 | Clips | `%USERPROFILE%\Videos\VOD2Clips` (configurable) |
 | Twitch token | Windows Credential Manager (macOS: Keychain, Linux: Secret Service), never a file |

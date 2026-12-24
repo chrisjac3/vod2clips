@@ -7,7 +7,7 @@ import jsonschema
 import numpy as np
 import pytest
 
-from vod2clips_core import analyze, highlights, render, transcribe, twitch, twitch_clip
+from vod2clips_core import ai_cut_render, analyze, highlights, render, transcribe, twitch, twitch_clip
 from vod2clips_core.__main__ import main as cli
 
 SCHEMA = json.loads(
@@ -240,3 +240,28 @@ def test_twitch_clip_excludes_vod_options(config, capsys):
     with pytest.raises(SystemExit):
         cli(["run", "--config", str(config), "--twitch-clip", SLUG, "--vod", "1"])
     assert "--twitch-clip excludes" in capsys.readouterr().err
+
+
+def test_the_ai_edit_is_an_extra_version(config, fake_clip, monkeypatch, capsys):
+    """ADR 0013: only the new file is written; the gallery keeps both rendered versions."""
+    base = ["run", "--config", str(config), "--twitch-clip", SLUG, "--title", "Big moment", "--json"]
+    assert cli([*base, "--ai-cut"]) == 1
+    assert "render the clip before" in capsys.readouterr().out
+    assert cli(base) == 0
+    before = next(e for e in parse(capsys.readouterr().out) if e["type"] == "clip_done")
+    renders = list(fake_clip["render"])
+
+    def make(source, clip, words, chat, out, work, cfg, vod_id, progress):
+        assert (clip["start"], clip["end"], words[0]["word"]) == (0.0, 31.0, " w1")
+        out.parent.mkdir()
+        out.write_bytes(b"ai")
+
+    monkeypatch.setattr(ai_cut_render, "make", make)
+    assert cli([*base, "--ai-cut"]) == 0
+    evs = parse(capsys.readouterr().out)
+    done = next(e for e in evs if e["type"] == "clip_done")
+    assert done["files"] == before["files"]
+    edit = Path(done["files"][0]).parents[1] / "ki_schnitt" / "01_Big_moment.mp4"
+    assert edit.read_bytes() == b"ai"
+    assert fake_clip["render"] == renders
+    assert kinds(evs)[-3:] == ["clip_done", "vod_done", "done"]

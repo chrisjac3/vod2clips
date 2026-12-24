@@ -60,6 +60,35 @@ fn enqueue_marks_queued_and_ignores_duplicates() {
 }
 
 #[test]
+fn an_ai_edit_waits_next_to_a_render_of_the_same_vod() {
+    let job = |clip: u32, ai_cut| Job {
+        clips: vec![clip],
+        ai_cut,
+        ..Job::new("1")
+    };
+    let mut q = Queue::default();
+    q.enqueue(job(1, false));
+    q.enqueue(job(2, true));
+    q.enqueue(job(3, true));
+    let waiting: Vec<_> = q.pending().iter().map(|j| (j.ai_cut, &j.clips)).collect();
+    assert_eq!(waiting, [(false, &vec![1]), (true, &vec![2, 3])]);
+    q.start_next().unwrap();
+    q.start_next();
+    assert_eq!(
+        q.enqueue(job(4, true)),
+        None,
+        "the running VOD keeps its status"
+    );
+    assert_eq!(q.pending()[0].clips, [2, 3, 4]);
+    q.enqueue(job(4, false));
+    assert_eq!(
+        q.pending().len(),
+        1,
+        "a second render while one runs is ignored"
+    );
+}
+
+#[test]
 fn a_failed_vod_does_not_stop_the_queue() {
     let mut q = queue_of(&["1", "2"]);
     q.start_next().unwrap();

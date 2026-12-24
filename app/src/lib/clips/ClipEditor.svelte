@@ -2,11 +2,12 @@
   // One clip over the gallery (#226): player, details, export and the editor. It fills the
   // window (#297) and stays modal, so leaving with edits that were not rendered asks first.
   import { convertFileSrc } from '@tauri-apps/api/core';
-  import { X } from '@lucide/svelte';
+  import { Sparkles, X } from '@lucide/svelte';
   import { onMount } from 'svelte';
 
-  import { clipsApi, errorText, type ClipItem, type Editor } from '../api';
+  import { clipsApi, errorText, vodsApi, type ClipItem, type Editor } from '../api';
   import { t } from '../i18n/index.svelte';
+  import { queue } from '../vods/queue.svelte';
   import TikTokSend from './TikTokSend.svelte';
   import EditorWorkspace from './EditorWorkspace.svelte';
 
@@ -22,9 +23,11 @@
     onclose: () => void;
   } = $props();
 
+  type Version = 'music' | 'clean' | 'ai';
+
   let dialog: HTMLDialogElement;
   // svelte-ignore state_referenced_locally (the gallery keys this dialog by clip)
-  let withMusic = $state(clip.music_exists);
+  let chosen = $state<Version>(clip.music_exists ? 'music' : 'clean');
   let error = $state('');
   let notice = $state('');
   let dirty = $state(false);
@@ -35,9 +38,20 @@
 
   onMount(() => dialog.showModal());
 
-  const playing = $derived(
-    withMusic && clip.music_exists ? clip.music_file : clip.clean_exists ? clip.clean_file : null,
-  );
+  const files = $derived<Record<Version, string | null>>({
+    music: clip.music_exists ? clip.music_file : null,
+    clean: clip.clean_exists ? clip.clean_file : null,
+    ai: clip.ai_file,
+  });
+  const versions = $derived((['music', 'clean', 'ai'] as const).filter((v) => files[v]));
+  /** The version shown: the chosen one, else the first there is. */
+  const version = $derived(files[chosen] ? chosen : versions[0]);
+  const playing = $derived(version ? files[version] : null);
+  const VERSION_TEXT = {
+    music: 'clips.with_music',
+    clean: 'clips.without_music',
+    ai: 'clips.ai.version',
+  } as const;
   const seconds = $derived(Math.round(clip.end - clip.start));
   const clock = (s: number) =>
     `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -74,6 +88,25 @@
       error = errorText(e);
     }
   }
+
+  let asked = $state(false);
+  /** A job of this clip's VOD runs, or the clip waits for its AI edit: a second click costs again. */
+  const aiWaiting = $derived(
+    queue.runningId === clip.vod_id ||
+      queue.jobs.pending.some(
+        (j) =>
+          j.ai_cut && j.vod_id === clip.vod_id && (!j.clips.length || j.clips.includes(clip.index)),
+      ),
+  );
+  const aiCut = () =>
+    attempt(async () => {
+      asked = true;
+      try {
+        queue.jobs = await vodsApi.aiCut(clip.vod_id, [clip.index]);
+      } finally {
+        asked = false;
+      }
+    }, t('clips.ai.queued'));
 
   const copyCaption = () =>
     attempt(() => navigator.clipboard.writeText(clip.caption), t('clips.copied'));
@@ -146,24 +179,18 @@
           {:else}
             <p class="text-danger w-64 text-sm">{t('clips.missing_detail')}</p>
           {/if}
-          {#if clip.music_exists && clip.clean_exists}
-            <div role="group" aria-label={t('clips.version')} class="flex gap-1 text-sm">
-              <button
-                type="button"
-                class={withMusic ? 'btn-primary' : 'btn-secondary'}
-                aria-pressed={withMusic}
-                onclick={() => (withMusic = true)}
-              >
-                {t('clips.with_music')}
-              </button>
-              <button
-                type="button"
-                class={withMusic ? 'btn-secondary' : 'btn-primary'}
-                aria-pressed={!withMusic}
-                onclick={() => (withMusic = false)}
-              >
-                {t('clips.without_music')}
-              </button>
+          {#if versions.length > 1}
+            <div role="group" aria-label={t('clips.version')} class="flex flex-wrap gap-1 text-sm">
+              {#each versions as v (v)}
+                <button
+                  type="button"
+                  class={version === v ? 'btn-primary' : 'btn-secondary'}
+                  aria-pressed={version === v}
+                  onclick={() => (chosen = v)}
+                >
+                  {t(VERSION_TEXT[v])}
+                </button>
+              {/each}
             </div>
           {/if}
         </div>
@@ -205,6 +232,23 @@
               {/each}
             {/if}
           </div>
+          {#if clip.source !== 'own_video' && (clip.clean_exists || clip.music_exists)}
+            <div class="flex flex-col items-start gap-1">
+              <button
+                type="button"
+                class="btn-secondary inline-flex items-center gap-1.5"
+                aria-describedby="clip-ai-hint"
+                disabled={dirty || asked || aiWaiting}
+                onclick={aiCut}
+              >
+                <Sparkles size={16} aria-hidden="true" />
+                {t(clip.ai_file ? 'clips.ai.again' : 'clips.ai.button')}
+              </button>
+              <p id="clip-ai-hint" class="text-fg-muted text-xs">
+                {t(dirty ? 'clips.ai.dirty' : aiWaiting ? 'clips.ai.waiting' : 'clips.ai.hint')}
+              </p>
+            </div>
+          {/if}
           {#if error}
             <p role="alert" class="text-danger text-sm break-words">{error}</p>
           {/if}

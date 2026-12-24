@@ -1,7 +1,8 @@
 """Style profiles of reference videos (#167).
 
 The user adds short videos whose style the clips should follow. Each is analysed once on this
-computer; only the profile is kept and goes into the selection prompt, never the video.
+computer; only the profile is kept and goes into the selection prompt, never the video. One JPEG with small
+pictures is kept too: it only goes into the prompt of the AI edit (ADR 0013).
 """
 
 import tempfile
@@ -76,12 +77,17 @@ def _words(video: Path, length: float, cfg: dict) -> list[dict]:
     return [w for s in segments for w in s["words"]]
 
 
-def profile(video: Path, cfg: dict) -> dict:
-    """The style profile of one video."""
+def profile(video: Path, cfg: dict, sheet: Path | None = None) -> dict:
+    """The style profile of one video; ``sheet`` gets small pictures of it for the AI edit."""
     length, sound = _probe(video)
     if not 1 <= length <= MAX_SECONDS:
         raise ValueError(f"the video must be between 1 second and {MAX_SECONDS // 60} minutes long")
     words = _words(video, length, cfg) if sound else []
+    if sheet:
+        from .ai_cut import FRAMES_PER_SHEET, sheets
+
+        step = max(1.0, length / FRAMES_PER_SHEET)
+        sheets(video, 0, length, step, sheet, size=(180, 320), cols=7)
 
     def text(part: list[dict]) -> str:
         return " ".join("".join(w["word"] for w in part).split())

@@ -199,6 +199,8 @@ export type Job = {
   reselect: boolean;
   select_only: boolean;
   clips: number[];
+  /** The AI edits the clips as an extra version (ADR 0013). */
+  ai_cut: boolean;
   /** A Twitch clip's title (hook and caption). */
   title: string | null;
   /** The finished video that only gets subtitles (#230). */
@@ -247,6 +249,8 @@ export const vodsApi = {
   /** Render only these clips (1-based) of a VOD. */
   renderClips: (vodId: string, clips: number[]) =>
     invoke<JobsSnapshot>('jobs_render_clips', { vodId, clips }),
+  /** Let the AI edit these clips as an extra version (ADR 0013). */
+  aiCut: (vodId: string, clips: number[]) => invoke<JobsSnapshot>('jobs_ai_cut', { vodId, clips }),
   stop: () => invoke<JobsSnapshot>('jobs_stop'),
   resume: () => invoke<JobsSnapshot>('jobs_resume'),
 };
@@ -426,6 +430,8 @@ export type ClipItem = {
   created_at: number;
   clean_exists: boolean;
   music_exists: boolean;
+  /** The version the AI edited (ADR 0013); null without one. */
+  ai_file: string | null;
   resolve_dir: string | null;
   /** The Resolve package also holds a timeline for Premiere. */
   premiere: boolean;

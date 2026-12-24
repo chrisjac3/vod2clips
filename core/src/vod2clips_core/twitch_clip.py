@@ -12,6 +12,7 @@ import time
 from pathlib import Path
 
 from . import (
+    ai_cut,
     analyze,
     cuts,
     editor_plan,
@@ -25,7 +26,7 @@ from . import (
     transcribe,
     twitch,
 )
-from .main import _apply_cuts
+from .main import _ai_cut, _apply_cuts, rendered_files
 from .main import slug as file_name
 from .util import ffprobe, log, read_json, run, write_json
 
@@ -100,8 +101,8 @@ def output_dir(slug: str) -> Path:
     return existing[-1] if existing else out / f"{time.strftime('%Y-%m-%d')}_clip_{slug}"
 
 
-def process_clip(slug: str, cfg: dict, title: str = "") -> Path:
-    """Render one Twitch clip in both versions; returns the output folder."""
+def process_clip(slug: str, cfg: dict, title: str = "", ai: bool = False) -> Path:
+    """Render one Twitch clip in both versions, or its AI edit (ADR 0013); returns the output folder."""
     em = events.current()
     em.clip = slug  # reset by the caller
     d = data_dir(slug)
@@ -167,6 +168,16 @@ def process_clip(slug: str, cfg: dict, title: str = "") -> Path:
     highlights.resolve_assets(clip)
     highlights.ensure_music(clip, cfg)
     clip = cuts.edited(clip)
+    if ai:
+        files = rendered_files(clean_dir, music_dir, name)
+        target = out_dir / ai_cut.FOLDER / files[0].name
+        clip_words = clip.get("words") or words
+        _ai_cut(video, clip, clip_words, [], target, work, cfg, slug, lambda pct: em.progress("render", pct))
+        em.stage("render", "end")
+        _finish(em, clip, files, out_dir, work)
+        del samples  # close the memory map, otherwise Windows locks the WAV file
+        wav.unlink(missing_ok=True)
+        return out_dir
     # A Twitch clip is short: clip_min_seconds must not stop the jump cuts from shortening it.
     ccfg = {**cfg, "clip_min_seconds": min(cfg["clip_min_seconds"], length / 2)}
     peaks = analyze.peak_seconds(loud, None, 0) if cuts.settings(cfg)["enabled"] else set()
@@ -202,6 +213,14 @@ def process_clip(slug: str, cfg: dict, title: str = "") -> Path:
                 log.exception("Resolve package for %s failed", name)
     if not any(music_dir.iterdir()):
         music_dir.rmdir()
+    _finish(em, clip, [f for f in (clean_dir / name, music_dir / name) if f.exists()], out_dir, work)
+    del samples  # close the memory map, otherwise Windows locks the WAV file
+    wav.unlink(missing_ok=True)
+    return out_dir
+
+
+def _finish(em, clip: dict, files: list[Path], out_dir: Path, work: Path) -> None:
+    """Report the finished clip and remove the work folder."""
     em.clip_done(
         index=1,
         title=clip["title"],
@@ -209,11 +228,8 @@ def process_clip(slug: str, cfg: dict, title: str = "") -> Path:
         caption=clip.get("caption", ""),
         start=clip["start"],
         end=clip["end"],
-        files=[str(f.resolve()) for f in (clean_dir / name, music_dir / name) if f.exists()],
+        files=[str(f.resolve()) for f in files],
     )
     shutil.rmtree(work, ignore_errors=True)
-    del samples  # close the memory map, otherwise Windows locks the WAV file
-    wav.unlink(missing_ok=True)
-    log.info("Done: Twitch clip %s in %s", slug, out_dir)
+    log.info("Done: Twitch clip in %s", out_dir)
     em.vod_done(clips=1, out_dir=str(out_dir.resolve()))
-    return out_dir

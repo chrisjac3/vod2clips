@@ -38,6 +38,8 @@ pub struct Job {
     pub select_only: bool,
     /// Render only these clips, 1-based (`--clips`); empty renders all.
     pub clips: Vec<u32>,
+    /// The AI edits `clips`, or the Twitch clip, as an extra version (`--ai-cut`, ADR 0013).
+    pub ai_cut: bool,
     /// A Twitch clip's title, used as its hook and caption (`--title`).
     pub title: Option<String>,
     /// The finished video that only gets subtitles (`--subtitle-file`, #230).
@@ -206,18 +208,21 @@ impl Queue {
     }
 
     /// Add a VOD at the end. A VOD that is already waiting keeps its place and its job grows to
-    /// cover both requests (see [`Job::merge`]). Returns `None` if nothing changed.
+    /// cover both requests (see [`Job::merge`]). An AI edit is a job of its own next to a render of
+    /// the same VOD, also while that runs. Returns `None` if no status changed.
     pub fn enqueue(&mut self, job: Job) -> Option<Change> {
-        if self.running() == Some(job.vod_id.as_str()) {
+        let running = self.running() == Some(job.vod_id.as_str());
+        if running && !job.ai_cut {
             return None;
         }
-        if let Some(waiting) = self.pending.iter_mut().find(|j| j.vod_id == job.vod_id) {
+        let same = |j: &&mut Job| j.vod_id == job.vod_id && j.ai_cut == job.ai_cut;
+        if let Some(waiting) = self.pending.iter_mut().find(same) {
             waiting.merge(job);
             return None;
         }
         let change = Change::to(&job.vod_id, VodStatus::Queued);
         self.pending.push_back(job);
-        Some(change)
+        (!running).then_some(change)
     }
 
     /// Take the next job if the queue is idle.

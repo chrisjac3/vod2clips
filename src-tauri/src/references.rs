@@ -1,11 +1,12 @@
 //! Style references (#167): short videos whose style the clips should follow. Only the profile the
-//! core made of a video and the user's note are kept (`references.json` in the data folder), not
-//! the video.
+//! core made of a video, small pictures of it for the AI edit (ADR 0013) and the user's note are kept
+//! (`references.json` and `references/` in the data folder), not the video.
 
 use std::io::ErrorKind;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 
 /// As many as the core puts into the selection prompt.
 pub const MAX: usize = 5;
@@ -30,6 +31,16 @@ pub struct Reference {
     #[serde(default)]
     pub note: String,
     pub profile: Profile,
+    /// Small pictures of the video; references from before ADR 0013 have none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sheet: Option<PathBuf>,
+}
+
+/// Where the core writes the small pictures of the video `name`.
+#[must_use]
+pub fn sheet_path(dir: &Path, name: &str) -> PathBuf {
+    let hash = crate::runtime::hex(&Sha256::digest(name.as_bytes()));
+    dir.join("references").join(format!("{}.jpg", &hash[..16]))
 }
 
 /// The stored references; empty without a file.
@@ -62,12 +73,17 @@ pub fn ensure_room(list: &[Reference], name: &str) -> Result<(), String> {
 pub fn add(dir: &Path, name: String, profile: Profile) -> Result<Vec<Reference>, String> {
     change(dir, |list| {
         ensure_room(list, &name)?;
+        let sheet = Some(sheet_path(dir, &name)).filter(|f| f.is_file());
         match list.iter_mut().find(|r| r.name == name) {
-            Some(known) => known.profile = profile,
+            Some(known) => {
+                known.profile = profile;
+                known.sheet = sheet;
+            }
             None => list.push(Reference {
                 name,
                 note: String::new(),
                 profile,
+                sheet,
             }),
         }
         Ok(())
@@ -95,6 +111,9 @@ pub fn remove(dir: &Path, name: &str) -> Result<Vec<Reference>, String> {
     change(dir, |list| {
         list.retain(|r| r.name != name);
         Ok(())
+    })
+    .inspect(|_| {
+        let _ = std::fs::remove_file(sheet_path(dir, name));
     })
 }
 
@@ -130,13 +149,18 @@ mod tests {
         assert_eq!(load(dir).unwrap(), []);
         add(dir, "a.mp4".into(), profile(20.0)).unwrap();
         set_note(dir, "a.mp4", " trockener Humor\n").unwrap();
+        let sheet = sheet_path(dir, "a.mp4");
+        std::fs::create_dir_all(sheet.parent().unwrap()).unwrap();
+        std::fs::write(&sheet, b"x").unwrap();
         let list = add(dir, "a.mp4".into(), profile(25.0)).unwrap();
         assert_eq!(list.len(), 1, "the same file is analysed again");
+        assert_eq!(list[0].sheet.as_ref(), Some(&sheet));
         assert_eq!(list[0].note, "trockener Humor");
         assert!((list[0].profile.duration_s - 25.0).abs() < f64::EPSILON);
         assert_eq!(load(dir).unwrap(), list);
         assert!(set_note(dir, "b.mp4", "x").is_err());
         assert_eq!(remove(dir, "a.mp4").unwrap(), []);
+        assert!(!sheet.exists(), "its pictures go with it");
     }
 
     #[test]

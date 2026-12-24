@@ -22,6 +22,8 @@ from concurrent.futures import FIRST_EXCEPTION, ThreadPoolExecutor, wait
 from pathlib import Path
 
 from . import (
+    ai_cut,
+    ai_cut_render,
     analyze,
     cuts,
     editor_plan,
@@ -105,6 +107,7 @@ def process_vod(
     reselect: bool = False,
     select_only: bool = False,
     only: set[int] | None = None,
+    ai_clips: set[int] | None = None,
 ) -> int | None:
     """Process one VOD; returns the number of clips, or ``None`` with ``select_only``.
 
@@ -278,6 +281,7 @@ def process_vod(
     def render_one(i: int, c: dict) -> dict | None:
         """Render clip ``i``; returns its Resolve package, if any. Runs in a worker thread."""
         name = names[i]
+        ai = i in (ai_clips or ())
         em.check_cancel()  # before each clip: finished clips stay, the VOD is not marked done
 
         def clip_progress(pct: float) -> None:
@@ -289,7 +293,7 @@ def process_vod(
         highlights.ensure_music(c, cfg)
         c = cuts.edited(c)
         key, info_file = _video_key(c, cfg), info_path(i)
-        if only and both and _remix(c, key, info_file, clean_dir / name, music_dir / name, cfg):
+        if not ai and only and both and _remix(c, key, info_file, clean_dir / name, music_dir / name, cfg):
             clip_progress(100)
             em.clip_done(
                 index=i,
@@ -310,6 +314,22 @@ def process_vod(
             source, c_loud, c_peaks, rc0, clip_words = _section(d, i, c, clip_words, msgs, cfg)
         else:
             source, c_loud, c_peaks, rc0 = video, fine, peaks, c
+        if ai:
+            shift_s = rc0["start"] - c["start"]
+            chat_lines = [(t + shift_s, text) for t, text in msgs if c["start"] <= t < c["end"]]
+            files = rendered_files(clean_dir, music_dir, name)
+            target = out_dir / ai_cut.FOLDER / files[0].name
+            _ai_cut(source, rc0, clip_words, chat_lines, target, work, cfg, vod_id, clip_progress)
+            em.clip_done(
+                index=i,
+                title=c.get("title", ""),
+                hook=c.get("overlay", ""),
+                caption=c.get("caption", ""),
+                start=c["start"],
+                end=c["end"],
+                files=[str(f.resolve()) for f in files],
+            )
+            return None
         src, rc, rwords, pieces = _apply_cuts(source, rc0, clip_words, c_loud, c_peaks, work, cfg)
         segments = render.render_clip(src, rc, rwords, clean, work, cfg, progress=clip_progress)
         offset = round(c["start"] - rc0["start"])
@@ -369,7 +389,7 @@ def process_vod(
 
     # The next clips' sections download while the current ones render (#369). A clip that was
     # rendered before may only need new music: its section is downloaded when it turns out to be needed.
-    likely = [i for i in todo if not (only and both and info_path(i).exists())]
+    likely = [i for i in todo if i in (ai_clips or ()) or not (only and both and info_path(i).exists())]
     with Ahead(fetch, likely if from_sections else [], workers) as ahead:
         results = _run_all(lambda i: render_one(i, clips[i - 1]), todo, workers)
     for i, c in enumerate(clips, 1):
@@ -405,7 +425,7 @@ def process_vod(
     return len(clips)
 
 
-def _run_clip(slug: str, title: str, cfg: dict) -> tuple[int, str]:
+def _run_clip(slug: str, title: str, cfg: dict, ai: bool = False) -> tuple[int, str]:
     """Render one Twitch clip (#136); exit code and summary like :func:`_run`."""
     from . import twitch_clip
 
@@ -417,7 +437,7 @@ def _run_clip(slug: str, title: str, cfg: dict) -> tuple[int, str]:
         em.clip = None
         return 0, "Twitch clip already running"
     try:
-        twitch_clip.process_clip(slug, cfg, title)
+        twitch_clip.process_clip(slug, cfg, title, ai=ai)
         return 0, "1 Twitch clip"
     except events.Cancelled:
         log.info("Cancelled. Twitch clip %s stays open, finished steps will be reused.", slug)
@@ -580,6 +600,42 @@ def _apply_cuts(video: Path, c: dict, words: list[dict], fine, peaks: set[int], 
     return cuts.cut_source(video, pieces, work / "cut.mkv"), rc, rwords, pieces
 
 
+def rendered_files(clean_dir: Path, music_dir: Path, name: str) -> list[Path]:
+    """The versions of a clip that are there. A clip with a new title still has files with the old one."""
+    files = [d / name for d in (clean_dir, music_dir) if (d / name).exists()]
+    if not files:
+        old = [f for d in (clean_dir, music_dir) for f in d.glob(f"{name[:3]}*.mp4")]
+        newest = max(old, key=lambda f: f.stat().st_mtime, default=None)
+        files = [f for f in old if newest and f.name == newest.name]
+    if not files:
+        raise ValueError("render the clip before the AI edits it")
+    return files
+
+
+def _ai_cut(
+    source: Path,
+    c: dict,
+    words: list[dict],
+    chat: list,
+    out: Path,
+    work: Path,
+    cfg: dict,
+    vod_id: str,
+    progress,
+) -> None:
+    """The AI's edit of a clip as an extra version (ADR 0013); the other versions stay as they are.
+
+    ``c``, ``words`` and ``chat`` are in the time of ``source``. The AI sees the clip without the ranges
+    cut out by hand, but with its pauses: it cuts them itself.
+    """
+    uncut = {**cfg, "cuts": {**cfg.get("cuts", {}), "enabled": False}}
+    src, rc, rwords, pieces = _apply_cuts(source, c, words, None, set(), work, uncut)
+    if pieces:
+        chat = [(at, text) for t, text in chat if (at := cuts.to_clip_time(t, pieces)) is not None]
+    said = [(t - rc["start"], text) for t, text in chat if rc["start"] <= t < rc["end"]]
+    ai_cut_render.make(src, rc, rwords, said, out, work, cfg, vod_id, progress)
+
+
 # Fields of a clip that only change its music and effects, or nothing in the video at all
 _AUDIO_ONLY = {
     "music",
@@ -698,6 +754,11 @@ def main(argv: list[str] | None = None) -> int:
         type=_clip_numbers,
         help="render only these clips, e.g. 2,4, into the VOD's existing output folder (needs --vod)",
     )
+    ap.add_argument(
+        "--ai-cut",
+        action="store_true",
+        help="let the AI edit the clips of --clips, or the --twitch-clip, as an extra version (ADR 0013)",
+    )
     ap.add_argument("--twitch-clip", metavar="SLUG", help="render this Twitch clip instead of VODs (#136)")
     ap.add_argument("--title", default="", help="the Twitch clip's title, used as hook and caption")
     ap.add_argument(
@@ -717,6 +778,8 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     if (args.select_only or args.clips) and not args.vod:
         ap.error("--select-only and --clips need --vod")
+    if args.ai_cut and not (args.clips or args.twitch_clip):
+        ap.error("--ai-cut needs --clips or --twitch-clip")
     if args.select_only and args.clips:
         ap.error("--select-only and --clips exclude each other")
     if args.twitch_clip and (args.vod or args.all or args.reselect or args.dry_run):
@@ -761,7 +824,7 @@ def _run(args: argparse.Namespace, cfg: dict) -> tuple[int, str]:
         return _run_file(args.subtitle_file, args.file_id, cfg)  # no overlay or endcard involved
     render.warn_missing_files(cfg)
     if getattr(args, "twitch_clip", None):
-        return _run_clip(args.twitch_clip, args.title, cfg)
+        return _run_clip(args.twitch_clip, args.title, cfg, ai=getattr(args, "ai_cut", False))
     state = read_json(state_file(), {"done": []})
 
     if args.vod:
@@ -815,6 +878,7 @@ def _run(args: argparse.Namespace, cfg: dict) -> tuple[int, str]:
                 reselect=args.reselect,
                 select_only=getattr(args, "select_only", False),
                 only=getattr(args, "clips", None),
+                ai_clips=getattr(args, "clips", None) if getattr(args, "ai_cut", False) else None,
             )
             processed += 1
             if n is None:
