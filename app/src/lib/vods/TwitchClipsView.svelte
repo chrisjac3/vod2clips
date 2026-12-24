@@ -118,7 +118,7 @@
       for (const c of changes) {
         for (const l of [list, ...Object.values(cache)]) {
           const clip = l?.clips.find((x) => twitchClipId(x.slug) === c.vod_id);
-          if (!clip || c.status === 'review') continue;
+          if (!clip || c.ai_cut || c.status === 'review') continue;
           clip.status = c.status;
           clip.error = c.error;
           if (c.out_dir) clip.out_dir = c.out_dir;

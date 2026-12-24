@@ -89,6 +89,41 @@ fn an_ai_edit_waits_next_to_a_render_of_the_same_vod() {
 }
 
 #[test]
+fn an_ai_edit_never_changes_the_status_of_its_vod() {
+    let db = Db::open_in_memory().unwrap();
+    db.upsert_vod("1", "examplechannel", "t", None, None, 0)
+        .unwrap();
+    db.set_vod_status("1", VodStatus::Done, None, None, 0)
+        .unwrap();
+    let edit = || Job {
+        clips: vec![1],
+        ai_cut: true,
+        ..Job::new("1")
+    };
+    let failed = Outcome::Failed {
+        message: "usage limit".into(),
+    };
+    for outcome in [failed, Outcome::Cancelled, Outcome::Done { out_dir: None }] {
+        let mut q = Queue::default();
+        let mut changes = vec![q.enqueue(edit()).unwrap(), q.start_next().unwrap().1];
+        q.enqueue(edit());
+        changes.extend(q.finish(outcome));
+        changes.extend(q.stop());
+        assert!(changes.iter().all(|c| c.ai_cut), "{changes:?}");
+        apply(&db, &changes, 1).unwrap();
+        assert_eq!(db.vod("1").unwrap().unwrap().status, VodStatus::Done);
+    }
+    // The next job of the queue is a normal one again
+    let mut q = Queue::default();
+    q.enqueue(edit());
+    q.enqueue(Job::new("2"));
+    q.start_next();
+    q.finish(Outcome::Done { out_dir: None });
+    q.start_next();
+    assert!(!q.finish(Outcome::Done { out_dir: None })[0].ai_cut);
+}
+
+#[test]
 fn a_failed_vod_does_not_stop_the_queue() {
     let mut q = queue_of(&["1", "2"]);
     q.start_next().unwrap();

@@ -56,6 +56,11 @@ def test_a_cut_never_splits_a_word():
     assert (seg["start"], seg["end"]) == pytest.approx((0.95, 5.55))
 
 
+def test_a_word_at_a_direct_cut_comes_once():
+    segs = parse({"start": 0, "end": 5.2}, {"start": 5.2, "end": 8}, {"start": 5.2, "end": 8})["segments"]
+    assert [(s["start"], s["end"]) for s in segs] == [(0, 5.55), (5.55, 8), (4.95, 8)]
+
+
 def test_a_plan_is_not_longer_than_allowed():
     plan = parse({"start": 0, "end": 4}, {"start": 0, "end": 4, "speed": 0.25}, longest=10)
     assert len(plan["segments"]) == 1

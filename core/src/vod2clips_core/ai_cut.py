@@ -176,13 +176,20 @@ def parse(raw: list, length: float, words: Sequence[dict], sounds: Sequence[str]
     if plan is None:
         raise ValueError("the AI wrote no edit plan")
     segments, total = [], 0.0
+    cut = snapped = -1.0  # where the previous segment ends, as written and as kept
     for s in plan["segments"][:MAX_SEGMENTS]:
         if not isinstance(s, dict):
             continue
         start, end = _number(s.get("start"), 0, length, -1), _number(s.get("end"), 0, length, -1)
         if start < 0 or end - start < MIN_SEGMENT:
             continue
+        direct, cut = abs(start - cut) < 0.02, end
         start, end = _snap(start, end, words, length)
+        if direct:  # one cut, not two: the word there must not come twice
+            start = snapped
+        snapped = end
+        if end - start < MIN_SEGMENT:
+            continue
         speed = _number(s.get("speed"), 0.25, 4, 1.0)
         hold = _number(s.get("hold"), 0, 3, 0.0)
         takes = (end - start) / speed + hold

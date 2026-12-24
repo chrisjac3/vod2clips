@@ -212,6 +212,8 @@ export type VodChange = {
   status: VodStatus;
   error: string | null;
   out_dir: string | null;
+  /** Of an AI edit: the VOD keeps the status it had. */
+  ai_cut?: boolean;
 };
 export type StageName =
   | 'list'

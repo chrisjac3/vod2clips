@@ -36,7 +36,16 @@
   /** Where the user was when asked; "Keep editing" goes back there. */
   let before: HTMLElement | null = null;
 
-  onMount(() => dialog.showModal());
+  onMount(() => {
+    dialog.showModal();
+    // The VOD keeps its status after an AI edit, so a failure shows up here
+    return queue.onChanges((changes) => {
+      const failed = changes.find((c) => c.ai_cut && c.vod_id === clip.vod_id && c.error);
+      if (!failed) return;
+      notice = '';
+      error = t('clips.ai.failed', { error: failed.error ?? '' });
+    });
+  });
 
   const files = $derived<Record<Version, string | null>>({
     music: clip.music_exists ? clip.music_file : null,

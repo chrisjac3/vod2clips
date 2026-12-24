@@ -123,6 +123,9 @@ describe('clips gallery', () => {
     await user.click(button);
     expect(calls).toEqual([{ vodId: '7', clips: [1] }]);
     await waitFor(() => expect(button).toBeDisabled());
+    const change = { vod_id: '7', status: 'error', error: 'limit', out_dir: null, ai_cut: true };
+    emit('jobs://vods', [change]);
+    expect(await screen.findByText('The AI edit failed: limit')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Close' }));
 
     await user.click(await screen.findByRole('button', { name: 'Edit “Clip title 2”' }));
