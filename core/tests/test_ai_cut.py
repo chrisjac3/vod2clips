@@ -1,12 +1,15 @@
 """The optional AI edit (ADR 0013). The AI is always faked."""
 
 import json
+import shutil
 import subprocess
 
 import pytest
 
 from vod2clips_core import ai_cut, ai_cut_render, highlights, main, references, render
 from vod2clips_core.util import ffmpeg, ffprobe
+
+needs_ffmpeg = pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not on PATH")
 
 WORDS = [
     {"start": 1.0, "end": 1.4, "word": "Hallo"},
@@ -151,6 +154,7 @@ def _video(file, seconds=8):
     subprocess.run([*cmd, "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", file], check=True)
 
 
+@needs_ffmpeg
 @pytest.mark.parametrize("provider", ["claude", "local"])
 def test_the_edit_is_rendered(cfg, tmp_paths, tmp_path, monkeypatch, provider):
     video, out = tmp_path / "in.mp4", tmp_path / "ki_schnitt" / "01_a.mp4"
@@ -195,6 +199,7 @@ def test_the_edit_is_rendered(cfg, tmp_paths, tmp_path, monkeypatch, provider):
     assert len(seen["images"]) == (2 if provider == "claude" else 0)
 
 
+@needs_ffmpeg
 def test_a_reference_keeps_small_pictures(cfg, tmp_path, monkeypatch):
     video, sheet = tmp_path / "in.mp4", tmp_path / "refs" / "a.jpg"
     _video(video, 3)
