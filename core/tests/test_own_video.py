@@ -130,6 +130,27 @@ def test_a_video_gets_subtitles_and_nothing_else(config, fake_whisper, tmp_path,
     assert own_video.probe(out)["height"] == 480
 
 
+def test_videos_of_the_same_name_do_not_share_a_folder(tmp_paths):
+    out = own_video.paths.current().output
+    out.mkdir(parents=True, exist_ok=True)
+
+    def folder(file_id: str, seen: bool = False) -> Path:
+        own_video.data_dir(file_id).mkdir(parents=True, exist_ok=True)
+        path = own_video.output_dir("export", file_id, seen)
+        path.mkdir(exist_ok=True)
+        return path
+
+    old = out / "2026-12-01_file_export"  # from before the folder was remembered
+    old.mkdir()
+    assert folder("a", seen=True) == old
+    b = folder("b")
+    c = folder("c", seen=True)
+    assert b.name.endswith("_file_export") and c.name == f"{b.name}_2"
+    assert [folder(i, seen=True) for i in "abc"] == [old, b, c], "again: each its own"
+    b.rmdir()  # deleted by the user
+    assert folder("b", seen=True) == b
+
+
 def test_a_missing_video_reports_an_error(config, fake_whisper, tmp_path, capsys):
     args = ["run", "--config", str(config), "--subtitle-file", str(tmp_path / "gone.mp4"), "--file-id", "x1"]
     assert cli([*args, "--json"]) == 1
