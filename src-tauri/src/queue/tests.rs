@@ -80,12 +80,47 @@ fn an_ai_edit_waits_next_to_a_render_of_the_same_vod() {
         "the running VOD keeps its status"
     );
     assert_eq!(q.pending()[0].clips, [2, 3, 4]);
-    q.enqueue(job(4, false));
-    assert_eq!(
-        q.pending().len(),
-        1,
-        "a second render while one runs is ignored"
-    );
+}
+
+#[test]
+fn a_clip_sent_while_its_vod_is_processed_waits_for_its_turn() {
+    let clip = |n: u32| Job {
+        clips: vec![n],
+        ..Job::new("1")
+    };
+    let edit = Job {
+        ai_cut: true,
+        ..clip(1)
+    };
+    for running in [clip(1), edit, Job::new("1")] {
+        let mut q = Queue::default();
+        q.enqueue(running);
+        q.start_next().unwrap();
+        // Also the clip that renders: it may have been edited again since
+        for n in [2, 1] {
+            assert_eq!(q.enqueue(clip(n)), None, "the VOD is running already");
+        }
+        q.finish(Outcome::Done { out_dir: None });
+        assert_eq!(q.start_next().unwrap().0.clips, [1, 2]);
+    }
+
+    // The whole VOD again: only if the running job does not do that already
+    let mut q = Queue::default();
+    q.enqueue(clip(1));
+    q.start_next().unwrap();
+    q.enqueue(Job::new("1"));
+    assert_eq!(q.pending().len(), 1);
+    q.finish(Outcome::Done { out_dir: None });
+    q.start_next().unwrap();
+    q.enqueue(Job::new("1"));
+    assert_eq!(q.pending().len(), 0);
+
+    // A Twitch clip is one clip, edited and rendered again like those of a VOD
+    let mut q = Queue::default();
+    q.enqueue(Job::twitch_clip("Ab", None));
+    q.start_next().unwrap();
+    q.enqueue(Job::twitch_clip("Ab", None));
+    assert_eq!(q.pending().len(), 1);
 }
 
 #[test]
