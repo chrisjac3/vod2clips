@@ -14,6 +14,7 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from . import paths
@@ -65,6 +66,25 @@ def _usage(total_in: int, cached: int, output: int, started: float, cache_write:
     }
 
 
+def run_cli(cfg: dict, cmd: list[str], prompt: str, cwd: str | Path) -> subprocess.CompletedProcess:
+    """Run an AI's program with ``prompt`` as its input; RuntimeError when it takes too long."""
+    seconds = cfg.get("claude_timeout_seconds", 900)
+    try:
+        return subprocess.run(
+            cmd,
+            input=prompt,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=seconds,
+            cwd=cwd,
+        )
+    except subprocess.TimeoutExpired:
+        # Its own text is the whole command line, with the instruction, before the reason
+        raise RuntimeError(f"no answer from the AI within {seconds} seconds") from None
+
+
 def codex_command(cfg: dict, folder: str) -> list[str]:
     model = str(cfg.get("ai", {}).get("codex_model") or "").strip()
     cmd = [find_tool("codex", paths.current().codex), "exec", "--json", "--ephemeral"]
@@ -79,16 +99,7 @@ def codex_command(cfg: dict, folder: str) -> list[str]:
 def ask_codex(cfg: dict, instruction: str, prompt: str) -> tuple[str, dict, str]:
     started = time.monotonic()
     with tempfile.TemporaryDirectory() as folder:
-        res = subprocess.run(
-            codex_command(cfg, folder),
-            input=f"{instruction}\n\n{prompt}",
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=cfg.get("claude_timeout_seconds", 900),
-            cwd=folder,
-        )
+        res = run_cli(cfg, codex_command(cfg, folder), f"{instruction}\n\n{prompt}", folder)
     answer, usage, error = None, {}, ""
     for line in res.stdout.splitlines():
         try:

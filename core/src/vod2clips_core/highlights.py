@@ -5,7 +5,6 @@ import base64
 import csv
 import json
 import re
-import subprocess
 import time
 from pathlib import Path
 
@@ -280,6 +279,15 @@ def _envelope(stdout: str) -> dict:
         raise
 
 
+def _reported(stdout: str) -> str:
+    """What the result in a failed run's output says, e.g. a reached usage limit; "" without one."""
+    try:
+        found = _envelope(stdout)
+        return str(found.get("result") or found.get("subtype") or "").strip()
+    except (ValueError, AttributeError):
+        return ""
+
+
 def _claude(cfg: dict, args: list[str], prompt_input: str, vod_id: str) -> list[dict]:
     cmd = [
         claude_cli(),
@@ -299,18 +307,9 @@ def _claude(cfg: dict, args: list[str], prompt_input: str, vod_id: str) -> list[
         "--model",
         cfg.get("claude_model", "sonnet"),
     ]
-    res = subprocess.run(
-        cmd,
-        input=prompt_input,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=cfg.get("claude_timeout_seconds", 900),
-        cwd=paths.current().data,
-    )
+    res = providers.run_cli(cfg, cmd, prompt_input, paths.current().data)
     if res.returncode != 0:
-        reason = (res.stderr or res.stdout)[-1000:]
+        reason = _reported(res.stdout) or (res.stderr or res.stdout)[-1000:]
         if "unknown option" in reason:
             reason = f"this Claude Code version is too old, please run `claude update` ({reason.strip()})"
         raise RuntimeError(f"claude -p failed: {reason}")

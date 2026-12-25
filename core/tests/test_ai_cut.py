@@ -141,7 +141,7 @@ def test_pictures_go_to_claude_without_tools(cfg, tmp_path, monkeypatch):
         return subprocess.CompletedProcess(cmd, 0, "\n".join(json.dumps(x) for x in lines), "")
 
     monkeypatch.setattr(highlights, "claude_cli", lambda: "claude")
-    monkeypatch.setattr(highlights.subprocess, "run", run)
+    monkeypatch.setattr(subprocess, "run", run)
     monkeypatch.setattr(highlights, "record_usage", lambda *a: None)
     monkeypatch.setattr(highlights.paths, "current", lambda: type("P", (), {"data": tmp_path}))
     assert highlights.ask_claude_pictures(cfg, "do", "prompt", [("one", picture)]) == [{"segments": []}]
