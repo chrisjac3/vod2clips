@@ -604,7 +604,12 @@ def rendered_files(clean_dir: Path, music_dir: Path, name: str) -> list[Path]:
     """The versions of a clip that are there. A clip with a new title still has files with the old one."""
     files = [d / name for d in (clean_dir, music_dir) if (d / name).exists()]
     if not files:
-        old = [f for d in (clean_dir, music_dir) for f in d.glob(f"{name[:3]}*.mp4")]
+        old = [
+            f
+            for d in (clean_dir, music_dir)
+            for f in d.glob(f"{name[:3]}*.mp4")
+            if not f.name.endswith(".part.mp4")  # left behind when the app was killed
+        ]
         newest = max(old, key=lambda f: f.stat().st_mtime, default=None)
         files = [f for f in old if newest and f.name == newest.name]
     if not files:

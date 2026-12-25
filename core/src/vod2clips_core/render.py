@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 from . import fonts, geometry, paths, platform
 from .geometry import H, W
-from .util import ffmpeg, log, run, run_ffmpeg
+from .util import ffmpeg, finished_video, log, run, run_ffmpeg
 
 if TYPE_CHECKING:
     from .logo import Logo
@@ -659,41 +659,40 @@ def render_clip(
         )
         vmap, amap = "[vo]", "[ao]"
 
-    tmp = out.with_name(out.stem + ".part.mp4")
-    cmd = [
-        ffmpeg(),
-        "-y",
-        "-v",
-        "error",
-        *inputs,
-        "-filter_complex",
-        graph,
-        "-map",
-        vmap,
-        "-map",
-        amap,
-        # The VOD's chapters (length: whole stream) would otherwise skew the clip length in players
-        "-map_chapters",
-        "-1",
-        "-map_metadata",
-        "-1",
-        "-dn",
-        *video_codec(cfg.get("encoder", "auto")),
-        "-pix_fmt",
-        "yuv420p",
-        "-c:a",
-        "aac",
-        "-b:a",
-        "160k",
-        "-movflags",
-        "+faststart",
-        tmp.resolve(),
-    ]
-    if progress:
-        run_ffmpeg(cmd, end - start, progress, cwd=workdir)
-    else:
-        run(cmd, cwd=workdir)
-    tmp.replace(out)
+    with finished_video(out) as tmp:
+        cmd = [
+            ffmpeg(),
+            "-y",
+            "-v",
+            "error",
+            *inputs,
+            "-filter_complex",
+            graph,
+            "-map",
+            vmap,
+            "-map",
+            amap,
+            # The VOD's chapters (length: whole stream) would otherwise skew the clip length in players
+            "-map_chapters",
+            "-1",
+            "-map_metadata",
+            "-1",
+            "-dn",
+            *video_codec(cfg.get("encoder", "auto")),
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "160k",
+            "-movflags",
+            "+faststart",
+            tmp.resolve(),
+        ]
+        if progress:
+            run_ffmpeg(cmd, end - start, progress, cwd=workdir)
+        else:
+            run(cmd, cwd=workdir)
     return segments
 
 
@@ -750,34 +749,33 @@ def add_music(clean: Path, clip: dict, out: Path, cfg: dict) -> bool:
         mix.append(f"[fx{k}]")
         idx += 1
     af.append("".join(mix) + f"amix=inputs={len(mix)}:duration=first:normalize=0,alimiter=limit=0.95[a]")
-    tmp = out.with_name(out.stem + ".part.mp4")
-    run(
-        [
-            ffmpeg(),
-            "-y",
-            "-v",
-            "error",
-            *inputs,
-            "-filter_complex",
-            ";".join(af),
-            "-map",
-            "0:v:0",
-            "-map",
-            "[a]",
-            "-c:v",
-            "copy",
-            "-c:a",
-            "aac",
-            "-b:a",
-            "160k",
-            "-map_chapters",
-            "-1",
-            "-map_metadata",
-            "-1",
-            "-movflags",
-            "+faststart",
-            tmp.resolve(),
-        ]
-    )
-    tmp.replace(out)
+    with finished_video(out) as tmp:
+        run(
+            [
+                ffmpeg(),
+                "-y",
+                "-v",
+                "error",
+                *inputs,
+                "-filter_complex",
+                ";".join(af),
+                "-map",
+                "0:v:0",
+                "-map",
+                "[a]",
+                "-c:v",
+                "copy",
+                "-c:a",
+                "aac",
+                "-b:a",
+                "160k",
+                "-map_chapters",
+                "-1",
+                "-map_metadata",
+                "-1",
+                "-movflags",
+                "+faststart",
+                tmp.resolve(),
+            ]
+        )
     return True

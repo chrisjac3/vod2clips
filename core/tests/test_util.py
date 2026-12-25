@@ -1,4 +1,6 @@
-from vod2clips_core.util import failure_text
+import pytest
+
+from vod2clips_core.util import failure_text, finished_video
 
 
 def test_the_end_of_a_long_output_is_kept():
@@ -21,3 +23,15 @@ def test_a_stack_trace_is_left_out():
 
 def test_an_error_without_a_text_names_its_type():
     assert failure_text(KeyError()) == "KeyError()"
+
+
+def test_a_video_appears_only_when_it_is_complete(tmp_path):
+    out = tmp_path / "01_clip.mp4"
+    out.write_bytes(b"old")
+    with pytest.raises(KeyboardInterrupt), finished_video(out) as part:
+        part.write_bytes(b"half")
+        raise KeyboardInterrupt
+    assert [(f.name, f.read_bytes()) for f in tmp_path.iterdir()] == [("01_clip.mp4", b"old")]
+    with finished_video(out) as part:
+        part.write_bytes(b"new")
+    assert [(f.name, f.read_bytes()) for f in tmp_path.iterdir()] == [("01_clip.mp4", b"new")]
