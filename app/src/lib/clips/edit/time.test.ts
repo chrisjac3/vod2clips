@@ -84,6 +84,7 @@ describe('time mapping', () => {
 class FakeVideo implements VideoLike {
   currentTime = 0;
   paused = true;
+  ended = false;
   play() {
     this.paused = false;
     return Promise.resolve();
@@ -124,6 +125,17 @@ describe('PiecePlayer', () => {
     a.currentTime = 40;
     expect(player.step()).toBeNull();
     expect([a.paused, b.paused]).toEqual([true, true]);
+  });
+
+  it('is over when the file ends just before the clip does', async () => {
+    const a = new FakeVideo();
+    const player = new PiecePlayer([a, new FakeVideo()], 0, [[0, 6.17]]);
+    await player.start(0);
+    a.currentTime = 6.166;
+    expect(player.step()).toBe(6.166);
+    a.ended = true;
+    expect(player.step()).toBeNull();
+    expect(a.paused).toBe(true);
   });
 
   it('never reports a time inside a cut', async () => {
