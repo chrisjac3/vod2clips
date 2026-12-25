@@ -346,7 +346,7 @@ const pipelineDefaults = {
   endcard: '',
   denoise: { mode: 'light', light_nr: 12, strong_mix: 0.85 },
   overlay: { enabled: true, file: 'overlay/Overlay.png' },
-  resolve_export: { enabled: true },
+  resolve_export: { enabled: true, word_highlight: false },
   prompt: {
     channel_name: 'Example',
     title_examples: ['ER KANN DIE UHR NICHT LESEN', 'DER CHAT HATTE RECHT'],

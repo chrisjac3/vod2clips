@@ -69,7 +69,7 @@ pub struct Pipeline {
     pub endcard: String,
     pub denoise: Denoise,
     pub overlay: Overlay,
-    pub resolve_export: Toggle,
+    pub resolve_export: ResolveExport,
     /// Channel style for the highlight prompt (#8).
     pub prompt: PromptStyle,
     /// Hotwords and corrections for the transcript (#41).
@@ -132,10 +132,7 @@ impl Default for Pipeline {
             denoise: Denoise::default(),
             overlay: Overlay::default(),
             // Most users never open a video editor; the package costs time and space (#235).
-            resolve_export: Toggle {
-                enabled: false,
-                extra: Extra::new(),
-            },
+            resolve_export: ResolveExport::default(),
             prompt: PromptStyle::default(),
             transcribe: Transcribe::default(),
             cuts: Cuts::default(),
@@ -355,8 +352,10 @@ impl Default for Overlay {
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
-pub struct Toggle {
+pub struct ResolveExport {
     pub enabled: bool,
+    /// Colour the word being spoken in the Resolve subtitles, like in the clips (#40).
+    pub word_highlight: bool,
     #[serde(flatten)]
     pub extra: Extra,
 }

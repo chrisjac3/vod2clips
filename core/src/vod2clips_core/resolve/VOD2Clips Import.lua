@@ -2,7 +2,7 @@
 VOD2Clips Import (installed by the VOD2Clips app)
 Legt fuer jeden Clip eine eigene Timeline (1080x1920) an:
   V1/A1  Video mit Original-Ton (Layout und Namens-Overlay schon drin)
-  V2     Untertitel als Text+
+  V2     Untertitel als Text+ (auf Wunsch mit hervorgehobenem Wort, #40)
   V3     Hook als Text+
   A2     Musik, A3/A4 Soundeffekte
 
@@ -172,6 +172,35 @@ local function setText(item, text, y, style)
   return true
 end
 
+-- Colours the word being spoken (#40): one keyframe per word on the title's character level
+-- styling. Only that word gets a colour, so the others keep the template's. Resolve ignores a
+-- styling that is set directly, but takes it from the settings of the spline (measured in 21.0).
+local function highlightWords(item, e, rgb, frameOf)
+  local tool = textTool(item)
+  tool:AddModifier("StyledText", "StyledTextCLS")
+  local cls = tool.StyledText:GetConnectedOutput():GetTool()
+  cls:SetInput("Text", e.text)
+  cls:AddModifier("CharacterLevelStyling", "BezierSpline")
+  local spline = cls.CharacterLevelStyling:GetConnectedOutput():GetTool()
+  local keys = {}
+  for i, w in ipairs(e.words) do
+    local colours = {}
+    for c = 1, 3 do  -- 2401 to 2403: red, green and blue of the first shading element, the text
+      colours[c] = { 2400 + c, w.first, w.last, Index = 0, Value = rgb[c] }
+    end
+    keys[i == 1 and 0 or frameOf(w.at)] = {
+      i - 1,
+      Flags = { StepIn = true, LockedY = true },
+      Value = { __ctor = "StyledText", Array = colours, Value = "" },
+    }
+  end
+  local settings = spline:SaveSettings()
+  for _, t in pairs(settings.Tools) do
+    if type(t) == "table" then t.KeyFrames = keys end
+  end
+  spline:LoadSettings(settings)
+end
+
 local function importClip(clip)
   local C = clipData(clip)
   mp:SetCurrentFolder(bin)
@@ -257,7 +286,15 @@ local function importClip(clip)
     for i, item in ipairs(list(mp:AppendToTimeline(tinfos))) do
       local e = byStart[item:GetStart()] or entries[i]
       local y = withY and e and e.y or (style and style.y) or nil
-      if e and setText(item, e.text, y, style) then done = done + 1 end
+      if e and setText(item, e.text, y, style) then
+        done = done + 1
+        if e.words and #e.words > 0 and look.highlight then
+          -- A title's own frames count from 0 in the timeline's frame rate
+          local ok, err = pcall(highlightWords, item, e, look.highlight,
+            function(at) return fr(at) - fr(e.start) end)
+          if not ok then log("%s: Wort nicht hervorgehoben: %s", C.name, tostring(err)) end
+        end
+      end
     end
     return done
   end

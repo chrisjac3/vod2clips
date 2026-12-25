@@ -1,6 +1,6 @@
 -- The part of Resolve's scripting API that "VOD2Clips Import.lua" uses, for test_resolve_script.py.
 -- Records what the script builds in the global table CALLS.
-CALLS = { timelines = {}, texts = {}, imported = {}, asked = 0, log = {} }
+CALLS = { timelines = {}, texts = {}, imported = {}, asked = 0, log = {}, keys = {} }
 
 function print(line) CALLS.log[#CALLS.log + 1] = line end
 
@@ -18,8 +18,28 @@ local function folder()
   return f
 end
 
+-- A modifier's output, as far as the word highlight follows it (#40)
+local function connected(tool)
+  return { GetConnectedOutput = function() return { GetTool = function() return tool end } end }
+end
+
+local function spline()
+  local s = {}
+  function s:SaveSettings() return { Tools = { Spline = { KeyFrames = {} } } } end
+  function s:LoadSettings(settings)
+    CALLS.keys[#CALLS.keys + 1] = settings.Tools.Spline.KeyFrames
+    return true
+  end
+  return s
+end
+
 local function title(start)
   local tool = {}
+  function tool:AddModifier(input)
+    local cls = { SetInput = function() end }
+    function cls:AddModifier(name) self[name] = connected(spline()) end
+    self[input] = connected(cls)
+  end
   function tool:SetInput(key, value)
     if key == "StyledText" then CALLS.texts[#CALLS.texts + 1] = value end
   end

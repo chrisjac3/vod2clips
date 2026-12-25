@@ -20,7 +20,7 @@ def script(tmp_paths) -> Path:
     return tmp_paths.resolve_scripts / "VOD2Clips Import.lua"
 
 
-def _package(tmp_paths, name: str) -> Path:
+def _package(tmp_paths, name: str, words: list[dict] | None = None) -> Path:
     pkg = tmp_paths.output / "2026-12-10_1" / "resolve" / name
     pkg.mkdir(parents=True)
     data = {
@@ -36,6 +36,9 @@ def _package(tmp_paths, name: str) -> Path:
         "style": {"subs": {"font": "Impact", "size": 0.1, "y": 0.4}, "hook": {"font": "Impact"}},
         "subs": [{"start": 1.0, "end": 2.0, "text": "ÄH ]==] JA"}],
     }
+    if words:
+        data["subs"][0]["words"] = words
+        data["style"]["highlight"] = [1.0, 0.5, 0.0]
     (pkg / "clip.lua").write_text("return " + resolve_export._lua(data) + "\n", encoding="utf-8")
     return pkg
 
@@ -60,6 +63,30 @@ def test_the_script_imports_the_clips_with_and_without_file_access(tmp_paths, sc
     assert calls.asked == 0
     # With file access a prepared clip is imported once, then the script asks again
     assert (tmp_paths.output / "resolve_latest.lua").exists() == bool(sandbox)
+
+
+@pytest.mark.parametrize("sandbox", ["", SANDBOX])
+def test_the_spoken_word_gets_a_keyframe_with_its_colour(tmp_paths, script, sandbox):
+    """#40: in frames from the title's start, and only the spoken word is coloured."""
+    words = [{"at": 1.0, "first": 0, "last": 1}, {"at": 1.5, "first": 8, "last": 9}]
+    pkg = _package(tmp_paths, "01_a", words)
+    resolve_export.write_index(pkg.parent, "1", [pkg])
+    calls = _run(script, sandbox)
+    assert list(calls.texts.values()) == ["ÄH ]==] JA", "HOOK 01_a"], list(calls.log.values())
+    keys = dict(calls["keys"][1].items())
+    assert sorted(keys) == [0, 30]  # half a second at 60 fps
+    colours = [(c[1], c[2], c[3], c.Value) for c in keys[30].Value.Array.values()]
+    assert colours == [(2401, 8, 9, 1.0), (2402, 8, 9, 0.5), (2403, 8, 9, 0.0)]
+
+
+def test_a_failing_highlight_keeps_the_subtitle(tmp_paths, script):
+    pkg = _package(tmp_paths, "01_a", [{"at": 1.0, "first": 0, "last": 1}])
+    resolve_export.write_index(pkg.parent, "1", [pkg])
+    text = script.read_text(encoding="utf-8").replace('"StyledTextCLS")', "nil + 1)")
+    script.write_text(text, encoding="utf-8")
+    calls = _run(script)
+    assert "ÄH ]==] JA" in list(calls.texts.values())
+    assert any("Wort nicht hervorgehoben" in line for line in calls.log.values())
 
 
 def test_without_a_prepared_clip_the_script_asks_or_says_so(script):

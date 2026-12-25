@@ -1050,6 +1050,9 @@ export const en = {
   'settings.pipeline.resolve_export.enabled': 'Export for video editors',
   'settings.pipeline.resolve_export.enabled.help':
     'Write a project package per clip for DaVinci Resolve or Premiere Pro into the resolve folder. Only needed if you edit the clips there.',
+  'settings.pipeline.resolve_export.word_highlight': 'Highlight words in Resolve',
+  'settings.pipeline.resolve_export.word_highlight.help':
+    'Colour the word being spoken in the DaVinci Resolve subtitles too.',
   'settings.app.output_dir': 'Output folder',
   'settings.app.output_dir.help': 'Where the finished clips go. Default: Videos\\VOD2Clips.',
   'settings.hook_preview.label': 'Hook preview',
@@ -2161,6 +2164,9 @@ export const de: Messages = {
   'settings.pipeline.resolve_export.enabled': 'Export für Schnittprogramme',
   'settings.pipeline.resolve_export.enabled.help':
     'Pro Clip ein Projektpaket für DaVinci Resolve oder Premiere Pro in den resolve-Ordner schreiben. Nur nötig, wenn du die Clips dort weiter schneidest.',
+  'settings.pipeline.resolve_export.word_highlight': 'Wörter in Resolve hervorheben',
+  'settings.pipeline.resolve_export.word_highlight.help':
+    'Färbt auch in den Untertiteln in DaVinci Resolve das gerade gesprochene Wort.',
   'settings.app.output_dir': 'Ausgabeordner',
   'settings.app.output_dir.help': 'Wohin die fertigen Clips kommen. Standard: Videos\\VOD2Clips.',
   'settings.hook_preview.label': 'Hook-Vorschau',
