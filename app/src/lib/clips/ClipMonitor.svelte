@@ -86,8 +86,9 @@
     observer.observe(el);
     return () => observer.disconnect();
   }
-  /** Shown size in CSS pixels: 9:16, at least 202×360; 270×480 before it is measured. */
-  const CW = $derived(Math.round(((room > 0 ? Math.max(360, room) : 480) * 9) / 16));
+  /** Shown size in CSS pixels: 9:16, at least 112×200 (the smallest window leaves 223); 270×480
+   * before it is measured. */
+  const CW = $derived(Math.round(((room > 0 ? Math.max(200, room) : 480) * 9) / 16));
   const CH = $derived(Math.round((CW * 16) / 9));
   /** Canvas pixels: the shown size times the pixel ratio, at most 1080×1920. */
   const PW = $derived(Math.min(1080, Math.round(CW * (globalThis.devicePixelRatio || 1))));
@@ -361,10 +362,13 @@
         <div
           class="absolute inset-x-0 bottom-0 flex flex-col items-center gap-2 bg-black/70 p-3 text-center text-xs text-white"
         >
-          <p>{t(stale ? 'clips.monitor.stale' : 'clips.monitor.hint')}</p>
+          <!-- No room for the hint in a low window; the button's tooltip has it too -->
+          {#if stale || CW >= 180}
+            <p>{t(stale ? 'clips.monitor.stale' : 'clips.monitor.hint')}</p>
+          {/if}
           <button
             type="button"
-            class="btn-primary relative z-10"
+            class="btn-primary relative z-10 {CW < 180 ? 'px-2 text-xs' : ''}"
             title={t('clips.monitor.hint_more')}
             disabled={loading}
             onclick={load}
