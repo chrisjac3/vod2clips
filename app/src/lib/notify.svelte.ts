@@ -9,7 +9,7 @@ import { queue } from './vods/queue.svelte';
 export function notificationFor(
   change: VodChange,
 ): { title: string; body: string; view: View } | null {
-  const title = queue.titles[change.vod_id] ?? change.vod_id;
+  const title = queue.titles[change.vod_id] || change.vod_id;
   if (change.status === 'done') {
     return { title: t('notify.done.title'), body: t('notify.done.body', { title }), view: 'clips' };
   }
@@ -17,7 +17,7 @@ export function notificationFor(
     return {
       title: t('notify.review.title'),
       body: t('notify.review.body', { title }),
-      view: 'vods',
+      view: 'review',
     };
   }
   if (change.status === 'error') {

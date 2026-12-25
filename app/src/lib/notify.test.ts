@@ -12,6 +12,9 @@ const listeners = new Map<string, (event: { payload: unknown }) => void>();
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn((cmd: string, args?: unknown) => {
     invoked.push([cmd, args]);
+    if (cmd === 'vods_list') {
+      return Promise.resolve({ vods: [{ id: '8', title: 'Found by the daily check' }] });
+    }
     return Promise.resolve(cmd === 'jobs_state' ? { state: { state: 'idle' }, pending: [] } : true);
   }),
 }));
@@ -58,7 +61,7 @@ describe('notifications', () => {
     expect(notificationFor(change('review'))).toEqual({
       title: 'Clips to review',
       body: 'Late night run: the selection is ready, check the clips before rendering.',
-      view: 'vods',
+      view: 'review',
     });
     expect(notificationFor(change('running'))).toBeNull();
   });
@@ -87,6 +90,16 @@ describe('notifications', () => {
         },
       ],
     ]);
+  });
+
+  it('knows the title of a VOD that was found while the app was open', async () => {
+    await queue.start();
+    const run = { state: { state: 'running', vod_id: '8' }, pending: [] };
+    listeners.get('jobs://state')?.({ payload: run });
+    await vi.waitFor(() => expect(queue.statusJob?.title).toBe('Found by the daily check'));
+    expect(queue.titles['7']).toBe('Late night run');
+    listeners.get('jobs://state')?.({ payload: { ...run, pending: [] } });
+    expect(invoked.filter(([cmd]) => cmd === 'vods_list')).toHaveLength(1);
   });
 
   it('opens the view a clicked notification names', () => {

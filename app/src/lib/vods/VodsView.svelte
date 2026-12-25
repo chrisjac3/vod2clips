@@ -29,10 +29,7 @@
   function show(next: VodList) {
     list = next;
     selected = selection.keep(order);
-    queue.titles = {
-      ...queue.titles,
-      ...Object.fromEntries(next.vods.map((v) => [v.id, v.title])),
-    };
+    queue.learnTitles(next.vods);
     // Only a refresh from Twitch knows which VODs are live.
     if (next.source !== 'db') queue.live = next.live;
   }

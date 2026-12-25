@@ -27,7 +27,7 @@
   const jobs = $derived(queue.jobs);
   const runningId = $derived(queue.runningId);
   const progress = $derived(queue.progress?.vod === runningId ? queue.progress : null);
-  const title = $derived(runningId ? (queue.titles[runningId] ?? runningId) : '');
+  const title = $derived(runningId ? queue.titles[runningId] || runningId : '');
 
   async function loadUsage() {
     if (!showUsage) return;
@@ -50,10 +50,7 @@
 
   async function loadVods() {
     const list = await vodsApi.list();
-    queue.titles = {
-      ...queue.titles,
-      ...Object.fromEntries(list.vods.map((v) => [v.id, v.title])),
-    };
+    queue.learnTitles(list.vods);
     return list.vods;
   }
 
