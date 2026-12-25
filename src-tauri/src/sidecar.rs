@@ -430,7 +430,8 @@ mod tests {
         }
 
         async fn grandchild_pid(batches: &Arc<Mutex<Vec<Vec<Envelope>>>>) -> u32 {
-            for _ in 0..200 {
+            // Usually a second or two, but on a busy CI runner 20 s were not enough
+            for _ in 0..600 {
                 let found = batches
                     .lock()
                     .unwrap()
@@ -445,7 +446,10 @@ mod tests {
                 }
                 tokio::time::sleep(Duration::from_millis(100)).await;
             }
-            panic!("fake core did not report its grandchild");
+            panic!(
+                "fake core did not report its grandchild, only {:?}",
+                batches.lock().unwrap()
+            );
         }
 
         async fn eventually_dead(pid: u32) -> bool {
