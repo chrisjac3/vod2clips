@@ -312,6 +312,25 @@ impl Db {
         Ok(changed == 1)
     }
 
+    /// Like [`Db::set_vod_status`], for a job after which the VOD keeps its status.
+    ///
+    /// # Errors
+    /// SQLite errors. Returns `false` if the VOD is unknown.
+    pub fn set_vod_error(
+        &self,
+        id: &str,
+        error: Option<&str>,
+        out_dir: Option<&str>,
+        now: i64,
+    ) -> Result<bool> {
+        let changed = self.conn.execute(
+            "UPDATE vods SET error = ?2, out_dir = COALESCE(?3, out_dir), updated_at = ?4
+             WHERE id = ?1",
+            params![id, error, out_dir, now],
+        )?;
+        Ok(changed == 1)
+    }
+
     /// # Errors
     /// SQLite errors.
     pub fn vod(&self, id: &str) -> Result<Option<Vod>> {

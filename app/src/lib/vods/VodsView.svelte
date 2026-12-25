@@ -131,7 +131,7 @@
       for (const c of changes) {
         const vod = list.vods.find((v) => v.id === c.vod_id);
         if (!vod || c.ai_cut) continue;
-        vod.status = c.status;
+        if (!c.partial) vod.status = c.status;
         vod.error = c.error;
         if (c.out_dir) vod.out_dir = c.out_dir;
       }
@@ -253,7 +253,7 @@
                 </td>
                 <td class="text-fg py-2 pr-4">
                   <p class="truncate" title={vod.title}>{vod.title || vod.id}</p>
-                  {#if vod.status === 'error' && vod.error}
+                  {#if vod.error}
                     <p class="text-danger truncate text-xs" title={vod.error}>
                       {failureText(vod.error)}
                     </p>

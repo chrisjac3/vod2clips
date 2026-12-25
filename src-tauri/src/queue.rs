@@ -91,6 +91,11 @@ impl Job {
         twitch_clip_slug(&self.vod_id)
     }
 
+    /// Renders only some clips of a VOD again.
+    fn partial(&self) -> bool {
+        !self.ai_cut && !self.clips.is_empty()
+    }
+
     /// Fold a second request for the same VOD into this waiting one: the larger job wins.
     fn merge(&mut self, other: Job) {
         self.reselect |= other.reselect;
@@ -155,12 +160,16 @@ pub struct Change {
     /// Of an AI edit: the VOD keeps its status, since its clips are rendered already. An `open` or
     /// `error` would have the automatic check render all of them again.
     pub ai_cut: bool,
+    /// Of a render of single clips: the VOD keeps its status for the same reason, but its error is
+    /// saved.
+    pub partial: bool,
 }
 
 impl Change {
     fn of_job(job: &Job, status: VodStatus) -> Self {
         Self {
             ai_cut: job.ai_cut,
+            partial: job.partial(),
             ..Self::to(&job.vod_id, status)
         }
     }
@@ -172,6 +181,7 @@ impl Change {
             error: None,
             out_dir: None,
             ai_cut: false,
+            partial: false,
         }
     }
 
@@ -189,6 +199,8 @@ pub struct Queue {
     state: QueueState,
     /// The running job is an AI edit.
     ai_cut: bool,
+    /// The running job renders single clips.
+    partial: bool,
 }
 
 impl Default for Queue {
@@ -197,6 +209,7 @@ impl Default for Queue {
             pending: VecDeque::new(),
             state: QueueState::Idle,
             ai_cut: false,
+            partial: false,
         }
     }
 }
@@ -250,6 +263,7 @@ impl Queue {
             select_only: job.select_only,
         };
         self.ai_cut = job.ai_cut;
+        self.partial = job.partial();
         let change = Change::of_job(&job, VodStatus::Running);
         Some((job, change))
     }
@@ -289,6 +303,7 @@ impl Queue {
         // The first one is about the job that ran
         if let Some(own) = changes.first_mut() {
             own.ai_cut = self.ai_cut;
+            own.partial = self.partial;
         }
         changes
     }
@@ -345,6 +360,7 @@ pub fn apply(db: &Db, changes: &[Change], now: i64) -> db::Result<()> {
         let (error, out_dir) = (c.error.as_deref(), c.out_dir.as_deref());
         let known = match twitch_clip_slug(&c.vod_id) {
             Some(slug) => db.set_twitch_clip_status(slug, c.status, error, out_dir, now)?,
+            None if c.partial => db.set_vod_error(&c.vod_id, error, out_dir, now)?,
             None => db.set_vod_status(&c.vod_id, c.status, error, out_dir, now)?,
         };
         if !known {
