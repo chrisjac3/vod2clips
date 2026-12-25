@@ -483,7 +483,8 @@ fn prepare_run(
     } else if let Some(slug) = job.twitch_clip_slug() {
         args.extend(["--twitch-clip", slug].map(OsString::from));
         if let Some(title) = job.title.as_deref().filter(|t| !t.trim().is_empty()) {
-            args.extend(["--title", title].map(OsString::from));
+            // One argument: a title like `-_-` would be taken for an option
+            args.push(format!("--title={title}").into());
         }
     } else {
         args.extend(["--vod", &job.vod_id].map(OsString::from));
