@@ -3,6 +3,7 @@
 import { notifyApi, onNavigate, type VodChange } from './api';
 import { t } from './i18n/index.svelte';
 import { nav, VIEWS, type View } from './nav.svelte';
+import { failureText } from './vods/failure';
 import { queue } from './vods/queue.svelte';
 
 /** The notification for a status change, or `null` when it needs none. */
@@ -21,7 +22,7 @@ export function notificationFor(
     };
   }
   if (change.status === 'error') {
-    const error = change.error ?? t('notify.error.unknown');
+    const error = change.error ? failureText(change.error) : t('notify.error.unknown');
     return {
       title: t('notify.error.title'),
       body: t('notify.error.body', { title, error }),

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { VodStatus } from './api';
-import { i18n } from './i18n/index.svelte';
+import { i18n, t } from './i18n/index.svelte';
 import { nav } from './nav.svelte';
 import { listenForNotifications, notificationFor, resetNotifications } from './notify.svelte';
 import { queue } from './vods/queue.svelte';
@@ -66,6 +66,10 @@ describe('notifications', () => {
   it('speaks German', () => {
     i18n.locale = 'de';
     expect(notificationFor(change('done'))?.title).toBe('Clips fertig');
+    // The reason too, as in the VODs view
+    expect(notificationFor(change('error', 'vod_failed: No space left on device'))?.body).toBe(
+      `Late night run: ${t('vods.failure.disk')}`,
+    );
   });
 
   it('notifies only while the window is in the background', async () => {
