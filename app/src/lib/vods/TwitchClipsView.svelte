@@ -57,8 +57,10 @@
     const cached = cache[days];
     if (cached && !refresh) {
       show(cached);
+      loading = false;
       return;
     }
+    if (!cached) list = null; // the clips of another period
     const period = days;
     loading = true;
     try {
@@ -66,9 +68,9 @@
       cache[period] = next;
       if (period === days) show(next);
     } catch (e) {
-      error = errorText(e);
+      if (period === days) error = errorText(e);
     } finally {
-      loading = false;
+      if (period === days) loading = false;
     }
   }
 
@@ -176,7 +178,7 @@
     </p>
   {/if}
 
-  {#if selected.size}
+  {#if list && selected.size}
     <div class="bg-surface-2 flex flex-wrap items-center gap-2 rounded-lg px-4 py-2">
       <p class="text-fg mr-auto text-sm">{t('vods.selected', { n: selected.size })}</p>
       <button

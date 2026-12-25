@@ -119,6 +119,27 @@ describe('Twitch clips tab', () => {
     await waitFor(() => expect(periods).toEqual([7, 30, 7]));
   });
 
+  it('shows only what belongs to the chosen period', async () => {
+    const { user } = await openTab();
+    await user.click(screen.getByRole('checkbox', { name: 'Clip Ab' }));
+    let fail: (reason: string) => void = () => {};
+    commands.set('twitch_clips_list', () => new Promise((_, reject) => (fail = reject)));
+    await user.click(screen.getByRole('button', { name: '30 days' }));
+    // Neither the 7 days' clips nor their selection while the 30 days load
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Render' })).not.toBeInTheDocument();
+    const failThirty = fail;
+    await user.click(screen.getByRole('button', { name: '24 h' }));
+    failThirty('30 days failed');
+    await new Promise((r) => setTimeout(r));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    fail('24 hours failed');
+    expect(await screen.findByRole('alert')).toHaveTextContent('24 hours failed');
+    await user.click(screen.getByRole('button', { name: '7 days' }));
+    expect(screen.getByRole('checkbox', { name: 'Clip Ab' })).toBeChecked();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
   it('renders the selected clips and follows their status and progress', async () => {
     let queued: unknown;
     commands.set('jobs_enqueue_twitch_clips', (args) => {
