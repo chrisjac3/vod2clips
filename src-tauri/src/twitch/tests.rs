@@ -206,6 +206,60 @@ async fn refresh_rotates_and_stores_the_new_pair() {
     assert_no_secrets(&log);
 }
 
+/// Twitch takes a refresh token once; the slow answer lets a second request overlap.
+async fn mount_single_use_refresh(server: &MockServer) {
+    let refresh = || {
+        Mock::given(method("POST"))
+            .and(path("/token"))
+            .and(body_string_contains(
+                format!("refresh_token={REFRESH}").as_str(),
+            ))
+    };
+    refresh()
+        .respond_with(tokens(NEW_ACCESS, NEW_REFRESH).set_delay(Duration::from_millis(100)))
+        .up_to_n_times(1)
+        .mount(server)
+        .await;
+    refresh()
+        .respond_with(error("Invalid refresh token"))
+        .mount(server)
+        .await;
+}
+
+#[tokio::test]
+async fn two_requests_with_an_expired_token_keep_the_login() {
+    let server = MockServer::start().await;
+    mount_single_use_refresh(&server).await;
+    let (auth, store) = auth(&server);
+    store
+        .save(&stored(ACCESS, REFRESH, now_ms() - 1000))
+        .unwrap();
+    let (a, b) = tokio::join!(auth.access_token(), auth.access_token());
+    assert_eq!(a.unwrap().expose(), NEW_ACCESS);
+    assert_eq!(b.unwrap().expose(), NEW_ACCESS);
+    let kept = store.load().unwrap().expect("still logged in");
+    assert_eq!(kept.refresh.expose(), NEW_REFRESH);
+}
+
+#[tokio::test]
+async fn a_token_rejected_twice_at_once_is_refreshed_once() {
+    let server = MockServer::start().await;
+    mount_single_use_refresh(&server).await;
+    mount_validate(&server, NEW_ACCESS).await;
+    Mock::given(path("/validate"))
+        .respond_with(ResponseTemplate::new(401))
+        .mount(&server)
+        .await;
+    let (auth, store) = auth(&server);
+    store
+        .save(&stored(ACCESS, REFRESH, now_ms() + 14_000_000))
+        .unwrap();
+    let (a, b) = tokio::join!(auth.user(), auth.user());
+    assert_eq!(a.unwrap().unwrap().login, "examplechannel");
+    assert_eq!(b.unwrap().unwrap().login, "examplechannel");
+    assert!(store.load().unwrap().is_some());
+}
+
 #[tokio::test]
 async fn failed_refresh_removes_the_login() {
     let server = MockServer::start().await;
