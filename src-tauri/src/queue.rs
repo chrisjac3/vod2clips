@@ -236,10 +236,19 @@ impl Queue {
 
     /// Add a VOD at the end. A VOD that is already waiting keeps its place and its job grows to
     /// cover both requests (see [`Job::merge`]). An AI edit is a job of its own next to a render of
-    /// the same VOD, also while that runs. Returns `None` if no status changed.
+    /// the same VOD.
+    ///
+    /// While a VOD is processed as a whole, a second request for the whole VOD is ignored. Anything
+    /// else waits: the running job may not cover it, or may have read a clip before its last edit.
+    /// Returns `None` if no status changed.
     pub fn enqueue(&mut self, job: Job) -> Option<Change> {
         let running = self.running() == Some(job.vod_id.as_str());
-        if running && !job.ai_cut {
+        let whole = |ai_cut: bool, partial: bool| !ai_cut && !partial;
+        if running
+            && whole(self.ai_cut, self.partial)
+            && whole(job.ai_cut, job.partial())
+            && job.twitch_clip_slug().is_none()
+        {
             return None;
         }
         let same = |j: &&mut Job| j.vod_id == job.vod_id && j.ai_cut == job.ai_cut;
