@@ -251,7 +251,7 @@ def process_vod(
             pieces = _plan_cuts(cuts.edited(c), c.get("words") or words, fine, peaks, cfg)
             c["cut_seconds"] = cuts.duration(pieces)
             editor_plan.put(c, {"pause_cuts": editor_plan.pause_cuts(c, pieces)})
-        write_json(sel_file, clips)
+        editor_plan.store_cuts(sel_file, clips)
     if select_only:
         log.info("Selection of VOD %s ready for review: %d clips", vod_id, len(clips))
         em.selection_ready(clips=len(clips))
