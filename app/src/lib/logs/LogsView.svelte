@@ -78,7 +78,7 @@
   });
 </script>
 
-<div class="flex h-full flex-col gap-4">
+<div class="flex flex-1 flex-col gap-4 min-h-0">
   <div class="flex flex-wrap items-center gap-2">
     <label class="sr-only" for="log-query">{t('logs.search')}</label>
     <input
@@ -125,7 +125,7 @@
     <ol
       bind:this={list}
       aria-label={t('nav.logs')}
-      class="border-line bg-surface min-h-0 flex-1 overflow-auto rounded-lg border p-3 font-mono text-xs leading-5"
+      class="border-line bg-surface min-h-40 flex-1 overflow-auto rounded-lg border p-3 font-mono text-xs leading-5"
     >
       {#each page.lines as line, i (i)}
         <li
