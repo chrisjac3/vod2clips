@@ -1,3 +1,4 @@
+import json
 import re
 import subprocess
 
@@ -104,7 +105,7 @@ def test_claude_instruction_follows_the_language(cfg, monkeypatch, lang, start):
         raise RuntimeError("stop")
 
     monkeypatch.setattr(highlights, "claude_cli", lambda: "claude")
-    monkeypatch.setattr(highlights.subprocess, "run", run)
+    monkeypatch.setattr(subprocess, "run", run)
     with pytest.raises(RuntimeError, match="stop"):
         highlights.ask_claude(dict(cfg, language=lang), "input")
     assert seen["cmd"][seen["cmd"].index("-p") + 1].startswith(start)
@@ -119,7 +120,7 @@ def test_claude_runs_without_any_tools_or_mcp_servers(cfg, monkeypatch):
         raise RuntimeError("stop")
 
     monkeypatch.setattr(highlights, "claude_cli", lambda: "claude")
-    monkeypatch.setattr(highlights.subprocess, "run", run)
+    monkeypatch.setattr(subprocess, "run", run)
     with pytest.raises(RuntimeError, match="stop"):
         highlights.ask_claude(cfg, "input")
     cmd = seen["cmd"]
@@ -141,6 +142,40 @@ def test_an_old_claude_asks_for_an_update(cfg, monkeypatch):
         return subprocess.CompletedProcess(cmd, 1, "", "error: unknown option '--strict-mcp-config'\n")
 
     monkeypatch.setattr(highlights, "claude_cli", lambda: "claude")
-    monkeypatch.setattr(highlights.subprocess, "run", run)
+    monkeypatch.setattr(subprocess, "run", run)
     with pytest.raises(RuntimeError, match="claude update"):
         highlights.ask_claude(cfg, "input")
+
+
+@pytest.mark.parametrize("lines", [0, 1])
+def test_a_failed_claude_run_names_the_reason_from_its_result(cfg, monkeypatch, lines):
+    # The envelope is long and names the reason near its start: the end of the output is only numbers
+    envelope = {"type": "result", "is_error": True, "result": "usage limit reached, resets 5pm"}
+    envelope["modelUsage"] = {f"model-{i}": {"inputTokens": 0, "outputTokens": 0} for i in range(40)}
+    stdout = '{"type": "system"}\n' * lines + json.dumps(envelope)
+    monkeypatch.setattr(highlights, "claude_cli", lambda: "claude")
+    monkeypatch.setattr(subprocess, "run", lambda cmd, **kw: subprocess.CompletedProcess(cmd, 1, stdout, ""))
+    with pytest.raises(RuntimeError) as e:
+        highlights.ask_claude(cfg, "p")
+    assert str(e.value) == "claude -p failed: usage limit reached, resets 5pm"
+
+
+@pytest.mark.parametrize("stdout", ["", "not JSON", "{broken", "[]"])
+def test_a_failed_claude_run_without_a_result_shows_its_error_output(cfg, monkeypatch, stdout):
+    monkeypatch.setattr(highlights, "claude_cli", lambda: "claude")
+    monkeypatch.setattr(
+        subprocess, "run", lambda cmd, **kw: subprocess.CompletedProcess(cmd, 1, stdout, "no network")
+    )
+    with pytest.raises(RuntimeError, match="no network"):
+        highlights.ask_claude(cfg, "p")
+
+
+def test_a_slow_ai_says_so_instead_of_its_command_line(cfg, monkeypatch):
+    def run(cmd, **kw):
+        raise subprocess.TimeoutExpired(cmd, kw["timeout"])
+
+    monkeypatch.setattr(highlights, "claude_cli", lambda: "claude")
+    monkeypatch.setattr(subprocess, "run", run)
+    with pytest.raises(RuntimeError) as e:
+        highlights.ask_claude(dict(cfg, claude_timeout_seconds=60), "p")
+    assert str(e.value) == "no answer from the AI within 60 seconds"
