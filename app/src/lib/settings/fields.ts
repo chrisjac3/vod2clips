@@ -311,7 +311,13 @@ export const CATEGORIES: Category[] = [
           { path: 'app.notifications', type: 'bool' },
         ],
       },
-      { id: 'resolve', fields: [p('resolve_export.enabled', bool)] },
+      {
+        id: 'resolve',
+        fields: [
+          p('resolve_export.enabled', bool),
+          when(p('resolve_export.word_highlight', bool), on('resolve_export.enabled')),
+        ],
+      },
       // No settings fields: TikTokCard keeps app keys and login in the credential store (#127).
       { id: 'tiktok', fields: [] },
       {

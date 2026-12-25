@@ -23,6 +23,27 @@ def test_subtitle_chunks_are_relative_and_do_not_overlap(cfg):
     assert all(a["end"] <= b["start"] for a, b in zip(chunks, chunks[1:], strict=False))
 
 
+def test_word_highlight_adds_when_and_where_each_word_stands(cfg, tmp_paths):
+    """#40: off by default; the ranges count characters, so umlauts are one."""
+    words = [
+        {"start": 10.0, "end": 10.2, "word": " äh"},
+        {"start": 10.3, "end": 10.6, "word": "Baum"},
+        {"start": 11.0, "end": 11.2, "word": "ja"},
+    ]
+    clip = {"start": 9.5, "end": 20.0}
+    assert all("words" not in c for c in resolve_export._subtitle_chunks(words, clip, cfg))
+    assert "highlight" not in resolve_export._style(cfg)
+
+    cfg = {**cfg, "resolve_export": {"enabled": True, "word_highlight": True}}
+    first, second = resolve_export._subtitle_chunks(words, clip, cfg)
+    assert first["text"] == "ÄH BAUM"
+    assert [(w["first"], w["last"]) for w in first["words"]] == [(0, 1), (3, 6)]
+    assert [round(w["at"], 3) for w in first["words"]] == [0.5, 0.8]
+    assert [(w["first"], w["last"]) for w in second["words"]] == [(0, 1)]
+    cfg["subtitles"] = {**cfg["subtitles"], "highlight_color": "&H00D84FFF"}
+    assert resolve_export._style(cfg)["highlight"] == [1.0, 0.31, 0.847]
+
+
 def test_install_script_uses_own_name_and_output_root(tmp_paths):
     resolve_export.install_script()
     files = list(tmp_paths.resolve_scripts.iterdir())

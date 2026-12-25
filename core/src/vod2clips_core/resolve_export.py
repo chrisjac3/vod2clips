@@ -92,19 +92,38 @@ def _subtitle_chunks(words: list[dict], clip: dict, cfg: dict) -> list[dict]:
         cur.append(w)
     if cur:
         chunks.append(cur)
+    highlight = cfg.get("resolve_export", {}).get("word_highlight", False)
     out = []
     for c in chunks:
-        text = " ".join(render._clean(w["word"], sub.get("uppercase", True)) for w in c)
-        out.append(
-            {
-                "start": max(0.0, c[0]["start"] - start),
-                "end": min(end, c[-1]["end"] + 0.15) - start,
-                "text": text,
-            }
-        )
+        cleaned = [render._clean(w["word"], sub.get("uppercase", True)) for w in c]
+        item = {
+            "start": max(0.0, c[0]["start"] - start),
+            "end": min(end, c[-1]["end"] + 0.15) - start,
+            "text": " ".join(cleaned),
+        }
+        if highlight:
+            item["words"] = _word_ranges(cleaned, [max(0.0, w["start"] - start) for w in c])
+        out.append(item)
     for a, b in itertools.pairwise(out):
         a["end"] = min(a["end"], b["start"])
     return [c for c in out if c["end"] - c["start"] > 0.05]
+
+
+def _word_ranges(cleaned: list[str], starts: list[float]) -> list[dict]:
+    """When each word of a subtitle is spoken, and its first and last character (from 0) in the
+    text; Text+ counts characters, not bytes (#40)."""
+    out, pos = [], 0
+    for word, at in zip(cleaned, starts, strict=True):
+        if word:
+            out.append({"at": at, "first": pos, "last": pos + len(word) - 1})
+        pos += len(word) + 1
+    return out
+
+
+def _rgb(ass_color: str) -> list[float]:
+    """``&HAABBGGRR`` as red, green and blue from 0 to 1."""
+    bgr = render._bgr(ass_color)[2:8]
+    return [round(int(bgr[i : i + 2], 16) / 255, 3) for i in (4, 2, 0)]
 
 
 def _hook_items(clip: dict, segments: list[dict], cfg: dict) -> list[dict]:
@@ -136,7 +155,7 @@ def _style(cfg: dict, clip: dict | None = None) -> dict:
     """
     sub, tcfg = cfg.get("subtitles", {}), cfg.get("title_overlay", {})
     hook_file = render.title_font_file(tcfg)
-    return {
+    style = {
         "subs": {
             "font": render._font(sub.get("font", "")),
             "size": round(sub.get("size", 140) / render.W * TEXT_PLUS_SCALE, 4),
@@ -147,6 +166,9 @@ def _style(cfg: dict, clip: dict | None = None) -> dict:
             "size": round(tcfg.get("size", 80) / render.W * TEXT_PLUS_SCALE, 4),
         },
     }
+    if cfg.get("resolve_export", {}).get("word_highlight", False):
+        style["highlight"] = _rgb(sub["highlight_color"])
+    return style
 
 
 # Pixel font size (as in the rendered clip) to Text+ size per frame width, measured in Resolve 21
