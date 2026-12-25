@@ -137,6 +137,9 @@ pub struct TwitchAuth {
     base: String,
     client_id: String,
     store: Arc<dyn TokenStore>,
+    /// Refresh tokens are single-use: of two refreshes at once, the second one is refused, which
+    /// would remove the login the first one just renewed.
+    refresh_lock: tokio::sync::Mutex<()>,
 }
 
 impl TwitchAuth {
@@ -158,6 +161,7 @@ impl TwitchAuth {
             base: base.into(),
             client_id: client_id.into(),
             store,
+            refresh_lock: tokio::sync::Mutex::new(()),
         }
     }
 
@@ -248,6 +252,7 @@ impl TwitchAuth {
     /// [`AuthError::NotLoggedIn`] without a login or after a failed refresh (the login is then
     /// removed); network errors keep the stored login.
     pub async fn access_token(&self) -> Result<Secret, AuthError> {
+        let _guard = self.refresh_lock.lock().await;
         let tokens = self
             .store
             .load()
@@ -273,14 +278,22 @@ impl TwitchAuth {
             return Ok(Some(user));
         }
         // Revoked or expired early: one refresh, then give up.
-        let Some(tokens) = self.store.load().map_err(AuthError::Store)? else {
-            return Ok(None);
+        let fresh = {
+            let _guard = self.refresh_lock.lock().await;
+            let Some(tokens) = self.store.load().map_err(AuthError::Store)? else {
+                return Ok(None);
+            };
+            if tokens.access.expose() == access.expose() {
+                match self.refresh(&tokens).await {
+                    Ok(fresh) => fresh,
+                    Err(AuthError::NotLoggedIn) => return Ok(None),
+                    Err(e) => return Err(e),
+                }
+            } else {
+                tokens // refreshed by another request in the meantime
+            }
         };
-        match self.refresh(&tokens).await {
-            Ok(fresh) => self.validate(&fresh.access).await,
-            Err(AuthError::NotLoggedIn) => Ok(None),
-            Err(e) => Err(e),
-        }
+        self.validate(&fresh.access).await
     }
 
     /// Revoke the access token at Twitch (best effort) and remove the stored login.
@@ -288,6 +301,7 @@ impl TwitchAuth {
     /// # Errors
     /// If the credential store refuses.
     pub async fn logout(&self) -> Result<(), AuthError> {
+        let _guard = self.refresh_lock.lock().await; // a refresh would store the login again
         if let Some(tokens) = self.store.load().map_err(AuthError::Store)? {
             let revoked = self
                 .http
@@ -307,6 +321,7 @@ impl TwitchAuth {
         Ok(())
     }
 
+    /// The caller holds `refresh_lock`.
     async fn refresh(&self, tokens: &Tokens) -> Result<Tokens, AuthError> {
         let resp = self
             .http
