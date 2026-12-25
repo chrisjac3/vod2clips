@@ -53,6 +53,8 @@ pub(super) fn ensure_no_job(state: &QueueState) -> Result<(), String> {
 async fn find(app: &tauri::AppHandle) -> Result<Option<Update>, String> {
     let http = reqwest::Client::builder()
         .user_agent(concat!("VOD2Clips/", env!("CARGO_PKG_VERSION")))
+        .connect_timeout(crate::tools::CONNECT)
+        .read_timeout(crate::tools::STALLED)
         .build()
         .map_err(|e| e.to_string())?;
     let beta = !app.package_info().version.pre.is_empty();

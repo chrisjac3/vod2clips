@@ -283,6 +283,8 @@ impl<'a> Installer<'a> {
     pub fn new(layout: Layout, asset: Option<UvAsset>, platform: &'a dyn Platform) -> Self {
         let http = reqwest::Client::builder()
             .user_agent(concat!("VOD2Clips/", env!("CARGO_PKG_VERSION")))
+            .connect_timeout(crate::tools::CONNECT)
+            .read_timeout(crate::tools::STALLED)
             .build()
             .expect("HTTP client");
         Self {

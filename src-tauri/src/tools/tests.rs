@@ -149,6 +149,29 @@ async fn an_interrupted_download_resumes_with_a_range_request() {
 }
 
 #[tokio::test]
+async fn a_stalled_download_ends_and_keeps_what_it_has() {
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/m.bin", listener.local_addr().unwrap());
+    let server = tokio::spawn(async move {
+        let (mut socket, _) = listener.accept().await.unwrap();
+        let _ = socket.read(&mut [0; 1024]).await;
+        let half = b"HTTP/1.1 200 OK\r\nContent-Length: 20\r\n\r\n0123456789";
+        socket.write_all(half).await.unwrap();
+        std::future::pending::<()>().await; // the connection stays open, but nothing comes
+    });
+    let tmp = tempfile::tempdir().unwrap();
+    let tools =
+        Tools::with_read_timeout(tmp.path().to_owned(), std::time::Duration::from_millis(300));
+    let a = asset(url, BODY, Unpack::File("model.bin"));
+    let err = tools.install(&a, &|_, _| {}).await.unwrap_err();
+    assert!(err.to_string().contains("connection was lost"), "{err}");
+    let part = std::fs::read(tmp.path().join("thing.part")).unwrap();
+    assert_eq!(part, b"0123456789", "the next try resumes here");
+    server.abort();
+}
+
+#[tokio::test]
 async fn a_server_without_range_support_restarts_cleanly() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
