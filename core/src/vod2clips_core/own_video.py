@@ -5,6 +5,7 @@ layout, title, overlay, endcard, music, cuts or loudness, and no length limit. T
 only read; the result goes to ``<output>/<date>_file_<name>/ohne_musik/<name>.mp4``.
 """
 
+import itertools
 import json
 import re
 import shutil
@@ -67,11 +68,31 @@ def ass_height(width: int, height: int) -> int:
     return max(1, round(render.W * height / width))
 
 
-def output_dir(name: str) -> Path:
-    """``<date>_file_<name>``; a video subtitled again replaces its newest folder."""
+def output_dir(name: str, file_id: str, seen: bool) -> Path:
+    """``<date>_file_<name>``; a video subtitled again replaces its own folder.
+
+    Another video of the same name (from another folder) gets ``<name>_2`` and so on. ``seen``: the
+    video was subtitled before, perhaps when its folder was not remembered yet.
+    """
     out = paths.current().output
-    existing = sorted(p for p in out.glob(f"*_file_{name}") if p.is_dir())
-    return existing[-1] if existing else out / f"{time.strftime('%Y-%m-%d')}_file_{name}"
+    record = data_dir(file_id) / "output.json"
+    mine = (read_json(record) or {}).get("folder")
+    if mine and (out / mine).is_dir():
+        return out / mine
+    taken = {
+        (read_json(f) or {}).get("folder")
+        for f in data_dir(file_id).parent.glob("*/output.json")
+        if f != record
+    }
+    unclaimed = sorted(p for p in out.glob(f"*_file_{name}") if p.is_dir() and p.name not in taken)
+    if seen and unclaimed:
+        folder = unclaimed[-1]
+    else:
+        base = f"{time.strftime('%Y-%m-%d')}_file_{name}"
+        numbered = (out / (base if n == 1 else f"{base}_{n}") for n in itertools.count(1))
+        folder = next(p for p in numbered if not p.exists())
+    write_json(record, {"folder": folder.name})
+    return folder
 
 
 def burn(video: Path, ass: str, info: dict, out: Path, work: Path, cfg: dict, progress=None) -> None:
@@ -128,6 +149,7 @@ def process_file(video: Path, file_id: str, cfg: dict) -> Path:
 
     tr_file = d / "transcript.json"
     tr = read_json(tr_file)
+    seen = tr is not None
     if tr is not None and tr.get("source") == _stamp(video):
         em.stage("audio", "skip")
         em.stage("transcribe", "skip")
@@ -152,7 +174,7 @@ def process_file(video: Path, file_id: str, cfg: dict) -> Path:
     em.check_cancel()
 
     name = file_name(video.stem)
-    out_dir = output_dir(name)
+    out_dir = output_dir(name, file_id, seen)
     clean_dir = out_dir / "ohne_musik"
     clean_dir.mkdir(parents=True, exist_ok=True)
     out = clean_dir / f"{name}.mp4"
