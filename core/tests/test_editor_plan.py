@@ -7,6 +7,7 @@ import jsonschema
 
 from vod2clips_core import cuts, editor_plan, facecam
 from vod2clips_core.main import _video_key
+from vod2clips_core.util import read_json, write_json
 
 SCHEMA = json.loads(
     (Path(__file__).resolve().parents[2] / "protocol" / "v1" / "selection.schema.json").read_text("utf-8")
@@ -71,3 +72,17 @@ def test_store_keeps_edits_made_during_the_render(tmp_path, monkeypatch):
 def test_the_plan_does_not_change_the_render():
     planned = {**CLIP, "pause_cuts": [[110.0, 112.0]], "layout_plan": [{"start": 100.0}]}
     assert _video_key(planned, {}) == _video_key(CLIP, {})
+
+
+def test_planned_cuts_do_not_undo_edits_saved_meanwhile(tmp_path):
+    f = tmp_path / "selection.json"
+    read = [{"start": 0.0, "end": 9.0, "title": t} for t in ("a", "b", "c")]
+    planned = [{**c, "cut_seconds": 7.0, "pause_cuts": [(1.0, 3.0)]} for c in read]
+    # The app: a new title for the first clip, another end for the second
+    saved = [{**read[0], "title": "new"}, {**read[1], "end": 8.0, "cut_seconds": None}, read[2]]
+    write_json(f, saved)
+    editor_plan.store_cuts(f, planned)
+    first, second, third = read_json(f)
+    assert (first["title"], first["cut_seconds"], first["pause_cuts"]) == ("new", 7.0, [[1.0, 3.0]])
+    assert second == saved[1]
+    assert (third["cut_seconds"], third["pause_cuts"]) == (7.0, [[1.0, 3.0]])

@@ -89,6 +89,22 @@ def store(
         log.exception("The plan of clip %d could not be stored for the editor", index)
 
 
+def store_cuts(sel_file: Path, clips: Sequence[dict]) -> None:
+    """Write the planned cuts of ``clips`` before the render.
+
+    The file is read again, since the app may have saved edits since the run read it. A clip whose
+    times were changed meanwhile keeps what the app saved.
+    """
+    times = ("start", "end", "removed", "segments", "cuts_decided")
+    with _LOCK:
+        saved = read_json(sel_file) or []
+        for clip, c in zip(saved, clips, strict=False):
+            if all((clip.get(k) or None) == (c.get(k) or None) for k in times):
+                clip["cut_seconds"] = c["cut_seconds"]
+                put(clip, {"pause_cuts": c.get("pause_cuts")})
+        write_json(sel_file, saved)
+
+
 def put(clip: dict, fields: dict) -> None:
     """Set the fields of the clip; an empty one is left out."""
     for key, value in fields.items():
