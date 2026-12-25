@@ -11,6 +11,7 @@
     reviewApi,
     vodsApi,
     type ReviewClip,
+    type ReviewWord,
     type TwitchMoment,
     type Vod,
   } from '../api';
@@ -28,6 +29,9 @@
   /** Drafts of the time fields and subtitle texts, so typing is not reformatted. */
   let times = $state<{ start: string; end: string }[]>([]);
   let texts = $state<string[]>([]);
+  /** The subtitle words as loaded. The text is compared with these and not with what was typed so
+   * far, or a word deleted and typed again would lose its time. */
+  let loadedWords: ReviewWord[][] = [];
   /** Clips (0-based) changed since they were loaded or saved. */
   const changed = new SvelteSet<number>();
   /** Those changed since the view was opened, saved or not: a finished VOD can render them again. */
@@ -115,6 +119,7 @@
     clips = next;
     times = next.map((c) => ({ start: formatTime(c.start), end: formatTime(c.end) }));
     texts = next.map((c) => wordsText(c.words));
+    loadedWords = next.map((c) => c.words);
     changed.clear();
     dropDuplicates();
   }
@@ -182,7 +187,7 @@
     const clip = clips[i];
     if (!clip) return;
     texts[i] = value;
-    clip.words = retext(clip.words, value, clip.start, clip.end);
+    clip.words = retext(loadedWords[i] ?? [], value, clip.start, clip.end);
     clip.words_edited = true;
     touch(i);
   }
