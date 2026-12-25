@@ -280,7 +280,7 @@ def export_clip(
         "pieces": piece_offsets(pieces, vdur) if pieces else None,
         "music": music,
         "sfx": sfx,
-        "hook": _hook_items(clip, segments, cfg),
+        "hook": _hook_items(clip, segments, cfg) if cfg.get("title_overlay", {}).get("enabled", True) else [],
         "style": _style(cfg, clip),
         "subs": _subtitle_chunks(words, clip, cfg) if cfg["subtitles"].get("enabled", True) else [],
     }

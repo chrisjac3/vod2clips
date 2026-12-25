@@ -93,3 +93,15 @@ def test_the_hook_keeps_its_times_in_the_package(cfg, tmp_paths):
     segs = [{"start": 0.0, "end": 10.0, "layout": "blur", "params": {}}]
     items = resolve_export._hook_items({"hook": "Hi", "hook_start": 1, "hook_end": 3}, segs, cfg)
     assert [(i["start"], i["end"]) for i in items] == [(1.0, 3.0)]
+
+
+def test_a_hook_that_is_switched_off_is_not_in_the_package(cfg, tmp_paths, tmp_path, monkeypatch):
+    """#432: as in the rendered clip and the Premiere timeline."""
+    monkeypatch.setattr(resolve_export.render, "render_clip", lambda *_, **__: None)
+    monkeypatch.setattr(resolve_export, "_probe", lambda _: (60, 10.0))
+    clip = {"start": 0.0, "end": 10.0, "overlay": "MY HOOK"}
+    segs = [{"start": 0.0, "end": 10.0, "layout": "blur", "params": {}}]
+    for on in (True, False):
+        own = {**cfg, "title_overlay": {**cfg.get("title_overlay", {}), "enabled": on}}
+        pkg = resolve_export.export_clip(tmp_path / "v.mp4", clip, [], segs, tmp_path / "pkg", tmp_path, own)
+        assert ("MY HOOK" in (pkg / "clip.lua").read_text(encoding="utf-8")) is on
