@@ -112,6 +112,14 @@ fn vod_crud_keeps_status_across_metadata_updates() {
         (vod.title.as_str(), vod.status, vod.out_dir.as_deref()),
         ("renamed", VodStatus::Done, Some("C:/out/2"))
     );
+    // Without a login Twitch does not always say when a VOD started
+    db.upsert_vod("2", "chan", "renamed", None, None, T0 + 2)
+        .unwrap();
+    let vod = db.vod("2").unwrap().unwrap();
+    assert_eq!(
+        (vod.created_at, vod.duration_s),
+        (Some(T0 - 86_400_000), Some(3600))
+    );
     assert_eq!(vod.updated_at, T0 + 2);
 
     let ids: Vec<_> = db.vods("chan").unwrap().into_iter().map(|v| v.id).collect();

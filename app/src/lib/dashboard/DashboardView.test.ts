@@ -114,11 +114,10 @@ describe('dashboard', () => {
   it('processes all open VODs, oldest first and without live ones', async () => {
     const user = userEvent.setup();
     let queued: unknown;
-    queue.live = ['3'];
-    commands.set('vods_list', () => ({
+    commands.set('vods_refresh', () => ({
       channel: 'examplechannel',
-      source: 'db',
-      live: [],
+      source: 'core',
+      live: ['3'],
       vods: ['3', '2', '1'].map((id) => ({
         id,
         title: `Stream ${id}`,

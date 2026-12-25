@@ -48,15 +48,16 @@
     }
   }
 
-  async function loadVods() {
-    const list = await vodsApi.list();
-    queue.learnTitles(list.vods);
-    return list.vods;
-  }
-
+  /** Twitch is asked which VODs are still live before the open ones are queued. */
+  let starting = $state(false);
   const processOpen = () =>
     act(async () => {
-      notice = t('vods.queued_n', { n: await queue.processOpen(await loadVods()) });
+      starting = true;
+      try {
+        notice = t('vods.queued_n', { n: await queue.processOpen() });
+      } finally {
+        starting = false;
+      }
     });
 
   const numbers = $derived(new Intl.NumberFormat(i18n.locale, { notation: 'compact' }));
@@ -83,7 +84,10 @@
   onMount(() => {
     void queue.start();
     // Titles for the running VOD; without a channel yet there is nothing to show.
-    loadVods().catch(() => undefined);
+    vodsApi
+      .list()
+      .then((list) => queue.learnTitles(list.vods))
+      .catch(() => undefined);
     setupApi
       .settingsLoad()
       .then((s) => {
@@ -166,7 +170,7 @@
       <button
         type="button"
         class="btn-primary"
-        disabled={jobs.state.state === 'paused'}
+        disabled={starting || jobs.state.state === 'paused'}
         onclick={processOpen}
       >
         {t('vods.process_open')}

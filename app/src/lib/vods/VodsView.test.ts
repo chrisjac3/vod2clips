@@ -245,11 +245,43 @@ describe('VODs view', () => {
     commands.set('vods_refresh', () => {
       throw "Twitch channel 'examplechannel' not found";
     });
+    const old = Date.now() - 3 * 86_400_000;
+    let vods = [
+      // Without an answer from Twitch, these two could still be live (#414)
+      vod('5', 'open', { created_at: null }),
+      vod('4', 'open', { created_at: Date.now() - 3_600_000 }),
+      vod('3', 'open', { created_at: old }),
+      vod('2', 'error', { created_at: old }),
+    ];
+    commands.set('vods_list', () => ({ channel: 'x', vods, live: [], source: 'db' }));
     render(App);
     expect(await screen.findByRole('alert')).toHaveTextContent('not found');
-    await user.click(screen.getByRole('button', { name: 'Process all open' }));
+    const process = screen.getByRole('button', { name: 'Process all open' });
+    await user.click(process);
     expect(await screen.findByText('Queued: 2')).toBeInTheDocument();
     expect(queued).toEqual({ vodIds: ['2', '3'], reselect: false });
+
+    // Nothing left that is surely finished: the reason is shown instead of "Queued: 0"
+    vods = vods.slice(0, 2);
+    queued = undefined;
+    await user.click(process);
+    expect(await screen.findByRole('alert')).toHaveTextContent('not found');
+    expect(queued).toBeUndefined();
+  });
+
+  it('asks Twitch for live VODs again before processing all open ones (#414)', async () => {
+    const user = userEvent.setup();
+    let queued: unknown;
+    commands.set('jobs_enqueue', (args) => {
+      queued = args;
+      return idle;
+    });
+    queue.refreshed = true; // earlier in this session, when no stream was running
+    render(App);
+    expect((await rows())[0]).not.toHaveTextContent('Live');
+    await user.click(screen.getByRole('button', { name: 'Process all open' }));
+    await waitFor(() => expect(queued).toEqual({ vodIds: ['2'], reselect: false }));
+    expect((await rows())[0]).toHaveTextContent('Live');
   });
 });
 

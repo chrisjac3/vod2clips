@@ -1,6 +1,6 @@
 // The tray icon (#29): its texts follow the UI language and its tooltip and actions follow the
 // queue. The backend only shows what this sends.
-import { onTrayProcess, trayApi, vodsApi, type TrayUpdate } from './api';
+import { onTrayProcess, trayApi, type TrayUpdate } from './api';
 import { t } from './i18n/index.svelte';
 import { queue } from './vods/queue.svelte';
 
@@ -39,10 +39,7 @@ let listening: Promise<unknown> | null = null;
 /** Handle the tray's "process open VODs" (once). */
 export function listenToTray(): Promise<unknown> {
   listening ??= onTrayProcess(() => {
-    void vodsApi
-      .list()
-      .then((list) => queue.processOpen(list.vods))
-      .catch(() => {});
+    queue.processOpen().catch(() => {});
   });
   return listening;
 }

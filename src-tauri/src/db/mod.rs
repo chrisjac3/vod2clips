@@ -269,7 +269,8 @@ impl Db {
             .pragma_query_value(None, "user_version", |r| r.get(0))?)
     }
 
-    /// Insert a VOD or update its metadata; status, error and output folder are kept.
+    /// Insert a VOD or update its metadata; status, error and output folder are kept, and a known
+    /// start or duration when it is not reported this time.
     ///
     /// # Errors
     /// SQLite errors.
@@ -285,8 +286,9 @@ impl Db {
         self.conn.execute(
             "INSERT INTO vods (id, channel, title, created_at, duration_s, updated_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-             ON CONFLICT (id) DO UPDATE SET channel = ?2, title = ?3, created_at = ?4,
-                 duration_s = ?5, updated_at = ?6",
+             ON CONFLICT (id) DO UPDATE SET channel = ?2, title = ?3,
+                 created_at = COALESCE(?4, created_at), duration_s = COALESCE(?5, duration_s),
+                 updated_at = ?6",
             params![id, channel, title, created_at, duration_s, now],
         )?;
         Ok(())
