@@ -18,6 +18,7 @@
   import { errorText, twitchClipId, twitchClipsApi, type TwitchClip } from '../api';
   import { i18n, t } from '../i18n/index.svelte';
   import { nav } from '../nav.svelte';
+  import { failureText } from './failure';
   import QueueBar from './QueueBar.svelte';
   import { queue } from './queue.svelte';
   import { Selection } from './selection';
@@ -235,7 +236,9 @@
             <td class="text-fg py-2 pr-4">
               <p class="truncate" title={clip.title}>{clip.title || clip.slug}</p>
               {#if clip.status === 'error' && clip.error}
-                <p class="text-danger truncate text-xs" title={clip.error}>{clip.error}</p>
+                <p class="text-danger truncate text-xs" title={clip.error}>
+                  {failureText(clip.error)}
+                </p>
               {/if}
             </td>
             <td class="text-fg-muted py-2 pr-4 whitespace-nowrap">

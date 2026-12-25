@@ -99,7 +99,7 @@ describe('Twitch clips tab', () => {
     expect(first).toHaveTextContent('30 s');
     expect(first).toHaveTextContent('Open');
     expect(second).toHaveTextContent('Done');
-    expect(third).toHaveTextContent('clip_failed: gone');
+    expect(third).toHaveTextContent('gone');
     expect(screen.getByRole('tab', { name: 'Twitch clips' })).toHaveAttribute(
       'aria-selected',
       'true',

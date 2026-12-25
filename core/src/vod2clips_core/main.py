@@ -43,7 +43,7 @@ from . import (
     viewer_clips,
 )
 from .ahead import Ahead
-from .util import hms, load_config, log, read_json, setup_logging, write_json
+from .util import failure_text, hms, load_config, log, read_json, setup_logging, write_json
 
 
 def state_file() -> Path:
@@ -444,7 +444,7 @@ def _run_clip(slug: str, title: str, cfg: dict, ai: bool = False) -> tuple[int, 
         return EXIT_CANCELLED, "cancelled"
     except Exception as e:  # noqa: BLE001
         log.exception("Twitch clip %s failed", slug)
-        em.error("clip_failed", str(e)[:500], retryable=True)
+        em.error("clip_failed", failure_text(e), retryable=True)
         return 1, "Twitch clip failed"
     finally:
         em.clip = None
@@ -470,7 +470,7 @@ def _run_file(path: Path, file_id: str, cfg: dict) -> tuple[int, str]:
         return EXIT_CANCELLED, "cancelled"
     except Exception as e:  # noqa: BLE001
         log.exception("Subtitles for %s failed", path.name)
-        em.error("clip_failed", str(e)[:500], retryable=True)
+        em.error("clip_failed", failure_text(e), retryable=True)
         return 1, "subtitles failed"
     finally:
         em.vod = None
@@ -903,7 +903,7 @@ def _run(args: argparse.Namespace, cfg: dict) -> tuple[int, str]:
             break
         except Exception as e:  # noqa: BLE001
             log.exception("VOD %s failed", vid)
-            em.error("vod_failed", str(e)[:500], retryable=True)
+            em.error("vod_failed", failure_text(e), retryable=True)
             failed += 1
         finally:
             em.vod = None

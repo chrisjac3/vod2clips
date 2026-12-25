@@ -4,6 +4,7 @@
   import { errorText, vodsApi, type JobsSnapshot, type Vod, type VodList } from '../api';
   import { i18n, t } from '../i18n/index.svelte';
   import { nav } from '../nav.svelte';
+  import { failureText } from './failure';
   import { queue } from './queue.svelte';
   import QueueBar from './QueueBar.svelte';
   import TwitchClipsView from './TwitchClipsView.svelte';
@@ -253,7 +254,9 @@
                 <td class="text-fg py-2 pr-4">
                   <p class="truncate" title={vod.title}>{vod.title || vod.id}</p>
                   {#if vod.status === 'error' && vod.error}
-                    <p class="text-danger truncate text-xs" title={vod.error}>{vod.error}</p>
+                    <p class="text-danger truncate text-xs" title={vod.error}>
+                      {failureText(vod.error)}
+                    </p>
                   {/if}
                 </td>
                 <td class="text-fg-muted py-2 pr-4 whitespace-nowrap">

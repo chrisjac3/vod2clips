@@ -7,6 +7,7 @@
 
   import { clipsApi, errorText, vodsApi, type ClipItem, type Editor } from '../api';
   import { t } from '../i18n/index.svelte';
+  import { failureText } from '../vods/failure';
   import { queue } from '../vods/queue.svelte';
   import TikTokSend from './TikTokSend.svelte';
   import EditorWorkspace from './EditorWorkspace.svelte';
@@ -43,7 +44,7 @@
       const failed = changes.find((c) => c.ai_cut && c.vod_id === clip.vod_id && c.error);
       if (!failed) return;
       notice = '';
-      error = t('clips.ai.failed', { error: failed.error ?? '' });
+      error = t('clips.ai.failed', { error: failureText(failed.error ?? '') });
     });
   });
 
