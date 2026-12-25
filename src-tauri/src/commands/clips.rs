@@ -125,8 +125,10 @@ pub struct ClipRef {
 }
 
 /// Delete a clip's videos and Resolve package for good (#329, no recycle bin by the maintainer's
-/// choice). Only paths inside `output` are touched; returns whether every file is gone.
+/// choice). Only paths inside `output` are touched; returns whether every file is gone. An error
+/// when `output` itself cannot be reached: its files then only look gone.
 fn delete_files(clip: &Clip, output: &Path) -> std::io::Result<bool> {
+    std::fs::read_dir(output)?;
     let mut all_gone = true;
     let package = resolve_dir(clip);
     let files = [&clip.clean_file, &clip.music_file].map(|f| f.as_ref().map(PathBuf::from));

@@ -226,4 +226,9 @@ fn deleting_a_clip_removes_its_videos_and_package_only_inside_the_output() {
     std::fs::write(&outside, b"x").unwrap();
     assert!(!delete_files(&clip_with(Some(outside.clone()), None), &out).unwrap());
     assert!(outside.exists(), "never deletes outside the output folder");
+
+    // The drive with the output folder is not connected: the files are not gone, only out of reach
+    let away = tmp.path().join("unplugged");
+    let lost = clip_with(Some(away.join("vod/ohne_musik/01_a.mp4")), None);
+    assert!(delete_files(&lost, &away).is_err());
 }
