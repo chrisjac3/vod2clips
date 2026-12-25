@@ -17,6 +17,9 @@ const MAIN_WINDOW: &str = "main";
 const AUTOSTART_INTERVAL: Duration = Duration::from_hours(24);
 /// At login the network is often not there yet; waiting a day would skip the check.
 const AUTOSTART_RETRY: Duration = Duration::from_mins(10);
+/// A run caught up right after sleep starts before the network is back.
+const TASK_TRIES: u32 = 5;
+const TASK_RETRY: Duration = Duration::from_mins(1);
 const IDLE_POLL: Duration = Duration::from_secs(5);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -70,6 +73,22 @@ pub async fn check(app: &AppHandle) -> Result<usize, String> {
     Ok(n)
 }
 
+/// The first success of `run`, or its last error after `tries` attempts with a `pause` in between.
+async fn retried<T, F: Future<Output = Result<T, String>>>(
+    tries: u32,
+    pause: Duration,
+    mut run: impl FnMut() -> F,
+) -> Result<T, String> {
+    for _ in 1..tries {
+        match run().await {
+            Ok(done) => return Ok(done),
+            Err(e) => tracing::warn!("daily check failed, trying again soon: {e}"),
+        }
+        tokio::time::sleep(pause).await;
+    }
+    run().await
+}
+
 fn is_done(state: &QueueState, pending: usize) -> bool {
     match state {
         QueueState::Idle => pending == 0,
@@ -106,14 +125,33 @@ const fn until_next(checked: bool) -> Duration {
     }
 }
 
+/// Set the scheduled task up again if an earlier version left it with other settings (#435).
+fn renew_task() {
+    let (Some(settings), Ok(exe)) = (crate::commands::app_settings(), std::env::current_exe())
+    else {
+        return;
+    };
+    let platform = crate::platform::current();
+    let (mode, time) = (settings.daily_check, &settings.daily_check_time);
+    if let Err(e) = crate::schedule::renew(platform.as_ref(), mode, time, &exe) {
+        tracing::warn!("the scheduled daily check could not be renewed: {e}");
+    }
+}
+
 /// What to do right after start (the window starts hidden).
 pub fn on_start(app: &AppHandle, start: Start) {
     match start {
-        Start::Normal => crate::tray::show_main(app),
+        Start::Normal => {
+            crate::tray::show_main(app);
+            // Not from a development build: the task would start that one from then on
+            if !cfg!(debug_assertions) {
+                std::thread::spawn(renew_task);
+            }
+        }
         Start::Check => {
             let app = app.clone();
             tauri::async_runtime::spawn(async move {
-                if let Err(e) = check(&app).await {
+                if let Err(e) = retried(TASK_TRIES, TASK_RETRY, || check(&app)).await {
                     tracing::warn!("daily check failed: {e}");
                 }
                 wait_until_done(&app).await;
@@ -149,7 +187,7 @@ pub fn on_second_start(app: &AppHandle, args: &[String]) {
         Start::Check => {
             let app = app.clone();
             tauri::async_runtime::spawn(async move {
-                if let Err(e) = check(&app).await {
+                if let Err(e) = retried(TASK_TRIES, TASK_RETRY, || check(&app)).await {
                     tracing::warn!("daily check failed: {e}");
                 }
             });
@@ -195,6 +233,24 @@ mod tests {
     fn a_failed_check_after_login_is_tried_again_the_same_day() {
         assert_eq!(until_next(true), Duration::from_hours(24));
         assert!(until_next(false) <= Duration::from_mins(30));
+    }
+
+    #[tokio::test]
+    async fn a_scheduled_check_waits_for_the_network_but_not_forever() {
+        for (works_at, expected) in [(1, Ok(1)), (3, Ok(3)), (9, Err("offline 5".to_owned()))] {
+            let mut n = 0;
+            let result = retried(5, Duration::ZERO, || {
+                n += 1;
+                let result = if n >= works_at {
+                    Ok(n)
+                } else {
+                    Err(format!("offline {n}"))
+                };
+                std::future::ready(result)
+            })
+            .await;
+            assert_eq!(result, expected);
+        }
     }
 
     #[test]

@@ -7,7 +7,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use super::Launch;
+use super::{Launch, xml_escape};
 
 /// Prefix of every label: the app's bundle identifier.
 const LABEL_PREFIX: &str = "io.github.chrisjac3.vod2clips";
@@ -46,13 +46,6 @@ pub fn agent_file(agents: &Path, name: &str) -> PathBuf {
 #[must_use]
 pub fn agents_dir() -> Option<PathBuf> {
     Some(PathBuf::from(std::env::var_os("HOME")?).join("Library/LaunchAgents"))
-}
-
-fn xml_escape(text: &str) -> String {
-    text.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
 }
 
 /// The agent's property list.
