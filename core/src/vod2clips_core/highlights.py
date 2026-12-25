@@ -342,7 +342,7 @@ def normalize(
     for r in raw:
         try:
             s, e = parse_ts(r["start"]), parse_ts(r["end"])
-        except (KeyError, ValueError) as ex:
+        except (KeyError, TypeError, ValueError) as ex:
             log.warning("Clip dropped: %s", ex)
             continue
         s = max(0.0, _snap(s, words, "start") - 0.25)
@@ -361,7 +361,8 @@ def normalize(
             log.warning("Music '%s' not found, ignored", music)
             music = ""
         sfx = []
-        for item in (r.get("sfx") or [])[:max_sfx]:
+        effects = r.get("sfx")
+        for item in effects[:max_sfx] if isinstance(effects, list) else []:
             try:
                 t, name = parse_ts(item["time"]), str(item["file"]).strip()
             except (KeyError, TypeError, ValueError):
@@ -374,10 +375,10 @@ def normalize(
             {
                 "start": round(s, 2),
                 "end": round(e, 2),
-                "title": str(r.get("title", "clip"))[:80],
+                "title": str(r.get("title") or "clip")[:80],
                 "overlay": str(r.get("overlay") or r.get("hook") or "")[:60],
-                "caption": str(r.get("caption", "")),
-                "reason": str(r.get("reason", "")),
+                "caption": str(r.get("caption") or ""),
+                "reason": str(r.get("reason") or ""),
                 "music": music,
                 "music_path": str(mus[music]) if music else "",
                 "sfx_paths": sfx,

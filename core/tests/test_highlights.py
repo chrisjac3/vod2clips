@@ -109,6 +109,16 @@ def test_normalize_enforces_min_and_max_length(cfg, tmp_paths):
     assert lengths == [cfg["clip_min_seconds"], cfg["clip_max_seconds"]]
 
 
+def test_normalize_drops_malformed_entries_and_keeps_the_rest(cfg, tmp_paths):
+    raw = [
+        "a note",
+        {"start": None, "end": 50},
+        {"start": 100, "end": 130, "title": None, "caption": None, "reason": None, "sfx": {"time": 1}},
+    ]
+    (clip,) = highlights.normalize(raw, cfg, [], duration=3600, spans=[(0, 3600)])
+    assert (clip["title"], clip["caption"], clip["reason"], clip["sfx_paths"]) == ("clip", "", "", [])
+
+
 def test_fallback_takes_strongest_peaks_without_overlap(cfg):
     cands = [{"peak": 500, "score": 1.0}, {"peak": 510, "score": 3.0}, {"peak": 2000, "score": 2.0}]
     out = highlights.fallback(cands, cfg, duration=3600, count=3)
