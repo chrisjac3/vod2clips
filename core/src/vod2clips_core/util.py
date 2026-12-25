@@ -5,7 +5,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager, suppress
 from pathlib import Path
 
 from . import paths
@@ -149,6 +150,22 @@ def run_ffmpeg(cmd: list, duration: float, on_pct: Callable[[float], None], **kw
         if proc.wait() != 0:
             err.seek(0)
             raise RuntimeError(f"Command failed ({proc.returncode}): {cmd[0]}\n{err.read()[-2000:]}")
+
+
+@contextmanager
+def finished_video(out: Path) -> Iterator[Path]:
+    """The path to write ``out`` to; it gets its name when it is complete.
+
+    After an error or a cancel nothing stays behind: the folder holds the user's finished clips.
+    """
+    part = out.with_name(out.stem + ".part.mp4")
+    try:
+        yield part
+        part.replace(out)
+    except BaseException:
+        with suppress(OSError):
+            part.unlink(missing_ok=True)
+        raise
 
 
 def hms(sec: float) -> str:

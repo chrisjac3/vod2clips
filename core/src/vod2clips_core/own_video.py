@@ -14,7 +14,7 @@ from pathlib import Path
 
 from . import analyze, events, paths, platform, render, transcribe
 from .main import slug as file_name
-from .util import ffmpeg, ffprobe, log, read_json, run, run_ffmpeg, write_json
+from .util import ffmpeg, ffprobe, finished_video, log, read_json, run, run_ffmpeg, write_json
 
 ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 PREFIX = "file:"  # the job id in the app and the ``vod`` of this run's events
@@ -101,35 +101,34 @@ def burn(video: Path, ass: str, info: dict, out: Path, work: Path, cfg: dict, pr
     (work / "subs.ass").write_text(ass, encoding="utf-8")
     render.copy_fonts(work / "fonts", cfg)
     audio = ["-c:a", "copy"] if info["audio"] in _MP4_AUDIO else ["-c:a", "aac", "-b:a", "192k"]
-    tmp = out.with_name(out.stem + ".part.mp4")
-    cmd = [
-        ffmpeg(),
-        "-y",
-        "-v",
-        "error",
-        "-i",
-        video.resolve(),
-        "-vf",
-        "subtitles=subs.ass:fontsdir=fonts",
-        "-map",
-        "0:v:0",
-        "-map",
-        "0:a:0",
-        "-dn",
-        *render.video_codec(cfg.get("encoder", "auto")),
-        "-pix_fmt",
-        "yuv420p",
-        *audio,
-        "-movflags",
-        "+faststart",
-        tmp.resolve(),
-    ]
-    # Relative paths in the filter avoid escaping drive letters
-    if progress:
-        run_ffmpeg(cmd, info["duration"], progress, cwd=work)
-    else:
-        run(cmd, cwd=work)
-    tmp.replace(out)
+    with finished_video(out) as tmp:
+        cmd = [
+            ffmpeg(),
+            "-y",
+            "-v",
+            "error",
+            "-i",
+            video.resolve(),
+            "-vf",
+            "subtitles=subs.ass:fontsdir=fonts",
+            "-map",
+            "0:v:0",
+            "-map",
+            "0:a:0",
+            "-dn",
+            *render.video_codec(cfg.get("encoder", "auto")),
+            "-pix_fmt",
+            "yuv420p",
+            *audio,
+            "-movflags",
+            "+faststart",
+            tmp.resolve(),
+        ]
+        # Relative paths in the filter avoid escaping drive letters
+        if progress:
+            run_ffmpeg(cmd, info["duration"], progress, cwd=work)
+        else:
+            run(cmd, cwd=work)
 
 
 def _stamp(video: Path) -> dict:

@@ -3,6 +3,7 @@
 import json
 import shutil
 import subprocess
+import time
 
 import pytest
 
@@ -222,6 +223,8 @@ def test_the_ai_edit_needs_a_rendered_clip(tmp_path):
         main.rendered_files(clean, music, "02_neu.mp4")
     (clean / "02_alt.mp4").touch()
     (music / "03_x.mp4").touch()
+    time.sleep(0.05)
+    (clean / "02_mitte.part.mp4").touch()  # newer, but not finished
     assert main.rendered_files(clean, music, "02_neu.mp4") == [clean / "02_alt.mp4"]
 
 
