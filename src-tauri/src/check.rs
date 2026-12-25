@@ -106,10 +106,29 @@ const fn until_next(checked: bool) -> Duration {
     }
 }
 
+/// Set the scheduled task up again if an earlier version left it with other settings (#435).
+fn renew_task() {
+    let (Some(settings), Ok(exe)) = (crate::commands::app_settings(), std::env::current_exe())
+    else {
+        return;
+    };
+    let platform = crate::platform::current();
+    let (mode, time) = (settings.daily_check, &settings.daily_check_time);
+    if let Err(e) = crate::schedule::renew(platform.as_ref(), mode, time, &exe) {
+        tracing::warn!("the scheduled daily check could not be renewed: {e}");
+    }
+}
+
 /// What to do right after start (the window starts hidden).
 pub fn on_start(app: &AppHandle, start: Start) {
     match start {
-        Start::Normal => crate::tray::show_main(app),
+        Start::Normal => {
+            crate::tray::show_main(app);
+            // Not from a development build: the task would start that one from then on
+            if !cfg!(debug_assertions) {
+                std::thread::spawn(renew_task);
+            }
+        }
         Start::Check => {
             let app = app.clone();
             tauri::async_runtime::spawn(async move {

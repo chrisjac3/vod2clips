@@ -10,6 +10,7 @@ use crate::platform::{self, Guard, ProcessGroup, ensure_not_legacy};
 struct FakeScheduler {
     tasks: Mutex<BTreeMap<String, (String, u8, u8)>>,
     autostart: Mutex<BTreeMap<String, String>>,
+    outdated: bool,
 }
 
 impl FakeScheduler {
@@ -52,6 +53,9 @@ impl Platform for FakeScheduler {
     }
     fn scheduled_task_exists(&self, name: &str) -> bool {
         self.tasks.lock().unwrap().contains_key(name)
+    }
+    fn daily_task_outdated(&self, name: &str) -> bool {
+        self.outdated && self.scheduled_task_exists(name)
     }
     fn create_daily_task(
         &self,
@@ -141,6 +145,36 @@ fn every_mode_round_trips_and_the_original_task_stays() {
         legacy,
         "the original task is unchanged"
     );
+}
+
+#[test]
+fn only_an_outdated_task_that_is_in_use_is_renewed() {
+    let exe = Path::new(EXE);
+    for (outdated, mode, renewed) in [
+        (true, DailyCheck::Task, true),
+        (false, DailyCheck::Task, false),
+        (true, DailyCheck::Off, false),
+    ] {
+        let os = FakeScheduler {
+            outdated,
+            ..FakeScheduler::with_legacy_task()
+        };
+        let old = ("old".to_owned(), 5, 0);
+        os.tasks
+            .lock()
+            .unwrap()
+            .insert(TASK_NAME.into(), old.clone());
+        renew(&os, mode, "06:30", exe).unwrap();
+        assert_eq!(os.tasks()[TASK_NAME] != old, renewed);
+        assert_eq!(os.tasks()[LEGACY_TASK].0, "old.ps1");
+    }
+    // Removed by the user in the Task Scheduler: it stays away
+    let os = FakeScheduler {
+        outdated: true,
+        ..FakeScheduler::default()
+    };
+    renew(&os, DailyCheck::Task, "06:30", exe).unwrap();
+    assert!(!os.scheduled_task_exists(TASK_NAME));
 }
 
 #[test]

@@ -20,7 +20,9 @@ use windows::Win32::System::Power::{ES_CONTINUOUS, ES_SYSTEM_REQUIRED, SetThread
 use windows::Win32::System::SystemInformation::GetSystemDirectoryW;
 use windows::Win32::System::Threading::{OpenThread, ResumeThread, THREAD_SUSPEND_RESUME};
 
-use super::{Editor, Guard, Launch, Platform, ProcessGroup, ensure_not_legacy, newest_premiere};
+use super::{
+    Editor, Guard, Launch, Platform, ProcessGroup, ensure_not_legacy, newest_premiere, xml_escape,
+};
 
 const CREATE_SUSPENDED: u32 = 0x0000_0004;
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -66,6 +68,53 @@ fn system_tool(program: &str, args: &[&str]) -> io::Result<String> {
             stderr.trim().lines().last().unwrap_or(stdout.trim())
         )))
     }
+}
+
+/// In every task the app creates; those from before #435 lack it.
+const TASK_DESCRIPTION: &str = "VOD2Clips looks for new VODs once a day.";
+
+/// The first time after `now` that is `hour:minute`, as a task's local start time.
+fn first_run(now: chrono::NaiveDateTime, hour: u8, minute: u8) -> String {
+    let time = chrono::NaiveTime::from_hms_opt(hour.into(), minute.into(), 0).unwrap_or_default();
+    let day = if now.time() < time {
+        now.date()
+    } else {
+        now.date() + chrono::Days::new(1)
+    };
+    day.and_time(time).format("%Y-%m-%dT%H:%M:%S").to_string()
+}
+
+/// A daily task as the Task Scheduler stores it: also on battery, and caught up when the computer
+/// was off or asleep. It belongs to the current user and runs only while that user is logged in,
+/// which is also where the Claude Code login lives.
+fn task_xml(launch: &Launch, start: &str) -> String {
+    let program = xml_escape(&launch.program.to_string_lossy());
+    let args = xml_escape(&launch.args.join(" "));
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo><Description>{TASK_DESCRIPTION}</Description></RegistrationInfo>
+  <Triggers>
+    <CalendarTrigger>
+      <StartBoundary>{start}</StartBoundary>
+      <ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay>
+    </CalendarTrigger>
+  </Triggers>
+  <Principals>
+    <Principal id="Author"><LogonType>InteractiveToken</LogonType></Principal>
+  </Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <StartWhenAvailable>true</StartWhenAvailable>
+  </Settings>
+  <Actions Context="Author">
+    <Exec><Command>{program}</Command><Arguments>{args}</Arguments></Exec>
+  </Actions>
+</Task>
+"#
+    )
 }
 
 /// The value of `name` in `reg query` output (`    name    REG_SZ    value`).
@@ -279,26 +328,29 @@ impl Platform for Windows {
         minute: u8,
     ) -> io::Result<()> {
         ensure_not_legacy(name)?;
-        let time = format!("{hour:02}:{minute:02}");
-        // No /ru: the task belongs to the current user. /it: it runs only while that user is
-        // logged in, which is also where the Claude Code login lives.
-        system_tool(
+        let xml = task_xml(
+            launch,
+            &first_run(chrono::Local::now().naive_local(), hour, minute),
+        );
+        // schtasks has no arguments for the battery and for missed runs, only this file
+        let file = std::env::temp_dir().join(format!("{name} {}.xml", std::process::id()));
+        let utf16: Vec<u8> = std::iter::once(0xFEFF)
+            .chain(xml.encode_utf16())
+            .flat_map(u16::to_le_bytes)
+            .collect();
+        std::fs::write(&file, utf16)?;
+        let path = file.to_string_lossy();
+        let created = system_tool(
             "schtasks.exe",
-            &[
-                "/create",
-                "/tn",
-                name,
-                "/tr",
-                &launch.command_line(),
-                "/sc",
-                "daily",
-                "/st",
-                &time,
-                "/it",
-                "/f",
-            ],
-        )
-        .map(drop)
+            &["/create", "/tn", name, "/xml", &path, "/f"],
+        );
+        let _ = std::fs::remove_file(&file);
+        created.map(drop)
+    }
+
+    fn daily_task_outdated(&self, name: &str) -> bool {
+        system_tool("schtasks.exe", &["/query", "/tn", name, "/xml"])
+            .is_ok_and(|xml| !xml.contains(TASK_DESCRIPTION))
     }
 
     fn delete_task(&self, name: &str) -> io::Result<()> {
@@ -455,6 +507,19 @@ mod tests {
         assert!(!w.scheduled_task_exists(&name));
         w.create_daily_task(&name, &launch(), 6, 30).unwrap();
         assert!(w.scheduled_task_exists(&name));
+        assert!(!w.daily_task_outdated(&name));
+        let xml = system_tool("schtasks.exe", &["/query", "/tn", &name, "/xml"]).unwrap();
+        for setting in [
+            "<DisallowStartIfOnBatteries>false<",
+            "<StopIfGoingOnBatteries>false<",
+            "<StartWhenAvailable>true<",
+            "<LogonType>InteractiveToken<",
+            "T06:30:00<",
+            r"<Command>C:\Windows\System32\cmd.exe<",
+            "<Arguments>/c exit<",
+        ] {
+            assert!(xml.contains(setting), "{setting} is missing in {xml}");
+        }
         // Creating again replaces it.
         w.create_daily_task(&name, &launch(), 7, 0).unwrap();
         w.delete_task(&name).unwrap();
@@ -464,6 +529,27 @@ mod tests {
         assert!(w.create_daily_task(LEGACY_TASK, &launch(), 6, 0).is_err());
         assert!(w.delete_task(LEGACY_TASK).is_err());
         assert_eq!(legacy_task_xml(), before, "the original task is unchanged");
+    }
+
+    #[test]
+    fn the_first_run_is_the_next_time_of_day() {
+        let now = chrono::NaiveDate::from_ymd_opt(2026, 12, 31)
+            .unwrap()
+            .and_hms_opt(6, 0, 0)
+            .unwrap();
+        assert_eq!(first_run(now, 6, 30), "2026-12-31T06:30:00");
+        // Not now: a start that is over already could count as missed and run at once
+        assert_eq!(first_run(now, 6, 0), "2027-01-01T06:00:00");
+    }
+
+    #[test]
+    fn a_path_with_special_characters_stays_valid_xml() {
+        let launch = Launch {
+            program: PathBuf::from(r"C:\Tom & Jörg\VOD2Clips.exe"),
+            args: vec!["--check".into()],
+        };
+        let xml = task_xml(&launch, "2026-12-31T06:30:00");
+        assert!(xml.contains(r"<Command>C:\Tom &amp; Jörg\VOD2Clips.exe</Command>"));
     }
 
     #[test]
