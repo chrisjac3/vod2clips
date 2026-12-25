@@ -1,6 +1,8 @@
 """The logo (#221): the original full-frame overlay unchanged, any image placed freely."""
 
 import re
+import time
+from concurrent.futures import ThreadPoolExecutor
 
 from PIL import Image
 
@@ -116,3 +118,21 @@ def test_no_name_logo_without_a_name_or_with_an_unknown_style(cfg, tmp_paths):
     odd = {**cfg, "channel": "x", "overlay": {**base, "name_style": "neon"}}
     assert logo_mod.load(odd) is None
     assert logo_mod.channel_name({"channel": " login ", "prompt": {"channel_name": ""}}) == "login"
+
+
+def test_clips_rendering_at_once_never_read_a_half_written_name(cfg, tmp_paths, monkeypatch):
+    class Slow:
+        def save(self, path):
+            path.write_bytes(b"half")
+            time.sleep(0.2)
+            Image.new("RGBA", (40, 20), (255, 255, 255, 255)).save(path)
+
+    monkeypatch.setattr(logo_mod, "draw_name", lambda *_: Slow())
+    named = _with(cfg, source="name")
+
+    def read(late):
+        time.sleep(late)
+        return Image.open(logo_mod.name_png(named)).size
+
+    with ThreadPoolExecutor(3) as pool:
+        assert list(pool.map(read, (0, 0.05, 0.1))) == [(40, 20)] * 3

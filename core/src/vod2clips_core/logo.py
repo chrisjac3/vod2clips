@@ -10,6 +10,7 @@ hook's font; there is no image file then.
 """
 
 import hashlib
+import threading
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -23,6 +24,7 @@ NAME_SIZE = 80
 NAME_STROKE = 8
 NAME_PAD = (32, 14)
 NAME_SHADOW = 5
+_DRAWING = threading.Lock()  # clips render in parallel and share the file
 
 
 def channel_name(cfg: dict) -> str:
@@ -68,9 +70,12 @@ def name_png(cfg: dict) -> Path | None:
     font_file = title_font_file(cfg.get("title_overlay", {}))
     key = hashlib.sha1(f"{name}\0{style}\0{font_file}".encode()).hexdigest()[:12]
     path = paths.current().data / "logo" / f"name-{style}-{key}.png"
-    if not path.exists():
-        path.parent.mkdir(parents=True, exist_ok=True)
-        draw_name(name, style, font_file).save(path)
+    with _DRAWING:
+        if not path.exists():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            part = path.with_suffix(".part.png")  # an interrupted write leaves no broken logo
+            draw_name(name, style, font_file).save(part)
+            part.replace(path)
     return path
 
 
