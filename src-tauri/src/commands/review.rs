@@ -327,6 +327,7 @@ async fn fetch_section(
         }
     }
     let part = file.with_extension("part.mp4");
+    let temp = review::section_temp(file);
     let mut cmd = tokio::process::Command::new(&downloader);
     cmd.arg("videodownload")
         .args(["--id", vod_id])
@@ -337,7 +338,7 @@ async fn fetch_section(
         .arg("--ffmpeg-path")
         .arg(&ffmpeg)
         .arg("--temp-path")
-        .arg(folder.join("tmp"))
+        .arg(&temp)
         .args(["--collision", "Overwrite"])
         .stdin(std::process::Stdio::null())
         .kill_on_drop(true);
@@ -346,7 +347,7 @@ async fn fetch_section(
         .output()
         .await
         .map_err(|e| format!("TwitchDownloaderCLI: {e}"))?;
-    let _ = std::fs::remove_dir_all(folder.join("tmp"));
+    let _ = std::fs::remove_dir_all(&temp);
     if !out.status.success() || !part.is_file() {
         let _ = std::fs::remove_file(&part);
         let err = String::from_utf8_lossy(&out.stderr);

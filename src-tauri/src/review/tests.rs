@@ -223,6 +223,11 @@ fn a_preview_plays_the_local_vod_or_a_section_around_the_clip() {
     );
     assert_eq!((p.start, p.end, p.fetch), (3.5, 13.0, Some((17, 33))));
     let early = preview(dir.path(), 1, 1.0, 5.0).unwrap();
+    assert_ne!(
+        section_temp(&p.file),
+        section_temp(&early.file),
+        "two downloads at a time do not share their parts"
+    );
     assert_eq!((early.start, early.fetch), (1.0, Some((0, 8))));
 
     std::fs::create_dir_all(dir.path().join("preview")).unwrap();

@@ -6,7 +6,7 @@
 //! files up when it renders. Subtitle words are stored in a clip only when they differ from
 //! the transcript and the review marks them as edited.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -588,6 +588,13 @@ mod tests;
 pub const PREVIEW_MARGIN: f64 = 3.0;
 /// Quality of a preview section: enough to judge the moment, quick to fetch.
 pub const PREVIEW_QUALITY: &str = "480p30";
+
+/// Where `TwitchDownloaderCLI` keeps the parts of the section `file`. Its own folder: the review
+/// downloads two previews at a time, and the parts are deleted after each (like #369 in the core).
+#[must_use]
+pub fn section_temp(file: &Path) -> PathBuf {
+    file.with_extension("tmp")
+}
 
 /// Where the preview of a clip plays from: `file`, from `start` to `end` seconds in that file.
 #[derive(Debug, Clone, PartialEq, Serialize)]
