@@ -179,21 +179,29 @@
   });
 
   // Files dropped onto the window go to the open tab.
+  let gone = false;
   let unlisten: (() => void) | undefined;
   onMount(async () => {
-    await load();
+    void load();
     try {
       const { getCurrentWebview } = await import('@tauri-apps/api/webview');
-      unlisten = await getCurrentWebview().onDragDropEvent((event) => {
+      if (gone) return;
+      const off = await getCurrentWebview().onDragDropEvent((event) => {
         const p = event.payload;
         dragging = p.type === 'enter' || p.type === 'over';
         if (p.type === 'drop') void add(p.paths);
       });
+      // Left meanwhile: files dropped on another view must not land in the assets
+      if (gone) off();
+      else unlisten = off;
     } catch {
       // not in the app (browser preview): no drag and drop
     }
   });
-  onDestroy(() => unlisten?.());
+  onDestroy(() => {
+    gone = true;
+    unlisten?.();
+  });
 </script>
 
 <div class="flex flex-col gap-4">
