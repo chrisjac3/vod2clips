@@ -11,12 +11,13 @@ const listeners = new Map<string, () => void>();
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn((cmd: string, args?: unknown) => {
     invoked.push([cmd, args]);
-    if (cmd === 'vods_list') {
+    if (cmd === 'vods_refresh') {
       return Promise.resolve({
         channel: 'c',
-        source: 'db',
-        live: [],
+        source: 'helix',
+        live: ['4'],
         vods: [
+          { id: '4', status: 'open' },
           { id: '3', status: 'open' },
           { id: '2', status: 'done' },
           { id: '1', status: 'error' },

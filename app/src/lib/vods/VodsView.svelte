@@ -25,13 +25,13 @@
   const jobs = $derived(queue.jobs);
   const allSelected = $derived(order.length > 0 && order.every((id) => selected.has(id)));
   const processable = $derived(queue.processable(vods));
+  /** Twitch is asked which VODs are still live before the open ones are queued. */
+  let starting = $state(false);
 
   function show(next: VodList) {
     list = next;
     selected = selection.keep(order);
-    queue.learnTitles(next.vods);
-    // Only a refresh from Twitch knows which VODs are live.
-    if (next.source !== 'db') queue.live = next.live;
+    queue.learn(next);
   }
 
   async function load() {
@@ -47,7 +47,6 @@
     error = '';
     try {
       show(await vodsApi.refresh());
-      queue.refreshed = true;
     } catch (e) {
       error = errorText(e);
     } finally {
@@ -76,10 +75,14 @@
 
   async function processOpen() {
     error = '';
+    starting = true;
     try {
-      notice = t('vods.queued_n', { n: await queue.processOpen(vods) });
+      notice = t('vods.queued_n', { n: await queue.processOpen() });
+      await load(); // Twitch may have named new VODs
     } catch (e) {
       error = errorText(e);
+    } finally {
+      starting = false;
     }
   }
 
@@ -179,7 +182,7 @@
           <button
             type="button"
             class="btn-primary"
-            disabled={processable.length === 0 || jobs.state.state === 'paused'}
+            disabled={processable.length === 0 || starting || jobs.state.state === 'paused'}
             onclick={processOpen}
           >
             {t('vods.process_open')}

@@ -10,6 +10,7 @@ import {
   type StageName,
   type Vod,
   type VodChange,
+  type VodList,
 } from '../api';
 import { RunSteps, type Step } from './steps';
 
@@ -22,6 +23,9 @@ export type Progress = {
   speed?: number | null | undefined;
   unit?: string | null | undefined;
 };
+
+/** Twitch ends a stream after 48 hours, so an older VOD cannot be live any more. */
+const LONGEST_STREAM_MS = 48 * 3_600_000;
 
 class QueueStore {
   #jobs = $state<JobsSnapshot>({ state: { state: 'idle' }, pending: [] });
@@ -166,9 +170,37 @@ class QueueStore {
       .reverse();
   }
 
-  /** Queue every processable VOD; returns how many. */
-  async processOpen(vods: readonly Vod[]): Promise<number> {
+  /** Take over a list of VODs: their titles and, if it comes from Twitch, which are live. */
+  learn(list: VodList) {
+    this.learnTitles(list.vods);
+    // Only a refresh from Twitch knows which VODs are live.
+    if (list.source !== 'db') {
+      this.live = list.live;
+      this.refreshed = true;
+    }
+  }
+
+  /**
+   * Queue every processable VOD; returns how many. Asks Twitch first which ones are still live:
+   * the core does not check that for a VOD it is told to process (#414). Without an answer, only
+   * VODs that are too old to be live are queued.
+   */
+  async processOpen(): Promise<number> {
+    let vods: Vod[];
+    let failure: unknown;
+    try {
+      const list = await vodsApi.refresh();
+      this.learn(list);
+      vods = list.vods;
+    } catch (e) {
+      failure = e;
+      const before = Date.now() - LONGEST_STREAM_MS;
+      vods = (await vodsApi.list()).vods.filter(
+        (v) => v.created_at != null && v.created_at < before,
+      );
+    }
     const ids = this.processable(vods);
+    if (ids.length === 0 && failure !== undefined) throw failure;
     this.jobs = await vodsApi.enqueue(ids, false);
     return ids.length;
   }
