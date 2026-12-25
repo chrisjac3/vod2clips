@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ReviewClip, Vod } from '../api';
 import { i18n } from '../i18n/index.svelte';
+import { nav } from '../nav.svelte';
 import { queue } from './queue.svelte';
 import ReviewView from './ReviewView.svelte';
 
@@ -318,6 +319,57 @@ describe('ReviewView', () => {
     await user.click(screen.getByRole('button', { name: 'Render changed clips (1)' }));
     await waitFor(() => expect(onclose).toHaveBeenCalledWith('Clips in the queue: 1'));
     expect(calls).toEqual([['jobs_render_clips', { vodId: '42', clips: [2] }]]);
+  });
+
+  it('still renders the changed clips after they were saved (#410)', async () => {
+    const onclose = vi.fn();
+    render(ReviewView, { vod: vod('done'), onclose });
+    const second = await screen.findByRole('region', { name: 'Clip 2' });
+    const user = userEvent.setup();
+    await user.type(within(second).getByLabelText('Caption'), 'new caption');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByText('Saved.');
+    await user.click(screen.getByRole('button', { name: 'Render changed clips (1)' }));
+    await waitFor(() => expect(onclose).toHaveBeenCalled());
+    expect(calls).toEqual([['jobs_render_clips', { vodId: '42', clips: [2] }]]);
+  });
+
+  it('asks before unsaved edits are lost (#410)', async () => {
+    nav.go('review');
+    const onclose = vi.fn();
+    const { unmount } = render(ReviewView, { vod: vod('review'), onclose });
+    const first = await screen.findByRole('region', { name: 'Clip 1' });
+    const user = userEvent.setup();
+    const back = screen.getByRole('button', { name: 'Back to the list' });
+    await user.type(within(first).getByLabelText('Caption'), 'x');
+
+    await user.click(back);
+    const ask = screen.getByRole('alertdialog', { name: 'Your changes have not been saved.' });
+    const keep = within(ask).getByRole('button', { name: 'Keep editing' });
+    expect(keep).toHaveFocus();
+    await user.click(keep);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(onclose).not.toHaveBeenCalled();
+
+    nav.go('clips');
+    expect(nav.view).toBe('review');
+    await user.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Save' }),
+    );
+    await waitFor(() => expect(nav.view).toBe('clips'));
+    expect(saved[0]?.[0]?.caption).toBe('x');
+
+    nav.go('review'); // saved: nothing to ask
+    await user.type(within(first).getByLabelText('Caption'), 'y');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    await user.click(back);
+    await user.click(screen.getByRole('button', { name: 'Discard changes' }));
+    expect(onclose).toHaveBeenCalledOnce();
+    expect(saved).toHaveLength(1);
+
+    unmount();
+    nav.go('dashboard');
+    expect(nav.view).toBe('dashboard');
   });
 
   it('shows the length after cutting until the times change', async () => {

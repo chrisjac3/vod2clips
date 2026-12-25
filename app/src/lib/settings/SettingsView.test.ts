@@ -192,6 +192,27 @@ describe('settings view', () => {
     expect(savedPipeline()['clip_max_seconds']).toBe(45);
   });
 
+  it('asks before unsaved settings are lost (#410)', async () => {
+    const user = userEvent.setup();
+    render(App);
+    await openCategory(user, 'Clips');
+    await user.click(screen.getByRole('button', { name: 'Reset Longest clip to the default' }));
+    const saves = saved.length;
+
+    await user.click(screen.getByRole('button', { name: 'Run setup again' }));
+    const ask = () =>
+      screen.getByRole('alertdialog', { name: 'Your changes have not been saved.' });
+    await user.click(within(ask()).getByRole('button', { name: 'Keep editing' }));
+    expect(wizard.finished).toBe(true);
+
+    await user.click(screen.getByRole('button', { name: 'Logs' }));
+    expect(nav.view).toBe('settings');
+    await user.click(within(ask()).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(nav.view).toBe('logs'));
+    expect(saved).toHaveLength(saves + 1);
+    expect(savedPipeline()['clip_max_seconds']).toBe(45);
+  });
+
   it('shows dependent values only while their switch is on (#218)', async () => {
     const user = userEvent.setup();
     render(App);

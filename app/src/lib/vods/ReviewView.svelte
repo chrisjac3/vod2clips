@@ -17,6 +17,7 @@
   import { listen } from '../clips/listen.svelte';
   import MusicSelect from '../clips/MusicSelect.svelte';
   import SfxList from '../clips/SfxList.svelte';
+  import UnsavedGuard from '../components/UnsavedGuard.svelte';
   import { t } from '../i18n/index.svelte';
   import { queue } from './queue.svelte';
   import { formatTime, madeBefore, parseTime, retext, wordsText } from './review';
@@ -29,6 +30,9 @@
   let texts = $state<string[]>([]);
   /** Clips (0-based) changed since they were loaded or saved. */
   const changed = new SvelteSet<number>();
+  /** Those changed since the view was opened, saved or not: a finished VOD can render them again. */
+  const unrendered = new SvelteSet<number>();
+  let guard = $state<UnsavedGuard>();
   let music = $state<string[]>([]);
   /** Files of the tracks and effects, for listening (#223). */
   let paths = $state<Record<string, string>>({});
@@ -139,6 +143,7 @@
 
   function touch(i: number) {
     changed.add(i);
+    unrendered.add(i);
     saved = false;
   }
 
@@ -247,7 +252,7 @@
 
 <div class="flex flex-col gap-4">
   <div class="flex flex-wrap items-center gap-3">
-    <button type="button" class="btn-secondary" onclick={() => onclose()}>
+    <button type="button" class="btn-secondary" onclick={() => guard?.leave(onclose)}>
       {t('review.back')}
     </button>
     <div class="min-w-0 flex-1">
@@ -279,13 +284,20 @@
       <button
         type="button"
         class="btn-primary"
-        disabled={busy || loading || anyInvalid || active || changed.size === 0}
-        onclick={() => render([...changed].sort((a, b) => a - b))}
+        disabled={busy || loading || anyInvalid || active || unrendered.size === 0}
+        onclick={() => render([...unrendered].sort((a, b) => a - b))}
       >
-        {t('review.render_changed', { n: changed.size })}
+        {t('review.render_changed', { n: unrendered.size })}
       </button>
     {/if}
   </div>
+
+  <UnsavedGuard
+    bind:this={guard}
+    dirty={changed.size > 0}
+    canSave={!busy && !anyInvalid}
+    onsave={save}
+  />
 
   {#if error}
     <p role="alert" class="text-danger text-sm break-words">{error}</p>
