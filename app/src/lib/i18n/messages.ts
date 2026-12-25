@@ -514,8 +514,9 @@ export const en = {
   'clips.segment.start': 'Start of segment {n}',
   'clips.segment.end': 'End of segment {n}',
   'clips.monitor.label': 'Live preview of the edited clip',
-  'clips.monitor.hint':
-    'Play the edited clip here without rendering it. A small preview video is prepared once for quick seeking; without the VOD on this computer, a 480p section is downloaded for it first.',
+  'clips.monitor.hint': 'Play the edit here without rendering.',
+  'clips.monitor.hint_more':
+    'A small preview video is prepared once for quick seeking; without the VOD on this computer, a 480p section is downloaded for it first.',
   'clips.monitor.stale': 'The times now go past the loaded section.',
   'clips.monitor.load': 'Load preview',
   'clips.monitor.loading': 'Preparing…',
@@ -1620,8 +1621,9 @@ export const de: Messages = {
   'clips.segment.start': 'Anfang von Segment {n}',
   'clips.segment.end': 'Ende von Segment {n}',
   'clips.monitor.label': 'Live-Vorschau des bearbeiteten Clips',
-  'clips.monitor.hint':
-    'Spiel den bearbeiteten Clip hier ab, ohne ihn zu rendern. Dafür wird einmal ein kleines Vorschauvideo zum schnellen Springen erstellt; ohne VOD auf diesem Computer wird vorher ein 480p-Ausschnitt geladen.',
+  'clips.monitor.hint': 'Schnitt hier ohne Rendern abspielen.',
+  'clips.monitor.hint_more':
+    'Einmal wird ein kleines Vorschauvideo zum schnellen Springen erstellt; ohne VOD auf diesem Computer wird vorher ein 480p-Ausschnitt geladen.',
   'clips.monitor.stale': 'Die Zeiten gehen jetzt über den geladenen Ausschnitt hinaus.',
   'clips.monitor.load': 'Vorschau laden',
   'clips.monitor.loading': 'Wird vorbereitet …',
