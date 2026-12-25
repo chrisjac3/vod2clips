@@ -86,7 +86,12 @@
     <Sidebar />
     <div class="flex min-w-0 flex-1 flex-col">
       <StatusBar job={queue.statusJob} />
-      <main id="main" tabindex="-1" class="flex-1 overflow-auto p-8 outline-none">
+      <!-- The logs fill the rest of the page and scroll in their own box -->
+      <main
+        id="main"
+        tabindex="-1"
+        class="flex-1 overflow-auto p-8 outline-none {nav.view === 'logs' ? 'flex flex-col' : ''}"
+      >
         <h1 class="text-fg mb-6 text-xl font-semibold">{t(`nav.${nav.view}`)}</h1>
         {#if nav.view === 'dashboard'}
           <DashboardView />
