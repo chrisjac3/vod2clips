@@ -34,6 +34,12 @@ fn original_config_round_trips_without_losing_anything() {
             Some(json!("outline"))
         ]
     );
+    // The word highlight in Resolve (#40) is off for configs without the key
+    let highlight = out["pipeline"]["resolve_export"]
+        .as_object_mut()
+        .unwrap()
+        .remove("word_highlight");
+    assert_eq!(highlight, Some(json!(false)));
     let orig = original();
     for (key, value) in orig.as_object().unwrap() {
         assert_eq!(&out["pipeline"][key], value, "pipeline.{key}");
