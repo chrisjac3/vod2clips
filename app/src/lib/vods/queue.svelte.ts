@@ -71,6 +71,19 @@ class QueueStore {
     const selectOnly = (s.state === 'running' || s.state === 'stopping') && !!s.select_only;
     this.#run = new RunSteps(id, selectOnly);
     this.#publishSteps();
+    // A VOD the daily check found while the app was open: no view has shown its title yet.
+    // Twitch clips and own videos (`clip:…`, `file:…`) are not in the list of VODs.
+    if (!this.titles[id] && !id.includes(':')) {
+      vodsApi
+        .list()
+        .then((list) => this.learnTitles(list.vods))
+        .catch(() => undefined); // the id is shown instead
+    }
+  }
+
+  /** Remember the titles of these VODs for the status bar and the notifications. */
+  learnTitles(vods: readonly Vod[]) {
+    this.titles = { ...this.titles, ...Object.fromEntries(vods.map((v) => [v.id, v.title])) };
   }
 
   #stage(id: string, name: StageName, state: 'start' | 'end' | 'skip') {
@@ -142,7 +155,7 @@ class QueueStore {
     const id = this.runningId;
     if (!id) return null;
     const p = this.progress?.vod === id ? this.progress : null;
-    return { title: this.titles[id] ?? id, pct: p?.pct ?? 0 };
+    return { title: this.titles[id] || id, pct: p?.pct ?? 0 };
   }
 
   /** Open and failed VODs, oldest first (like `--all`), without VODs of a running stream. */
