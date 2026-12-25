@@ -355,13 +355,20 @@
     >
       <canvas bind:this={canvas} width={PW} height={PH} class="absolute inset-0 h-full w-full"
       ></canvas>
-      <!-- Under hook and subtitles, which can be dragged over it; only its button is on top -->
+      <!-- Under hook and subtitles, which can be dragged over it; only its button is on top. Kept
+        short, so that it ends below the subtitles' usual place. -->
       {#if !source || stale}
         <div
-          class="absolute inset-x-0 bottom-0 flex flex-col items-center gap-2 bg-black/70 p-4 text-center text-xs text-white"
+          class="absolute inset-x-0 bottom-0 flex flex-col items-center gap-2 bg-black/70 p-3 text-center text-xs text-white"
         >
           <p>{t(stale ? 'clips.monitor.stale' : 'clips.monitor.hint')}</p>
-          <button type="button" class="btn-primary relative z-10" disabled={loading} onclick={load}>
+          <button
+            type="button"
+            class="btn-primary relative z-10"
+            title={t('clips.monitor.hint_more')}
+            disabled={loading}
+            onclick={load}
+          >
             {t(loading ? 'clips.monitor.loading' : 'clips.monitor.load')}
           </button>
           {#if error}
