@@ -124,6 +124,52 @@ fn an_ai_edit_never_changes_the_status_of_its_vod() {
 }
 
 #[test]
+fn rendering_single_clips_keeps_the_status_of_the_vod_but_reports_a_failure() {
+    let db = Db::open_in_memory().unwrap();
+    db.upsert_vod("1", "examplechannel", "t", None, None, 0)
+        .unwrap();
+    db.set_vod_status("1", VodStatus::Done, None, Some("C:/out/1"), 0)
+        .unwrap();
+    let again = || Job {
+        clips: vec![2],
+        ..Job::new("1")
+    };
+    let run = |outcome: Option<Outcome>| {
+        let mut q = Queue::default();
+        let mut changes = vec![q.enqueue(again()).unwrap()];
+        if let Some(outcome) = outcome {
+            changes.push(q.start_next().unwrap().1);
+            changes.extend(q.finish(outcome));
+        } else {
+            changes.extend(q.stop()); // while it waits
+        }
+        assert!(changes.iter().all(|c| c.partial), "{changes:?}");
+        apply(&db, &changes, 1).unwrap();
+        // Also after a crash, when nothing puts the status back
+        db.reset_unfinished(2).unwrap();
+        db.vod("1").unwrap().unwrap()
+    };
+    let failed = run(Some(Outcome::Failed {
+        message: "disk full".into(),
+    }));
+    assert_eq!(failed.status, VodStatus::Done);
+    assert_eq!(failed.error.as_deref(), Some("disk full"));
+    let done = Outcome::Done { out_dir: None };
+    for outcome in [None, Some(Outcome::Cancelled), Some(done)] {
+        let vod = run(outcome);
+        assert_eq!((vod.status, vod.error), (VodStatus::Done, None));
+        assert_eq!(vod.out_dir.as_deref(), Some("C:/out/1"));
+    }
+
+    // Asked to process the whole VOD while single clips wait: an ordinary job again
+    let mut q = Queue::default();
+    q.enqueue(again());
+    q.enqueue(Job::new("1"));
+    assert!(!q.start_next().unwrap().1.partial);
+    assert!(!q.finish(Outcome::Cancelled)[0].partial);
+}
+
+#[test]
 fn a_failed_vod_does_not_stop_the_queue() {
     let mut q = queue_of(&["1", "2"]);
     q.start_next().unwrap();

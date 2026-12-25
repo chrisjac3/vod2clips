@@ -196,6 +196,18 @@ describe('VODs view', () => {
     await waitFor(() => expect(screen.queryByText(/Step \d of/)).not.toBeInTheDocument());
   });
 
+  it('keeps a VOD done when rendering one of its clips again fails', async () => {
+    render(App);
+    await waitFor(async () => expect((await rows())[0]).toHaveTextContent('Live'));
+    const third = (await rows())[2];
+    const change = { vod_id: '1', out_dir: null, partial: true };
+    emit('jobs://vods', [{ ...change, status: 'running', error: null }]);
+    emit('jobs://vods', [{ ...change, status: 'error', error: 'vod_failed: disk full' }]);
+    await waitFor(() => expect(third).toHaveTextContent('The disk is full'));
+    expect(third).toHaveTextContent('Done');
+    expect(third).not.toHaveTextContent('Failed');
+  });
+
   it('does not process VODs of a running stream', async () => {
     const user = userEvent.setup();
     let queued: unknown;

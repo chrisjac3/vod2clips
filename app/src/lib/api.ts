@@ -214,6 +214,8 @@ export type VodChange = {
   out_dir: string | null;
   /** Of an AI edit: the VOD keeps the status it had. */
   ai_cut?: boolean;
+  /** Of a render of single clips: the VOD keeps the status it had, but may get an error. */
+  partial?: boolean;
 };
 export type StageName =
   | 'list'
