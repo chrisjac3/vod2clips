@@ -15,6 +15,8 @@ use crate::schedule::{AUTOSTART_ARG, CHECK_ARG};
 
 const MAIN_WINDOW: &str = "main";
 const AUTOSTART_INTERVAL: Duration = Duration::from_hours(24);
+/// At login the network is often not there yet; waiting a day would skip the check.
+const AUTOSTART_RETRY: Duration = Duration::from_mins(10);
 const IDLE_POLL: Duration = Duration::from_secs(5);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -95,6 +97,15 @@ fn main_window_visible(app: &AppHandle) -> bool {
         .is_some_and(|w| w.is_visible().unwrap_or(false))
 }
 
+/// How long an autostarted app waits after a check that worked or failed.
+const fn until_next(checked: bool) -> Duration {
+    if checked {
+        AUTOSTART_INTERVAL
+    } else {
+        AUTOSTART_RETRY
+    }
+}
+
 /// What to do right after start (the window starts hidden).
 pub fn on_start(app: &AppHandle, start: Start) {
     match start {
@@ -120,10 +131,11 @@ pub fn on_start(app: &AppHandle, start: Start) {
             let app = app.clone();
             tauri::async_runtime::spawn(async move {
                 loop {
-                    if let Err(e) = check(&app).await {
-                        tracing::warn!("daily check failed: {e}");
+                    let checked = check(&app).await;
+                    if let Err(e) = &checked {
+                        tracing::warn!("daily check failed, trying again later: {e}");
                     }
-                    tokio::time::sleep(AUTOSTART_INTERVAL).await;
+                    tokio::time::sleep(until_next(checked.is_ok())).await;
                 }
             });
         }
@@ -177,6 +189,12 @@ mod tests {
             Start::Check
         );
         assert_eq!(Start::from_args(["x", "--checks"]), Start::Normal);
+    }
+
+    #[test]
+    fn a_failed_check_after_login_is_tried_again_the_same_day() {
+        assert_eq!(until_next(true), Duration::from_hours(24));
+        assert!(until_next(false) <= Duration::from_mins(30));
     }
 
     #[test]
