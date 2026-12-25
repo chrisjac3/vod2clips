@@ -152,6 +152,10 @@ pub enum ToolError {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Installed(pub std::collections::BTreeMap<String, String>);
 
+pub(crate) const CONNECT: std::time::Duration = std::time::Duration::from_secs(20);
+/// A download without any data for this long has lost its connection; the next try resumes it.
+pub(crate) const STALLED: std::time::Duration = std::time::Duration::from_mins(1);
+
 pub struct Tools {
     pub dir: PathBuf,
     http: reqwest::Client,
@@ -162,9 +166,14 @@ impl Tools {
     /// If the TLS backend cannot be initialised.
     #[must_use]
     pub fn new(dir: PathBuf) -> Self {
+        Self::with_read_timeout(dir, STALLED)
+    }
+
+    fn with_read_timeout(dir: PathBuf, stalled: std::time::Duration) -> Self {
         let http = reqwest::Client::builder()
             .user_agent(concat!("VOD2Clips/", env!("CARGO_PKG_VERSION")))
-            .connect_timeout(std::time::Duration::from_secs(20))
+            .connect_timeout(CONNECT)
+            .read_timeout(stalled)
             .build()
             .expect("HTTP client");
         Self { dir, http }
@@ -283,7 +292,13 @@ impl Tools {
             .open(part)
             .await?;
         let mut done = if resume { have } else { 0 };
-        while let Some(chunk) = resp.chunk().await.map_err(|e| err(&e))? {
+        while let Some(chunk) = resp.chunk().await.map_err(|e| {
+            if e.is_timeout() {
+                err(&"the connection was lost; try again to continue")
+            } else {
+                err(&e)
+            }
+        })? {
             file.write_all(&chunk).await?;
             done += chunk.len() as u64;
             if done > asset.size {
