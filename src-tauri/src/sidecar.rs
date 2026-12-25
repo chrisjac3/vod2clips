@@ -92,7 +92,9 @@ pub fn start(
     let (tx, rx) = mpsc::channel(1024);
     tokio::spawn(read_events(stdout, tx));
     let events = tokio::spawn(coalesce(rx, sink, UI_INTERVAL));
-    tokio::spawn(forward_stderr(stderr));
+    tokio::spawn(forward_lines(stderr, |line| {
+        tracing::info!(target: "core", "{line}");
+    }));
 
     let (exit_tx, exit) = watch::channel(None);
     let (kill, kill_rx) = oneshot::channel();
@@ -214,10 +216,18 @@ async fn forward(
     }
 }
 
-async fn forward_stderr(stderr: tokio::process::ChildStderr) {
-    let mut lines = BufReader::new(stderr).lines();
-    while let Ok(Some(line)) = lines.next_line().await {
-        tracing::info!(target: "core", "{line}");
+/// Every line of `output` until it ends. Programs the core starts may write in the system's
+/// encoding, so a line that is not UTF-8 must not end the log.
+async fn forward_lines(output: impl tokio::io::AsyncRead + Unpin, log: impl Fn(&str)) {
+    let mut output = BufReader::new(output);
+    let mut line = Vec::new();
+    while output
+        .read_until(b'\n', &mut line)
+        .await
+        .is_ok_and(|n| n > 0)
+    {
+        log(String::from_utf8_lossy(&line).trim_end_matches(['\r', '\n']));
+        line.clear();
     }
 }
 
@@ -299,6 +309,14 @@ mod tests {
             Box::new(move |batch| sink_batches.lock().unwrap().push(batch)),
             batches,
         )
+    }
+
+    #[tokio::test]
+    async fn a_log_line_in_another_encoding_does_not_end_the_log() {
+        let output: &[u8] = b"one\r\nJ\xfcrgen\n\nlast";
+        let lines = Mutex::new(Vec::new());
+        forward_lines(output, |l| lines.lock().unwrap().push(l.to_owned())).await;
+        assert_eq!(*lines.lock().unwrap(), ["one", "J\u{fffd}rgen", "", "last"]);
     }
 
     #[tokio::test(start_paused = true)]
