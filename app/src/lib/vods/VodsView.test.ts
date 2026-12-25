@@ -84,7 +84,7 @@ describe('VODs view', () => {
     expect(first).toHaveTextContent('Stream 3');
     expect(first).toHaveTextContent('3 h 02 min');
     expect(second).toHaveTextContent('Failed');
-    expect(second).toHaveTextContent('vod_failed: disk full');
+    expect(second).toHaveTextContent('The disk is full');
     expect(third).toHaveTextContent('Done');
     await waitFor(() => expect(first).toHaveTextContent('Live'));
     expect(screen.getByText('Channel: examplechannel')).toBeInTheDocument();

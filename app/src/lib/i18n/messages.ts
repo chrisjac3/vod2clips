@@ -255,6 +255,12 @@ export const en = {
   'review.queued_all': 'The clips are in the queue.',
   'review.queued_clips': 'Clips in the queue: {n}',
   'vods.none': 'No past broadcasts found for this channel.',
+  'vods.failure.disk': 'The disk is full. Make some space and start again.',
+  'vods.failure.gone': 'The VOD no longer exists on Twitch.',
+  'vods.failure.access': 'This VOD is for subscribers only and cannot be downloaded.',
+  'vods.failure.network':
+    'Twitch could not be reached. Check the internet connection and start again.',
+  'vods.failure.tool': 'A tool such as ffmpeg is missing. Run the setup again in the settings.',
   'vods.select_all': 'Select all VODs',
   'vods.col.title': 'Title',
   'vods.col.date': 'Streamed',
@@ -1354,6 +1360,13 @@ export const de: Messages = {
   'review.queued_all': 'Die Clips sind in der Warteschlange.',
   'review.queued_clips': 'Clips in der Warteschlange: {n}',
   'vods.none': 'Für diesen Kanal wurden keine vergangenen Übertragungen gefunden.',
+  'vods.failure.disk': 'Das Laufwerk ist voll. Schaff Platz und starte erneut.',
+  'vods.failure.gone': 'Das VOD gibt es auf Twitch nicht mehr.',
+  'vods.failure.access': 'Dieses VOD ist nur für Abonnenten und lässt sich nicht laden.',
+  'vods.failure.network':
+    'Twitch war nicht erreichbar. Prüf die Internetverbindung und starte erneut.',
+  'vods.failure.tool':
+    'Ein Werkzeug wie ffmpeg fehlt. Starte die Einrichtung in den Einstellungen erneut.',
   'vods.select_all': 'Alle VODs auswählen',
   'vods.col.title': 'Titel',
   'vods.col.date': 'Gestreamt',

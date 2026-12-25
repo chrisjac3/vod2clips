@@ -105,6 +105,19 @@ def run(cmd: list, **kw) -> subprocess.CompletedProcess:
     return res
 
 
+def failure_text(error: Exception, limit: int = 500) -> str:
+    """The error for the app, at most ``limit`` characters with the cause kept (#401).
+
+    ffmpeg names the cause at the end of its output, TwitchDownloaderCLI before a .NET stack trace.
+    """
+    lines = [line.rstrip() for line in str(error).splitlines()]
+    text = "\n".join(x for x in lines if x and not x.lstrip().startswith(("at ", "bei "))) or repr(error)
+    if len(text) <= limit:
+        return text
+    head = text.partition("\n")[0][: limit // 3]
+    return f"{head}\n…{text[len(head) + 2 - limit :]}"
+
+
 def run_ffmpeg(cmd: list, duration: float, on_pct: Callable[[float], None], **kw) -> None:
     """Like :func:`run` for ffmpeg, reporting progress (0-100) from ``-progress pipe:1``.
 
