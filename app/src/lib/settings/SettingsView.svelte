@@ -14,6 +14,7 @@
     type FieldError,
     type SaveError,
   } from '../api';
+  import UnsavedGuard from '../components/UnsavedGuard.svelte';
   import { t as translate } from '../i18n/index.svelte';
   import { en, type MessageKey } from '../i18n/messages';
   import { wizard } from '../wizard/state.svelte';
@@ -85,6 +86,7 @@
     return key in en ? t(key) : t(`${prefix}.custom`);
   }
 
+  let guard = $state<UnsavedGuard>();
   const dirty = $derived(draft !== null && JSON.stringify(draft) !== baseline);
   const localCount = $derived(Object.keys(local).length);
   const allFields = GROUPS.flatMap((g) => g.fields);
@@ -567,10 +569,17 @@
 {/snippet}
 
 <div class="-mt-14 mb-6 flex justify-end">
-  <button type="button" class="btn-secondary" onclick={() => wizard.restart()}>
+  <button type="button" class="btn-secondary" onclick={() => guard?.leave(() => wizard.restart())}>
     {t('view.settings.wizard')}
   </button>
 </div>
+
+<UnsavedGuard
+  bind:this={guard}
+  {dirty}
+  canSave={!saving && localCount === 0}
+  onsave={() => save()}
+/>
 
 {#if error}
   <p role="alert" class="text-danger mb-4 text-sm break-words">{error}</p>
