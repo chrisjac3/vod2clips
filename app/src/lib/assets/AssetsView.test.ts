@@ -97,6 +97,14 @@ describe('assets view', () => {
     expect(screen.getAllByText('3.2 MB')).toHaveLength(3);
   });
 
+  it('takes no dropped files after it was left while still loading', async () => {
+    render(App);
+    await screen.findByRole('tab', { name: /Music/ });
+    nav.go('logs');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(dropHandler).toBeNull();
+  });
+
   it('shows a loading state and no counts until the files are listed (#146)', async () => {
     let release: () => void = () => {};
     const listed = new Promise((resolve) => {
