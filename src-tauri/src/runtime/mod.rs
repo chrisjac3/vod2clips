@@ -128,7 +128,8 @@ impl Layout {
         env
     }
 
-    /// Environment for every core run (ADR 0003).
+    /// Environment for every core run (ADR 0003). Other programs set `PYTHONHOME` and `PYTHONPATH`
+    /// for their own Python: with these the core's would not start. Empty counts as not set.
     #[must_use]
     pub fn core_env(&self) -> Vec<(OsString, OsString)> {
         [
@@ -136,6 +137,8 @@ impl Layout {
             ("PYTHONNOUSERSITE", "1"),
             ("PYTHONUTF8", "1"),
             ("PYTHONIOENCODING", "utf-8"),
+            ("PYTHONHOME", ""),
+            ("PYTHONPATH", ""),
         ]
         .into_iter()
         .map(|(k, v)| (k.into(), v.into()))

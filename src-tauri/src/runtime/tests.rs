@@ -162,15 +162,23 @@ fn core_env_isolates_python_without_touching_path() {
             "UV_NO_CONFIG",
             "PYTHONNOUSERSITE",
             "PYTHONUTF8",
-            "PYTHONIOENCODING"
+            "PYTHONIOENCODING",
+            "PYTHONHOME",
+            "PYTHONPATH"
         ]
     );
+    // Another program's Python folder must not reach ours: empty counts as not set
+    let foreign = layout
+        .core_env()
+        .into_iter()
+        .filter(|(k, _)| k == "PYTHONHOME" || k == "PYTHONPATH");
+    assert!(foreign.into_iter().all(|(_, v)| v.is_empty()));
     let uv_keys: Vec<_> = layout
         .uv_env()
         .into_iter()
         .map(|(k, _)| k.into_string().unwrap())
         .collect();
-    assert!(!uv_keys.iter().any(|k| k == "PATH" || k == "PYTHONPATH"));
+    assert!(!uv_keys.contains(&"PATH".to_owned()));
     assert!(uv_keys.contains(&"UV_PYTHON_INSTALL_DIR".to_owned()));
 }
 
