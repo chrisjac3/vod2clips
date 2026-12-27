@@ -8,6 +8,7 @@ import { pieceAt, type Piece } from './time';
 /** What the player needs of an `HTMLVideoElement`. */
 export interface VideoLike {
   currentTime: number;
+  readonly ended: boolean;
   play(): Promise<void>;
   pause(): void;
 }
@@ -59,7 +60,8 @@ export class PiecePlayer<V extends VideoLike> {
   step(): number | null {
     const at = this.offset + this.video.currentTime;
     const [, end] = this.kept[this.#piece] ?? [0, 0];
-    if (at < end) return at;
+    // The file can be some milliseconds shorter than the clip: its times are rounded
+    if (at < end && !this.video.ended) return at;
     const next = this.kept[this.#piece + 1];
     if (!next) {
       this.pause();
