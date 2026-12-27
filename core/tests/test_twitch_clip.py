@@ -141,6 +141,13 @@ def test_a_twitch_clip_is_rendered_with_clip_events(config, fake_clip, tmp_path,
     assert Path(next(e for e in evs if e["type"] == "vod_done")["out_dir"]) == out_dir
 
 
+def test_a_title_may_look_like_an_option(config, fake_clip, capsys):
+    # As the app passes it: one argument
+    assert cli(["run", "--config", str(config), "--twitch-clip", SLUG, "--title=-_- wow", "--json"]) == 0
+    done = next(e for e in parse(capsys.readouterr().out) if e["type"] == "clip_done")
+    assert done["hook"] == "-_- wow"
+
+
 def test_a_clip_without_a_title_gets_its_hook_from_the_ai(config, fake_clip, tmp_path, monkeypatch, capsys):
     asked = []
 

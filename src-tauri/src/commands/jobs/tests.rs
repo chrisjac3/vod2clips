@@ -218,7 +218,7 @@ fn a_twitch_clip_run_passes_its_slug_and_title() {
     };
     assert_eq!(
         args(&Job::twitch_clip("Ab-1", Some("Big play".into()))),
-        ["--twitch-clip", "Ab-1", "--title", "Big play"]
+        ["--twitch-clip", "Ab-1", "--title=Big play"]
     );
     assert_eq!(
         args(&Job::twitch_clip("Ab-1", Some("  ".into()))),
