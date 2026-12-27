@@ -28,7 +28,10 @@ jobs:
           persist-credentials: false
       - run: cargo install cargo-audit --version 0.23.0 --locked
       # Vulnerabilities fail the job; "unmaintained" and "unsound" notices are shown as warnings.
-      - run: cargo audit --file src-tauri/Cargo.lock
+      # RUSTSEC-2026-0724 (zbus 5, fixed only in 6.9): another local program can cut the app off from
+      # D-Bus. Linux only, through Tauri plugins that still need zbus 5. Remove the exception once
+      # they use zbus 6.
+      - run: cargo audit --file src-tauri/Cargo.lock --ignore RUSTSEC-2026-0724
 
   python:
     name: Python (pip-audit)
