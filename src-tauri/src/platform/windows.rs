@@ -73,6 +73,11 @@ fn system_tool(program: &str, args: &[&str]) -> io::Result<String> {
 /// In every task the app creates; those from before #435 lack it.
 const TASK_DESCRIPTION: &str = "VOD2Clips looks for new VODs once a day.";
 
+/// Whether a task is from before #435. One the user disabled is not: a new one would be enabled.
+fn is_outdated(xml: &str) -> bool {
+    !xml.contains(TASK_DESCRIPTION) && !xml.contains("<Enabled>false</Enabled>")
+}
+
 /// The first time after `now` that is `hour:minute`, as a task's local start time.
 fn first_run(now: chrono::NaiveDateTime, hour: u8, minute: u8) -> String {
     let time = chrono::NaiveTime::from_hms_opt(hour.into(), minute.into(), 0).unwrap_or_default();
@@ -350,7 +355,7 @@ impl Platform for Windows {
 
     fn daily_task_outdated(&self, name: &str) -> bool {
         system_tool("schtasks.exe", &["/query", "/tn", name, "/xml"])
-            .is_ok_and(|xml| !xml.contains(TASK_DESCRIPTION))
+            .is_ok_and(|xml| is_outdated(&xml))
     }
 
     fn delete_task(&self, name: &str) -> io::Result<()> {
@@ -540,6 +545,13 @@ mod tests {
         assert_eq!(first_run(now, 6, 30), "2026-12-31T06:30:00");
         // Not now: a start that is over already could count as missed and run at once
         assert_eq!(first_run(now, 6, 0), "2027-01-01T06:00:00");
+    }
+
+    #[test]
+    fn a_task_the_user_disabled_is_not_renewed() {
+        assert!(is_outdated("<Settings></Settings>"));
+        assert!(!is_outdated("<Enabled>false</Enabled>"));
+        assert!(!is_outdated(TASK_DESCRIPTION));
     }
 
     #[test]
