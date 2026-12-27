@@ -117,6 +117,22 @@ describe('ReviewView', () => {
     expect(calls).toEqual([['jobs_enqueue', { vodIds: ['42'], reselect: false }]]);
   });
 
+  it('keeps the time of a word that is deleted and typed again', async () => {
+    const user = userEvent.setup();
+    render(ReviewView, { vod: vod('review'), onclose: vi.fn() });
+    const first = await screen.findByRole('region', { name: 'Clip 1' });
+    const subtitles = within(first).getByLabelText(/Subtitles/);
+    await user.clear(subtitles);
+    await user.type(subtitles, 'hello');
+    await user.type(subtitles, ' streamers');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(saved).toHaveLength(1));
+    expect(saved[0]?.[0]?.words).toEqual([
+      { start: 101, end: 101.4, word: ' hello' },
+      { start: 102, end: 102.4, word: ' streamers' },
+    ]);
+  });
+
   it('tells "No music" from automatic (#223)', async () => {
     render(ReviewView, { vod: vod('review'), onclose: vi.fn() });
     const first = await screen.findByRole('region', { name: 'Clip 1' });
