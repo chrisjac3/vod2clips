@@ -470,6 +470,29 @@ async fn unreadable_entries_can_still_be_removed_and_replaced() {
 }
 
 #[tokio::test]
+async fn a_refresh_under_way_does_not_bring_the_login_back_after_a_logout() {
+    let server = MockServer::start().await;
+    let f = configured(&server);
+    f.tokens.save(&stored(ACCESS, REFRESH, 0)).unwrap();
+    Mock::given(method("POST"))
+        .and(path("/v2/oauth/token/"))
+        .respond_with(token_answer(NEW_ACCESS, NEW_REFRESH).set_delay(Duration::from_millis(200)))
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/v2/oauth/revoke/"))
+        .and(body_string_contains(format!("token={NEW_ACCESS}").as_str()))
+        .respond_with(ResponseTemplate::new(200))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let (refreshed, logged_out) = tokio::join!(f.auth.access_token(), f.auth.logout());
+    refreshed.unwrap();
+    logged_out.unwrap();
+    assert!(f.tokens.load().unwrap().is_none());
+}
+
+#[tokio::test]
 async fn logout_revokes_and_forgets_the_tokens_but_keeps_the_app() {
     let server = MockServer::start().await;
     let f = configured(&server);

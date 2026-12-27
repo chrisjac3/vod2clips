@@ -365,6 +365,7 @@ impl TikTokAuth {
     /// # Errors
     /// If the credential store refuses the removal.
     pub async fn logout(&self) -> Result<(), AuthError> {
+        let _guard = self.refresh_lock.lock().await; // a refresh would store the login again
         let keys = self.load_keys().ok().flatten();
         let tokens = self.load_tokens().ok().flatten();
         if let (Some(keys), Some(tokens)) = (keys, tokens) {
