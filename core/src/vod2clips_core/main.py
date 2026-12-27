@@ -663,10 +663,15 @@ _AUDIO_ONLY = {
 }
 
 
+# Settings that never change a clip's picture. The last three only feed the AI, and the app sends
+# others with almost every run.
+_NOT_IN_VIDEO = {"audio", "resolve_export", "references", "learned", "viewer_clips"}
+
+
 def _video_key(c: dict, cfg: dict) -> str:
     """Everything the clip's picture and own sound depend on, but not its music and effects (#223)."""
     clip = {k: v for k, v in c.items() if k not in _AUDIO_ONLY}
-    conf = {k: v for k, v in cfg.items() if k not in ("audio", "resolve_export")}
+    conf = {k: v for k, v in cfg.items() if k not in _NOT_IN_VIDEO}
     text = json.dumps([clip, conf], sort_keys=True, default=str)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 

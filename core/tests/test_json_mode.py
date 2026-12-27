@@ -710,6 +710,16 @@ def test_a_clip_das_said_in_the_vod_becomes_a_clip(config, fake_pipeline, capsys
     assert (sel[0]["end"], sel[0]["reason"]) == (56.0, 'Streamer: "clip das"')
 
 
+def test_what_only_the_ai_reads_does_not_render_the_video_again(cfg):
+    c = {"start": 10.0, "end": 30.0, "overlay": "HOOK"}
+    first = {**cfg, "learned": [], "viewer_clips": [{"offset": 5, "views": 3}], "references": []}
+    later = {**cfg, "learned": [{"title": "a", "kept": True}], "viewer_clips": [], "references": [{"x": 1}]}
+    assert main._video_key(c, first) == main._video_key(c, later)
+    # The logo shows the channel's name
+    named = {**cfg, "prompt": {**cfg.get("prompt", {}), "channel_name": "Someone"}}
+    assert main._video_key(c, named) != main._video_key(c, cfg)
+
+
 def test_clips_with_music_of_their_own_get_no_track(config, fake_pipeline, capsys, monkeypatch):
     """#238: in-game or stream music in the VOD means "No music" in the selection."""
     t = np.arange(60 * analyze.SR) / analyze.SR
