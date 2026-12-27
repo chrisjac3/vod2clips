@@ -4,7 +4,8 @@ hook and subtitles as data for the import script (which creates Text+ titles fro
 Layout:  output/<date>_<vod>/resolve/<NN_title>/{video.mp4, musik.wav, sfx_01.wav, clip.lua}
          ... and clip.xml, untertitel.srt, hook_01.png for Premiere Pro (premiere_export, #129)
          output/<date>_<vod>/resolve/index.lua     list of this VOD's clip packages
-         output/resolve_latest.lua                 points to the most recent index.lua
+         output/<date>_<vod>/resolve/latest.lua    list of the packages of the last run
+         output/resolve_latest.lua                 points to the most recent latest.lua
 """
 
 import copy
@@ -289,13 +290,19 @@ def export_clip(
     return pkg
 
 
-def write_index(resolve_dir: Path, vod_id: str, packages: list[Path]) -> None:
-    index = resolve_dir / "index.lua"
-    index.write_text(
-        "return " + _lua({"vod": vod_id, "clips": [p.resolve() for p in packages]}) + "\n", encoding="utf-8"
-    )
+def write_index(
+    resolve_dir: Path, vod_id: str, packages: list[Path], every: list[Path] | None = None
+) -> None:
+    """Offers ``packages``, the clips just rendered, to the import script. ``index.lua``, picked by
+    hand, lists ``every`` package of the VOD (#407); without it, the same ones."""
+    latest = resolve_dir / "latest.lua"
+    for file, listed in ((resolve_dir / "index.lua", every or packages), (latest, packages)):
+        file.write_text(
+            "return " + _lua({"vod": vod_id, "clips": [p.resolve() for p in listed]}) + "\n",
+            encoding="utf-8",
+        )
     (paths.current().output / "resolve_latest.lua").write_text(
-        f"return {_lua_str(str(index.resolve()))}\n", encoding="utf-8"
+        f"return {_lua_str(str(latest.resolve()))}\n", encoding="utf-8"
     )
     try:
         _fill_script(vod_id, packages)

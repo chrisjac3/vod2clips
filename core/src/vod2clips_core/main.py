@@ -402,7 +402,10 @@ def process_vod(
     em.stage("render", "end")
     if packages:
         with em.stage_span("resolve"):
-            resolve_export.write_index(out_dir / "resolve", vod_id, packages)
+            # By the selection's names: the folder may still hold a clip under an earlier title
+            every = [out_dir / "resolve" / Path(name).stem for name in names.values()]
+            every = [p for p in every if (p / "clip.lua").exists()]
+            resolve_export.write_index(out_dir / "resolve", vod_id, packages, every)
     if not any(music_dir.iterdir()):
         music_dir.rmdir()  # no music or effect files present
     (out_dir / "captions.md").write_text("\n".join(notes), encoding="utf-8")

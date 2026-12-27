@@ -12,7 +12,19 @@ import jsonschema
 import numpy as np
 import pytest
 
-from vod2clips_core import analyze, assets, events, highlights, main, proxy, render, transcribe, twitch, util
+from vod2clips_core import (
+    analyze,
+    assets,
+    events,
+    highlights,
+    main,
+    proxy,
+    render,
+    resolve_export,
+    transcribe,
+    twitch,
+    util,
+)
 from vod2clips_core.__main__ import main as cli
 
 SCHEMA = json.loads(
@@ -226,6 +238,40 @@ def test_one_clip_is_rendered_again_with_edited_subtitles(config, fake_pipeline,
     assert sorted(p.name for p in (config.parent / "output").iterdir()) == [out_dir.name]
     notes = (out_dir / "captions.md").read_text(encoding="utf-8")
     assert "01_first.mp4" in notes and "02_second.mp4" in notes
+
+
+def test_a_clip_rendered_again_leaves_the_others_in_the_resolve_index(config, fake_pipeline, monkeypatch):
+    """#407: the index lists every clip of the VOD, "latest" only the one just rendered."""
+    cfg = json.loads(config.read_text(encoding="utf-8"))
+    config.write_text(json.dumps({**cfg, "resolve_export": {"enabled": True}}), encoding="utf-8")
+
+    def export_clip(video, clip, words, segments, pkg, *a, **kw):
+        pkg.mkdir(parents=True, exist_ok=True)
+        (pkg / "clip.lua").write_text("return {}\n", encoding="utf-8")
+        return pkg
+
+    monkeypatch.setattr(resolve_export, "export_clip", export_clip)
+    monkeypatch.setattr(resolve_export, "install_script", lambda: None)
+    monkeypatch.setattr(resolve_export, "_script_file", lambda: None)
+    assert cli(["run", "--config", str(config), "--vod", VOD, "--json"]) == 0
+    sel_file = config.parent / "data" / VOD / "selection.json"
+    clips = json.loads(sel_file.read_text(encoding="utf-8"))
+    clips[1].update(title="renamed", overlay="NEW HOOK")
+    sel_file.write_text(json.dumps(clips), encoding="utf-8")
+    assert cli(["run", "--config", str(config), "--vod", VOD, "--clips", "2", "--json"]) == 0
+
+    output = config.parent / "output"
+    resolve_dir = next(output.glob(f"*_{VOD}")) / "resolve"
+
+    def listed(name: str) -> list[str]:
+        text = (resolve_dir / name).read_text(encoding="utf-8")
+        return [n for n in ("01_first", "02_second", "02_renamed") if n in text]
+
+    assert listed("index.lua") == ["01_first", "02_renamed"]
+    assert listed("latest.lua") == ["02_renamed"]
+    assert str((resolve_dir / "latest.lua").resolve()) in (output / "resolve_latest.lua").read_text(
+        encoding="utf-8"
+    )
 
 
 def test_the_ai_edits_only_the_asked_clip(config, fake_pipeline, capsys, monkeypatch):
