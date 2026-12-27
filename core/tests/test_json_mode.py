@@ -788,6 +788,16 @@ def test_only_the_sound_is_mixed_again_when_only_music_or_effects_changed(
     assert fake_pipeline == ["01_first.mp4"]
 
 
+def test_what_only_the_ai_reads_does_not_render_the_video_again(cfg):
+    c = {"start": 10.0, "end": 30.0, "overlay": "HOOK"}
+    first = {**cfg, "learned": [], "viewer_clips": [{"offset": 5, "views": 3}], "references": []}
+    later = {**cfg, "learned": [{"title": "a", "kept": True}], "viewer_clips": [], "references": [{"x": 1}]}
+    assert main._video_key(c, first) == main._video_key(c, later)
+    # The logo shows the channel's name
+    named = {**cfg, "prompt": {**cfg.get("prompt", {}), "channel_name": "Someone"}}
+    assert main._video_key(c, named) != main._video_key(c, cfg)
+
+
 def test_a_remix_puts_the_effects_on_the_cut_timeline(tmp_path, cfg, monkeypatch):
     seen = []
     monkeypatch.setattr(render, "add_music", lambda clean, clip, out, cfg: seen.append(clip) or True)
