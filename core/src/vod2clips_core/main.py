@@ -574,6 +574,17 @@ def _plan_cuts(c: dict, words: list[dict], fine, peaks: set[int], cfg: dict) -> 
     return cuts.fit(pieces, cfg["clip_max_seconds"], words)
 
 
+def _shortened(c: dict, base: float, start: float, end: float) -> dict:
+    """The clip that began at ``base``, now from ``start`` to ``end``: effects stay on their moment (#261)."""
+    lead = start - base
+    sfx = [
+        {**x, "at": round(x["at"] - lead, 2)}
+        for x in c.get("sfx_paths") or []
+        if lead <= x["at"] < end - base
+    ]
+    return {**c, "start": start, "end": end, "sfx_paths": sfx}
+
+
 def _apply_cuts(video: Path, c: dict, words: list[dict], fine, peaks: set[int], work: Path, cfg: dict):
     """Source, clip, words and kept pieces for the render (#124).
 
@@ -585,14 +596,7 @@ def _apply_cuts(video: Path, c: dict, words: list[dict], fine, peaks: set[int], 
     pieces = _plan_cuts(c, words, fine, peaks, cfg)
     if len(pieces) < 2:
         s, e = pieces[0]
-        # A range cut from the start by hand (#261) moves the clip start: effects move with it
-        lead = s - c["start"]
-        sfx = [
-            {**x, "at": round(x["at"] - lead, 2)}
-            for x in c.get("sfx_paths") or []
-            if lead <= x["at"] < e - c["start"]
-        ]
-        return video, {**c, "start": s, "end": e, "sfx_paths": sfx}, words, None
+        return video, _shortened(c, c["start"], s, e), words, None
     log.info(
         "Cuts: %.1f s of %.1f s kept in %d pieces", cuts.duration(pieces), c["end"] - c["start"], len(pieces)
     )
@@ -681,9 +685,7 @@ def _remix(c: dict, key: str, info_file: Path, clean: Path, out: Path, cfg: dict
     if info.get("pieces"):
         rc, _ = cuts.remap({**c, "start": info["base_start"]}, [], [tuple(p) for p in info["pieces"]])
     else:
-        length = info["end"] - info["start"]
-        sfx = [x for x in c.get("sfx_paths") or [] if x["at"] < length]
-        rc = {**c, "start": info["start"], "end": info["end"], "sfx_paths": sfx}
+        rc = _shortened(c, info["base_start"], info["start"], info["end"])
     log.info("Only music or effects changed: mixing %s again", out.name)
     if not render.add_music(clean, rc, out, cfg):
         out.unlink(missing_ok=True)

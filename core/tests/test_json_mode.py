@@ -788,6 +788,23 @@ def test_only_the_sound_is_mixed_again_when_only_music_or_effects_changed(
     assert fake_pipeline == ["01_first.mp4"]
 
 
+def test_a_remix_keeps_the_effects_on_their_moment_after_a_cut_at_the_start(tmp_path, cfg, monkeypatch):
+    seen = []
+    monkeypatch.setattr(render, "add_music", lambda clean, clip, out, cfg: seen.append(clip) or True)
+    cfg = dict(cfg, resolve_export={"enabled": False})
+    clean, info = tmp_path / "clean.mp4", tmp_path / "info.json"
+    clean.write_bytes(b"mp4")
+    effects = [{"file": "cut.wav", "at": 1.0}, {"file": "boom.wav", "at": 5.0}, {"file": "x", "at": 19.0}]
+    c = {"start": 10.0, "end": 30.0, "removed": [[10.0, 13.0], [28.0, 30.0]], "sfx_paths": effects}
+    # What the full render does with the same clip
+    _, rendered, _, pieces = main._apply_cuts(clean, c, [], None, set(), tmp_path, cfg)
+    assert pieces is None
+    key = main._video_key(c, cfg)
+    util.write_json(info, {"key": key, "base_start": 10.0, "start": 13.0, "end": 28.0, "pieces": None})
+    assert main._remix(c, key, info, clean, tmp_path / "out.mp4", cfg)
+    assert seen[0]["sfx_paths"] == rendered["sfx_paths"] == [{"file": "boom.wav", "at": 2.0}]
+
+
 def test_a_remix_puts_the_effects_on_the_cut_timeline(tmp_path, cfg, monkeypatch):
     seen = []
     monkeypatch.setattr(render, "add_music", lambda clean, clip, out, cfg: seen.append(clip) or True)
