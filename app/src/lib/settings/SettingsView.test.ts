@@ -307,6 +307,26 @@ describe('settings view', () => {
     expect(subtitles['color']).toBe('&H00FFFFFF');
   });
 
+  it('resets a group with a list to the defaults', async () => {
+    const user = userEvent.setup();
+    const own = stored();
+    own.pipeline.chat_reactions = ['mine'];
+    commands.set('settings_load', () => ({
+      config: own,
+      problems: [],
+      exists: true,
+      path: '',
+      output_dir: '',
+    }));
+    commands.set('settings_defaults', () => ({ ...defaults(), chat_reactions: ['lol', 'wow'] }));
+    render(App);
+    await openCategory(user, 'Clips');
+    await user.click(await screen.findByRole('button', { name: 'Reset Clips to defaults' }));
+    expect(await screen.findByText(/^Clips: defaults restored/)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(savedPipeline()['chat_reactions']).toEqual(['lol', 'wow']);
+  });
+
   it('puts a placed logo back on the line when its group is reset (#221)', async () => {
     const user = userEvent.setup();
     const placed = stored();
