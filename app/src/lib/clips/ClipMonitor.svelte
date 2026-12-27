@@ -432,7 +432,7 @@
       class="btn-primary px-3"
       aria-label={t(playing ? 'clips.monitor.pause' : 'clips.monitor.play')}
       disabled={!source || stale}
-      onclick={() => (playing ? pause() : play())}
+      onclick={toggle}
     >
       {#if playing}<Pause size={14} aria-hidden="true" />{:else}<Play
           size={14}

@@ -474,6 +474,19 @@ describe('clips gallery', () => {
     await user.keyboard('j');
     expect(await within(trim).findByRole('button', { name: 'Play' })).toBeInTheDocument();
 
+    // L while playing is faster; the play button starts at normal speed again, as Space does
+    const speeds = () =>
+      [...trim.querySelectorAll<HTMLVideoElement>('video[playsinline]')].map((v) => v.playbackRate);
+    await user.keyboard(' ');
+    await within(trim).findByRole('button', { name: 'Pause' });
+    await user.keyboard('l');
+    expect(speeds()).toEqual([2, 2]);
+    await user.click(within(trim).getByRole('button', { name: 'Pause' }));
+    await user.click(await within(trim).findByRole('button', { name: 'Play' }));
+    await within(trim).findByRole('button', { name: 'Pause' });
+    expect(speeds()).toEqual([1, 1]);
+    await user.click(within(trim).getByRole('button', { name: 'Pause' }));
+
     // Not while typing: the letters go into the field
     await openTab(user, 'Text');
     const hook = screen.getByLabelText('Hook');
