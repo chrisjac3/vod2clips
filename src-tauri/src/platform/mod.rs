@@ -45,6 +45,15 @@ impl Launch {
     }
 }
 
+/// Text for an XML file: a task on Windows, an agent on macOS.
+#[cfg(any(windows, target_os = "macos"))]
+fn xml_escape(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+}
+
 /// Refuse any scheduler change to the original pipeline's task.
 ///
 /// # Errors
@@ -166,6 +175,11 @@ pub trait Platform: Send + Sync {
 
     /// Whether a scheduled task with this name exists. Only queries; never changes the task.
     fn scheduled_task_exists(&self, _name: &str) -> bool {
+        false
+    }
+
+    /// Whether an earlier version of the app created this task with settings that are wrong now.
+    fn daily_task_outdated(&self, _name: &str) -> bool {
         false
     }
 

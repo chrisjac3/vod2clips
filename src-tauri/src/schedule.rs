@@ -65,5 +65,17 @@ pub fn apply(platform: &dyn Platform, mode: DailyCheck, time: &str, exe: &Path) 
     }
 }
 
+/// Create the task again if an earlier version of the app did it with other settings.
+///
+/// # Errors
+/// As [`apply`].
+pub fn renew(platform: &dyn Platform, mode: DailyCheck, time: &str, exe: &Path) -> io::Result<()> {
+    if mode == DailyCheck::Task && platform.daily_task_outdated(TASK_NAME) {
+        apply(platform, mode, time, exe)?;
+        tracing::info!("the scheduled daily check was set up again");
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests;
