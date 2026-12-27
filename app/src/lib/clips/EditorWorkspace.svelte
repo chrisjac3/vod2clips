@@ -133,6 +133,22 @@
 
   const storedCuts = () => fromStored($state.snapshot(stored?.segments ?? []));
 
+  /** Everything but the times and the hook's text as stored: on opening and on a reset. */
+  function useStored() {
+    useWords(stored?.words ?? []);
+    removed = $state.snapshot(stored?.removed ?? []) as [number, number][];
+    ({ splits, looks } = storedCuts());
+    hookY = stored?.hook_y ?? null;
+    hookTimes = storedHook();
+    subtitleY = stored?.subtitle_y ?? null;
+    music = { name: stored?.music ?? '', none: !!stored?.no_music };
+    musicLufs = stored?.music_lufs ?? null;
+    musicOffset = stored?.music_offset ?? 0;
+    decided = !!stored?.cuts_decided;
+    rejected = [];
+    effects = $state.snapshot(stored?.sfx ?? []);
+  }
+
   onMount(async () => {
     void previewFonts.refresh();
     assetsApi
@@ -154,17 +170,7 @@
     }
     try {
       stored = (await reviewApi.load(clip.vod_id))[clip.index - 1] ?? null;
-      useWords(stored?.words ?? []);
-      removed = $state.snapshot(stored?.removed ?? []) as [number, number][];
-      ({ splits, looks } = storedCuts());
-      hookY = stored?.hook_y ?? null;
-      hookTimes = storedHook();
-      subtitleY = stored?.subtitle_y ?? null;
-      music = { name: stored?.music ?? '', none: !!stored?.no_music };
-      musicLufs = stored?.music_lufs ?? null;
-      musicOffset = stored?.music_offset ?? 0;
-      decided = !!stored?.cuts_decided;
-      effects = $state.snapshot(stored?.sfx ?? []);
+      useStored();
     } catch {
       stored = null; // the text fields stay hidden; the times can still be changed
     }
@@ -670,14 +676,7 @@
             start = clip.start;
             end = clip.end;
             hook = clip.hook;
-            useWords(stored?.words ?? []);
-            removed = $state.snapshot(stored?.removed ?? []) as [number, number][];
-            decided = !!stored?.cuts_decided;
-            rejected = [];
-            ({ splits, looks } = storedCuts());
-            hookY = stored?.hook_y ?? null;
-            hookTimes = storedHook();
-            subtitleY = stored?.subtitle_y ?? null;
+            useStored();
           }}
         >
           {t('clips.trim.reset')}
