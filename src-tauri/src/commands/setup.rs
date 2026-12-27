@@ -134,17 +134,19 @@ pub async fn settings_load() -> Result<Settings, String> {
 /// file and the system never disagree.
 #[tauri::command]
 pub async fn settings_save(config: Config) -> Result<Settings, SaveError> {
-    let platform = platform::current();
-    let store = store(platform.as_ref()).map_err(|message| SaveError::Other { message })?;
+    save_with_daily_check(platform::current().as_ref(), &config)
+}
+
+fn save_with_daily_check(platform: &dyn Platform, config: &Config) -> Result<Settings, SaveError> {
+    let store = store(platform).map_err(|message| SaveError::Other { message })?;
     let before = store.load().map(|c| c.app).unwrap_or_default();
-    if daily_check_changed(&before, &config.app)
-        && crate::config::parse_time(&config.app.daily_check_time).is_some()
-    {
+    // Settings that will not be saved must not change the system either
+    if daily_check_changed(&before, &config.app) && config::validate(config).is_empty() {
         let exe = std::env::current_exe().map_err(|e| SaveError::Other {
             message: e.to_string(),
         })?;
         crate::schedule::apply(
-            platform.as_ref(),
+            platform,
             config.app.daily_check,
             &config.app.daily_check_time,
             &exe,
@@ -153,7 +155,7 @@ pub async fn settings_save(config: Config) -> Result<Settings, SaveError> {
             message: format!("could not set up the daily check: {e}"),
         })?;
     }
-    save(&store, &config)
+    save(&store, config)
 }
 
 /// Whether the daily check needs setting up again (a time change only matters for the task).
@@ -363,6 +365,24 @@ mod tests {
         // Broken settings must not lock the app out of its data.
         std::fs::write(store.path(), "{ not json").unwrap();
         assert_eq!(data_dir(&dirs).unwrap(), dirs.local);
+    }
+
+    #[test]
+    fn invalid_settings_do_not_set_up_the_daily_check() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dirs = Dirs {
+            config: tmp.path().join("roaming"),
+            local: tmp.path().join("local"),
+        };
+        let mut config = Config::default();
+        config.app.daily_check = crate::config::DailyCheck::Task;
+        // This platform has no scheduled tasks: setting one up fails
+        let err = save_with_daily_check(&dirs, &config).unwrap_err();
+        assert!(matches!(err, SaveError::Other { .. }), "{err:?}");
+
+        config.pipeline.clip_min_seconds = 0;
+        let err = save_with_daily_check(&dirs, &config).unwrap_err();
+        assert!(matches!(err, SaveError::Invalid { .. }), "{err:?}");
     }
 
     #[test]
