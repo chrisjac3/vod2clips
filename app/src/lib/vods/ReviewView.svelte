@@ -17,6 +17,7 @@
   } from '../api';
   import { listen } from '../clips/listen.svelte';
   import MusicSelect from '../clips/MusicSelect.svelte';
+  import { effectsFrom, placeEffects } from '../clips/edit/pauses';
   import SfxList from '../clips/SfxList.svelte';
   import UnsavedGuard from '../components/UnsavedGuard.svelte';
   import { t } from '../i18n/index.svelte';
@@ -32,6 +33,9 @@
   /** The subtitle words as loaded. The text is compared with these and not with what was typed so
    * far, or a word deleted and typed again would lose its time. */
   let loadedWords: ReviewWord[][] = [];
+  /** The sound effects in VOD seconds: they stay on their moment when the start changes, also
+   * while it is typed (#440). */
+  let placedSfx: ReviewClip['sfx'][] = [];
   /** Clips (0-based) changed since they were loaded or saved. */
   const changed = new SvelteSet<number>();
   /** Those changed since the view was opened, saved or not: a finished VOD can render them again. */
@@ -120,6 +124,7 @@
     times = next.map((c) => ({ start: formatTime(c.start), end: formatTime(c.end) }));
     texts = next.map((c) => wordsText(c.words));
     loadedWords = next.map((c) => c.words);
+    placedSfx = next.map((c) => placeEffects(c.sfx, c.start));
     changed.clear();
     dropDuplicates();
   }
@@ -178,8 +183,16 @@
     const seconds = parseTime(value);
     if (seconds != null) {
       clip[key] = seconds;
+      if (key === 'start') clip.sfx = effectsFrom(placedSfx[i] ?? [], seconds);
       clip.cut_seconds = null; // planned for the old range; the render plans the cuts again
     }
+    touch(i);
+  }
+
+  function setEffects(i: number) {
+    const clip = clips[i];
+    if (!clip) return;
+    placedSfx[i] = placeEffects($state.snapshot(clip.sfx), clip.start, placedSfx[i]);
     touch(i);
   }
 
@@ -522,7 +535,7 @@
                 }}
               />
 
-              <SfxList effects={clip.sfx} names={sfx} {paths} onchange={() => touch(i)} />
+              <SfxList effects={clip.sfx} names={sfx} {paths} onchange={() => setEffects(i)} />
             </div>
 
             {#if clip.cut_seconds != null}

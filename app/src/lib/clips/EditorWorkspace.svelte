@@ -33,9 +33,10 @@
   import {
     cutPauses,
     decidedEdit,
+    effectsFrom,
     openPauses,
     pausesInside,
-    shiftEffects,
+    placeEffects,
     withPauses,
   } from './edit/pauses';
   import { plannedCuts } from './edit/plan';
@@ -128,8 +129,13 @@
   let tracks = $state<string[]>([]);
   let effectNames = $state<string[]>([]);
   let paths = $state<Record<string, string>>({});
-  /** The sound effects as edited here (#223); start as stored. */
-  let effects = $state<ReviewClip['sfx']>([]);
+  /** The sound effects as edited here (#223), in VOD seconds: they stay on their moment when the
+   * clip's start moves (#440). Start as stored. */
+  let placed = $state.raw<ReviewClip['sfx']>([]);
+  const storedEffects = () => placeEffects($state.snapshot(stored?.sfx ?? []), stored?.start ?? 0);
+  /** Those the clip plays; their times count from its start. */
+  const effects = $derived(effectsFrom(placed, start));
+  const setEffects = (next: ReviewClip['sfx']) => (placed = placeEffects(next, start, placed));
 
   const storedCuts = () => fromStored($state.snapshot(stored?.segments ?? []));
 
@@ -146,7 +152,7 @@
     musicOffset = stored?.music_offset ?? 0;
     decided = !!stored?.cuts_decided;
     rejected = [];
-    effects = $state.snapshot(stored?.sfx ?? []);
+    placed = storedEffects();
   }
 
   onMount(async () => {
@@ -196,7 +202,7 @@
     music,
     musicLufs,
     musicOffset,
-    effects,
+    placed,
   });
   type Snapshot = ReturnType<typeof snapshot>;
   const history = new EditHistory<Snapshot>(snapshot());
@@ -256,7 +262,7 @@
       music,
       musicLufs,
       musicOffset,
-      effects,
+      placed,
     } = s);
     canUndo = history.canUndo;
     canRedo = history.canRedo;
@@ -344,7 +350,7 @@
         musicLufs !== (stored.music_lufs ?? null)),
   );
   const sfxChanged = $derived(
-    !!stored && JSON.stringify(effects) !== JSON.stringify(stored.sfx ?? []),
+    !!stored && JSON.stringify(placed) !== JSON.stringify(storedEffects()),
   );
   const wordsChanged = $derived(
     !!stored && JSON.stringify(words) !== JSON.stringify(stored.words ?? []),
@@ -462,8 +468,7 @@
   /** Cuts out pauses the core suggests, or keeps them in the clip (#315). */
   function decidePauses(pauses: [number, number][], cut: boolean) {
     decided = true;
-    if (cut)
-      ({ start, end, removed, effects } = cutPauses({ start, end, removed, effects }, pauses));
+    if (cut) ({ start, end, removed } = cutPauses({ start, end, removed }, pauses));
     else rejected = withPauses(rejected, pauses);
   }
 
@@ -527,7 +532,7 @@
         c.music_offset = musicOffset || null;
       }
       // Always: an earlier render from this editor may have stored them shifted (#315)
-      if (stored) c.sfx = $state.snapshot(effects);
+      if (stored) c.sfx = effects;
       if (heightsChanged) {
         c.hook_y = hookY;
         c.subtitle_y = subtitleY;
@@ -545,7 +550,7 @@
       const [first, last] = [c.segments[0], c.segments.at(-1)];
       if (first && last) {
         // A cut at the clip's edge moves the edge, and the effects count from the start
-        c.sfx = shiftEffects($state.snapshot(effects), first.start - start);
+        c.sfx = effectsFrom(placed, first.start);
         [c.start, c.end] = [first.start, last.end];
       }
       await reviewApi.save(clip.vod_id, clips);
@@ -718,7 +723,7 @@
       ducking={audioConfig['ducking'] !== false}
       onoffset={(offset) => (musicOffset = offset)}
       {effects}
-      oneffects={(next) => (effects = next)}
+      oneffects={setEffects}
       {wave}
       {chat}
       {preview}
@@ -805,7 +810,7 @@
           bind:musicLufs
           bind:musicOffset
           addAt={Math.max(0, Math.round((Math.min(playhead, end - 0.05) - start) * 100) / 100)}
-          bind:effects
+          bind:effects={() => effects, setEffects}
           {defaultLufs}
           {musicVolume}
           {tracks}
