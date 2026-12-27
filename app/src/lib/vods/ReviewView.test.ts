@@ -117,6 +117,35 @@ describe('ReviewView', () => {
     expect(calls).toEqual([['jobs_enqueue', { vodIds: ['42'], reselect: false }]]);
   });
 
+  it('keeps the effects on their moment while the start is typed (#440)', async () => {
+    const user = userEvent.setup();
+    stored = [
+      {
+        ...clip(1),
+        sfx: [
+          { file: 'boom.wav', at: 2 },
+          { file: 'boom.wav', at: 9 },
+        ],
+      },
+    ];
+    render(ReviewView, { vod: vod('review'), onclose: vi.fn() });
+    const first = await screen.findByRole('region', { name: 'Clip 1' });
+    const times = () =>
+      within(first)
+        .getAllByRole<HTMLInputElement>('spinbutton')
+        .map((e) => e.value);
+    const start = within(first).getByLabelText('Start');
+    await user.clear(start);
+    await user.type(start, '1:45');
+    expect(times()).toEqual(['4']); // the first lies before the start
+    await user.clear(start);
+    await user.type(start, '1:35');
+    expect(times()).toEqual(['7', '14']);
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(saved).toHaveLength(1));
+    expect(saved[0]?.[0]).toMatchObject({ start: 95, sfx: [{ at: 7 }, { at: 14 }] });
+  });
+
   it('keeps the time of a word that is deleted and typed again', async () => {
     const user = userEvent.setup();
     render(ReviewView, { vod: vod('review'), onclose: vi.fn() });

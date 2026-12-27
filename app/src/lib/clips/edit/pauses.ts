@@ -41,13 +41,10 @@ export function pausesInside(
   );
 }
 
-type Cuttable<T> = { start: number; end: number; removed: Piece[]; effects: T[] };
+type Cuttable = { start: number; end: number; removed: Piece[] };
 
-/** Cuts `pauses` out. One at the clip's start or end moves that edge, and the effects with it. */
-export function cutPauses<T extends { at: number }>(
-  clip: Cuttable<T>,
-  pauses: readonly Piece[],
-): Cuttable<T> {
+/** Cuts `pauses` out. One at the clip's start or end moves that edge. */
+export function cutPauses(clip: Cuttable, pauses: readonly Piece[]): Cuttable {
   const start =
     pauses.find(([a, b]) => a <= clip.start + 1e-6 && b > clip.start)?.[1] ?? clip.start;
   const end = pauses.find(([a, b]) => b >= clip.end - 1e-6 && a < clip.end)?.[0] ?? clip.end;
@@ -58,7 +55,6 @@ export function cutPauses<T extends { at: number }>(
       clip.removed,
       pauses.filter(([a, b]) => a >= start && b <= end),
     ),
-    effects: shiftEffects(clip.effects, start - clip.start),
   };
 }
 
@@ -67,10 +63,22 @@ export function decidedEdit(edit: SegmentEdit, open: readonly Piece[]): SegmentE
   return { ...edit, removed: withPauses(edit.removed, open) };
 }
 
-/** Effects for a clip that starts `by` seconds later; those before its new start go. */
-export function shiftEffects<T extends { at: number }>(effects: readonly T[], by: number): T[] {
-  if (Math.abs(by) < 1e-6) return [...effects];
-  return effects
-    .filter((e) => e.at >= by)
-    .map((e) => ({ ...e, at: Math.round((e.at - by) * 100) / 100 }));
+/** Effects placed in VOD seconds as a clip from `start` stores them; earlier ones are not heard. */
+export function effectsFrom<T extends { at: number }>(placed: readonly T[], start: number): T[] {
+  return placed
+    .filter((e) => e.at >= start - 1e-6)
+    .map((e) => ({ ...e, at: Math.max(0, Math.round((e.at - start) * 100) / 100) }));
+}
+
+/** The other way (#440): `effects` of a clip from `start` in VOD seconds, with those of `placed`
+ * before it, which come back when the start is moved back. */
+export function placeEffects<T extends { at: number }>(
+  effects: readonly T[],
+  start: number,
+  placed: readonly T[] = [],
+): T[] {
+  return [
+    ...placed.filter((e) => e.at < start - 1e-6),
+    ...effects.map((e) => ({ ...e, at: start + Math.max(0, e.at) })),
+  ];
 }

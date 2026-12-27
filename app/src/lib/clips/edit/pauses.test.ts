@@ -3,9 +3,10 @@ import { describe, expect, it } from 'vitest';
 import {
   cutPauses,
   decidedEdit,
+  effectsFrom,
   openPauses,
   pausesInside,
-  shiftEffects,
+  placeEffects,
   withPauses,
 } from './pauses';
 import { toStored } from './segments';
@@ -34,21 +35,24 @@ describe('pause suggestions', () => {
     ]);
   });
 
-  it('moves the effects with a pause cut from the start', () => {
-    const fx = [{ at: 0.5 }, { at: 4 }];
-    expect(shiftEffects(fx, 0)).toEqual(fx);
-    expect(shiftEffects(fx, 1.25)).toEqual([{ at: 2.75 }]);
+  it('keeps the effects on their moment, also one before the start (#440)', () => {
+    const placed = placeEffects([{ at: 1 }, { at: 4 }], 10);
+    expect(effectsFrom(placed, 10)).toEqual([{ at: 1 }, { at: 4 }]);
+    expect(effectsFrom(placed, 11.25)).toEqual([{ at: 2.75 }]);
+    // Edited while the first is not heard: it is still there when the start moves back
+    const edited = placeEffects([{ at: 5 }], 12, placed);
+    expect(effectsFrom(edited, 10)).toEqual([{ at: 1 }, { at: 7 }]);
   });
 
-  it('moves the edge for a pause at the start or end, with the effects in place', () => {
-    const clip = { start: 10, end: 30, removed: [], effects: [{ at: 10 }] };
+  it('moves the edge for a pause at the start or end', () => {
+    const clip = { start: 10, end: 30, removed: [] };
     const pauses: Piece[] = [
       [10, 12],
       [15, 16],
       [28, 30],
     ];
     const cut = cutPauses(clip, pauses);
-    expect(cut).toEqual({ start: 12, end: 28, removed: [[15, 16]], effects: [{ at: 8 }] });
+    expect(cut).toEqual({ start: 12, end: 28, removed: [[15, 16]] });
     expect(openPauses(pausesInside(pauses, 30, cut.start, cut.end), cut.removed, [])).toEqual([]);
   });
 

@@ -1360,6 +1360,58 @@ describe('clips gallery', () => {
     expect(within(edit).queryByRole('button', { name: 'Reset' })).toBeNull();
   });
 
+  it('keeps the effects on their moment when the start moves (#440)', async () => {
+    const user = userEvent.setup();
+    const saved: unknown[] = [];
+    commands.set('review_load', () => [
+      {
+        start: 3725,
+        end: 3755,
+        hook: 'Hook 1',
+        music: '',
+        words: [],
+        sfx: [
+          { file: 'boom.wav', at: 2 },
+          { file: 'boom.wav', at: 9 },
+        ],
+      },
+    ]);
+    commands.set('review_save', (args) => saved.push(args?.['clips']));
+    commands.set('jobs_render_clips', () => null);
+    render(App);
+    await user.click(await screen.findByRole('button', { name: 'Edit “Clip title 1”' }));
+    const edit = screen.getByRole('region', { name: 'Edit and render again' });
+    const times = () =>
+      within(edit)
+        .getAllByRole('slider', { name: 'Sound effect boom.wav' })
+        .map((e) => e.getAttribute('aria-valuenow'));
+    await waitFor(() => expect(times()).toEqual(['2', '9']));
+    const start = (by: string) =>
+      user.click(within(edit).getByRole('button', { name: new RegExp(`^Start.* ${by}`) }));
+
+    await start('5 s earlier');
+    expect(times()).toEqual(['7', '14']);
+    await start('5 s later');
+    await start('5 s later');
+    expect(times()).toEqual(['4']); // the first lies before the start
+    await user.click(within(edit).getByRole('button', { name: 'Undo' }));
+    expect(times()).toEqual(['2', '9']);
+    expect(within(edit).queryByRole('button', { name: 'Reset' })).toBeNull();
+    await start('1 s later');
+
+    await user.click(within(edit).getByRole('button', { name: 'Render again' }));
+    expect(await within(edit).findByRole('status')).toHaveTextContent('Queued.');
+    expect(saved[0]).toMatchObject([
+      {
+        start: 3726,
+        sfx: [
+          { file: 'boom.wav', at: 1 },
+          { file: 'boom.wav', at: 8 },
+        ],
+      },
+    ]);
+  });
+
   it('drags the start and end of a clip on the timeline and moves them with the keys (#172)', async () => {
     const user = userEvent.setup();
     commands.set('settings_load', () => ({
