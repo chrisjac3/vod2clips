@@ -34,14 +34,14 @@ def acquire_lock(file_id: str):
 
 
 def probe(video: Path) -> dict:
-    """Length, frame size and audio codec of ``video``."""
+    """Length, frame size as shown and audio codec of ``video``."""
     res = run(
         [
             ffprobe(),
             "-v",
             "error",
             "-show_entries",
-            "format=duration:stream=codec_type,codec_name,width,height",
+            "format=duration:stream=codec_type,codec_name,width,height:stream_side_data=rotation",
             "-of",
             "json",
             video,
@@ -55,10 +55,15 @@ def probe(video: Path) -> dict:
         raise RuntimeError(f"{video.name} has no video")
     if a is None:
         raise RuntimeError(f"{video.name} has no sound, so there is nothing to subtitle")
+    width, height = int(v["width"]), int(v["height"])
+    # Phones store an upright video lying on its side; ffmpeg turns it before the subtitles are drawn
+    turned = next((s["rotation"] for s in v.get("side_data_list", []) if "rotation" in s), 0)
+    if round(float(turned)) % 180 == 90:
+        width, height = height, width
     return {
         "duration": float(info["format"]["duration"]),
-        "width": int(v["width"]),
-        "height": int(v["height"]),
+        "width": width,
+        "height": height,
         "audio": a.get("codec_name", ""),
     }
 
