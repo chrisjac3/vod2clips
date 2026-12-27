@@ -6,6 +6,33 @@ export type Entry = { version: string; de: string[]; en: string[] };
 
 export const ENTRIES: Entry[] = [
   {
+    version: '0.1.0-beta.7',
+    de: [
+      'Neuer Clip-Editor: großer Monitor und eine Zeitleiste über die ganze Breite. Du siehst Schnitte, Layout, Hook, Untertitel, Musik und Effekte sofort, ohne zu rendern.',
+      'Im Editor teilst du Clips, wählst das Layout pro Abschnitt, schneidest über den Text und verschiebst Untertitel, Hook, Musik und Effekte. Rückgängig und Tastenkürzel gibt es auch.',
+      'Wenn das Schneiden von Pausen eingeschaltet ist, zeigt der Editor die Pausen als Vorschläge, die du einzeln annimmst oder ablehnst.',
+      'Auf Knopfdruck schneidet die KI einen Clip selbst und legt ihn als zusätzliche Version ab.',
+      'Bessere Vorschläge: Die Auswahl berücksichtigt Twitch-Clips deiner Zuschauer, den Streamtitel, die gespielten Spiele und deine bisherigen Entscheidungen in der Prüfung.',
+      'Schnelleres Rendern: Clips laufen je nach Rechner parallel, und auch Grafikchips von Intel und AMD werden genutzt.',
+      'In der Galerie mehrere Clips markieren und zusammen rendern, senden oder löschen. Aufrufe und Likes deiner TikTok-Clips lassen sich anzeigen.',
+      'Der Editor und die Vorschauen in den Einstellungen zeigen, was TikTok, Shorts und Reels überdecken.',
+      'Schlägt etwas fehl, steht der Grund jetzt verständlich dabei. Für Fehlerberichte erstellst du unter Logs ein Diagnosepaket.',
+      'Die tägliche Prüfung läuft auch im Akkubetrieb und holt verpasste Läufe nach. Dazu kommen viele weitere Fehlerbehebungen.',
+    ],
+    en: [
+      'New clip editor: a large monitor and a timeline across the full width. You see cuts, layout, hook, subtitles, music and effects right away, without rendering.',
+      'In the editor you split clips, choose the layout per segment, cut by the text, and move subtitles, hook, music and effects. There is undo and there are keyboard shortcuts.',
+      'With pause cutting switched on, the editor shows the pauses as suggestions that you accept or reject one by one.',
+      'At the press of a button, the AI edits a clip by itself and saves it as an extra version.',
+      "Better suggestions: the selection takes into account your viewers' Twitch clips, the stream title, the games played and your earlier decisions in the review.",
+      'Faster rendering: clips render in parallel where the computer allows it, and Intel and AMD graphics are used too.',
+      'Mark several clips in the gallery and render, send or delete them together. Views and likes of your TikTok clips can be shown.',
+      'The editor and the previews in the settings show what TikTok, Shorts and Reels cover.',
+      'When something fails, the reason is now shown in plain words. For bug reports, create a diagnostics package under Logs.',
+      'The daily check also runs on battery and catches up on missed runs. Many more fixes are included.',
+    ],
+  },
+  {
     version: '0.1.0-beta.6',
     de: [
       'Clips als Entwurf an TikTok senden: Du richtest einmal deine eigene TikTok-App in den Einstellungen ein, danach landet ein Clip mit einem Klick in deinem TikTok-Postfach.',
