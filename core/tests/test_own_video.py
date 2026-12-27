@@ -130,6 +130,18 @@ def test_a_video_gets_subtitles_and_nothing_else(config, fake_whisper, tmp_path,
     assert own_video.probe(out)["height"] == 480
 
 
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not on PATH")
+@pytest.mark.parametrize(("turn", "size"), [(90, (360, 640)), (-90, (360, 640)), (180, (640, 360))])
+def test_a_phone_video_has_the_size_it_is_shown_in(tmp_path, turn, size):
+    lying, phone = tmp_path / "lying.mp4", tmp_path / "phone.mp4"
+    make_video(lying, "640x360")
+    cmd = ["ffmpeg", "-v", "error", "-display_rotation", str(turn), "-i", str(lying)]
+    cmd += ["-c", "copy", str(phone)]
+    subprocess.run(cmd, check=True)
+    probe = own_video.probe(phone)
+    assert (probe["width"], probe["height"]) == size
+
+
 def test_videos_of_the_same_name_do_not_share_a_folder(tmp_paths):
     out = own_video.paths.current().output
     out.mkdir(parents=True, exist_ok=True)
