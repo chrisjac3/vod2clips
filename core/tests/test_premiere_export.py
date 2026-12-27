@@ -1,6 +1,7 @@
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+import pytest
 from PIL import Image
 
 from vod2clips_core import premiere_export, render
@@ -50,6 +51,19 @@ def test_timeline_has_the_pieces_their_sound_music_and_effects(tmp_path):
     assert _items(audio[1]) == [(0, 285, 0, 285)], "music"
     # Overlapping effects go to their own track
     assert [_items(t) for t in audio[2:]] == [[(30, 90, 0, 60), (120, 135, 0, 15)], [(60, 75, 0, 15)]]
+
+
+@pytest.mark.parametrize("fps", [29.97, 30, 60])
+def test_pieces_leave_no_gap_and_never_overlap(tmp_path, fps):
+    # Whole hundredths of a second, as the cuts are stored: they rarely fall on a frame
+    pieces = [[round(k * 1.37, 2), round(k * 1.37 + 0.61 + k * 0.01, 2)] for k in range(20)]
+    data = _data(tmp_path, fps=fps, pieces=pieces, video_duration=pieces[-1][1])
+    seq = premiere_export.timeline(data, [])[0]
+    items = _items(seq.find("media/video/track"))
+    assert [a[1] for a in items[:-1]] == [b[0] for b in items[1:]]
+    assert all(end - start == out - first for start, end, first, out in items)
+    assert items[-1][1] == int(seq.findtext("duration"))
+    assert items[-1][3] <= round(pieces[-1][1] * fps), "nothing from after the file's end"
 
 
 def test_every_file_is_described_once_then_referenced(tmp_path):
