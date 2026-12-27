@@ -141,11 +141,14 @@ class _Timeline:
         ET.SubElement(el, "duration").text = str(_frames(file_duration, self.fps))
         self.rate(el)
         start = _frames(at, self.fps)
-        length = _frames(src_out, self.fps) - _frames(src_in, self.fps)
+        # Rounded on the timeline, not in the source: else items back to back leave a frame between
+        # them or overlap by one
+        length = _frames(at + (src_out - src_in), self.fps) - start
+        first = max(0, min(_frames(src_in, self.fps), _frames(file_duration, self.fps) - length))
         ET.SubElement(el, "start").text = str(start)
         ET.SubElement(el, "end").text = str(start + length)
-        ET.SubElement(el, "in").text = str(_frames(src_in, self.fps))
-        ET.SubElement(el, "out").text = str(_frames(src_in, self.fps) + length)
+        ET.SubElement(el, "in").text = str(first)
+        ET.SubElement(el, "out").text = str(first + length)
         if still:
             ET.SubElement(el, "stillframe").text = "TRUE"
         self.file(el, path, file_duration, video, audio)
