@@ -301,7 +301,7 @@
   }
 
   function resetOne(f: Field) {
-    set(f.path, structuredClone(defaultOf(f)));
+    set(f.path, $state.snapshot(defaultOf(f)));
     forget(f.path);
   }
 
