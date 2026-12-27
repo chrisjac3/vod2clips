@@ -1339,6 +1339,12 @@ describe('clips gallery', () => {
       music_offset: 2.1,
       sfx: [{ file: 'boom.wav', at: 3 }],
     });
+
+    // A reset brings back the stored music and effects too.
+    await user.click(within(edit).getByRole('button', { name: 'Reset' }));
+    expect(music).toHaveAttribute('aria-valuenow', '0');
+    expect(effects().map((e) => e.getAttribute('aria-valuenow'))).toEqual(['2', '9']);
+    expect(within(edit).queryByRole('button', { name: 'Reset' })).toBeNull();
   });
 
   it('drags the start and end of a clip on the timeline and moves them with the keys (#172)', async () => {
