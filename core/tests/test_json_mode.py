@@ -772,16 +772,20 @@ def test_a_clip_das_said_in_the_vod_becomes_a_clip(config, fake_pipeline, capsys
     prompts = []
     ask = highlights.ask_claude
 
-    def spy(cfg, prompt_input, vod_id=""):
+    def spy(cfg, prompt_input, vod_id="", instruction=""):
         prompts.append(prompt_input)
+        if instruction:  # it has no hook yet (#502)
+            return [{"clip": 1, "overlay": "DAS WAR WAS", "title": "Lacher", "caption": "c"}]
         return ask(cfg, prompt_input, vod_id)
 
     monkeypatch.setattr(highlights, "ask_claude", spy)
     assert cli(["run", "--config", str(config), "--vod", VOD, "--select-only", "--json"]) == 0
     capsys.readouterr()
     assert '"clip das"' in prompts[0]
+    assert len(prompts) == 2
     sel = json.loads((data / "selection.json").read_text(encoding="utf-8"))
-    assert [c["title"] for c in sel] == ["clip_00-00-56", "first", "second"]
+    assert [c["title"] for c in sel] == ["Lacher", "first", "second"]
+    assert [c["overlay"] for c in sel] == ["DAS WAR WAS", "HOOK ONE", "HOOK TWO"]
     assert (sel[0]["end"], sel[0]["reason"]) == (56.0, 'Streamer: "clip das"')
 
 

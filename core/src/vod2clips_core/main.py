@@ -29,6 +29,7 @@ from . import (
     editor_plan,
     events,
     highlights,
+    hooks,
     music_detect,
     paths,
     platform,
@@ -248,6 +249,7 @@ def process_vod(
         if missing > 0:
             log.warning("Only %d clips from the AI, filling %d from signal peaks", len(clips), missing)
             clips += highlights.fallback(cands, cfg, duration, taken=clips, count=missing)
+        hooks.add_missing(clips, words, cfg, vod_id)
         for c in clips:
             if music_detect.keep_own_music(c, samples, words, cfg):
                 log.info("Clip %s-%s has music of its own: no track added", hms(c["start"]), hms(c["end"]))
