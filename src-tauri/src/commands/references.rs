@@ -11,7 +11,7 @@ use crate::references::{self, Profile, Reference};
 
 /// Up to 10 minutes of speech on the CPU, and the first run downloads the speech model.
 const TIMEOUT: Duration = Duration::from_mins(30);
-const VIDEO_EXTENSIONS: &[&str] = &["mp4", "mov", "webm", "mkv", "m4v"];
+pub(super) const VIDEO_EXTENSIONS: &[&str] = &["mp4", "mov", "webm", "mkv", "m4v"];
 
 fn dir() -> Result<PathBuf, String> {
     setup::data_dir(platform::current().as_ref())
@@ -71,7 +71,7 @@ pub async fn references_remove(name: String) -> Result<Vec<Reference>, String> {
 
 /// An absolute path to an existing file with a video extension. ffmpeg also reads URLs and
 /// protocols such as `concat:`, which must not come from the webview (#345).
-fn is_local_video(path: &Path) -> bool {
+pub(super) fn is_local_video(path: &Path) -> bool {
     path.is_absolute()
         && path.is_file()
         && path

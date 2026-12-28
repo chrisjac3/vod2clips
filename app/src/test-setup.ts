@@ -13,3 +13,15 @@ HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
   this.open = false;
   this.dispatchEvent(new Event('close'));
 };
+
+// jsdom has no animations: Svelte's transitions finish at once.
+Element.prototype.animate ??= () => {
+  const animation = {
+    currentTime: 0,
+    playState: 'finished',
+    onfinish: null as (() => void) | null,
+    cancel: () => undefined,
+  };
+  queueMicrotask(() => animation.onfinish?.());
+  return animation as unknown as Animation;
+};

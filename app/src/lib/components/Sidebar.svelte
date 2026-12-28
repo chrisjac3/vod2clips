@@ -49,7 +49,7 @@
             aria-current={active ? 'page' : undefined}
             onclick={() => nav.go(item.view)}
             class={[
-              'flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm transition-colors',
+              'hit-above-1 flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm transition-colors',
               active
                 ? 'bg-surface-2 text-fg shadow-[inset_3px_0_0_var(--color-accent)]'
                 : 'text-fg-muted hover:bg-hover hover:text-fg',

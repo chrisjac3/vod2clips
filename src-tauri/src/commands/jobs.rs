@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex};
 use tauri::{Emitter, Manager};
 use tokio::sync::watch;
 
+use super::references::{VIDEO_EXTENSIONS, is_local_video};
 use super::setup::{self, Settings};
 use super::{DbState, TwitchState};
 use crate::config::{self, CorePaths, SelectionHints};
@@ -255,7 +256,7 @@ pub async fn jobs_pick_own_videos(
     let (tx, rx) = tokio::sync::oneshot::channel();
     app.dialog()
         .file()
-        .add_filter("Video", &["mp4", "mov", "mkv", "webm", "m4v"])
+        .add_filter("Video", VIDEO_EXTENSIONS)
         .pick_files(move |files| {
             let paths: Vec<PathBuf> = files
                 .unwrap_or_default()
@@ -264,23 +265,49 @@ pub async fn jobs_pick_own_videos(
                 .collect();
             let _ = tx.send(paths);
         });
-    let added: Vec<Job> = rx
-        .await
-        .unwrap_or_default()
-        .into_iter()
-        .map(if cut { Job::own_cut } else { Job::own_video })
-        .collect();
+    Ok(queue_own_videos(&jobs, rx.await.unwrap_or_default(), cut))
+}
+
+/// The same for files dropped onto the window (#514). Files that are no videos are not queued but
+/// named in the answer.
+#[tauri::command]
+pub async fn jobs_add_own_videos(
+    jobs: tauri::State<'_, Arc<Jobs>>,
+    files: Vec<PathBuf>,
+    cut: bool,
+) -> Result<OwnVideos, String> {
+    Ok(queue_own_videos(&jobs, files, cut))
+}
+
+fn queue_own_videos(jobs: &Arc<Jobs>, files: Vec<PathBuf>, cut: bool) -> OwnVideos {
+    let (added, rejected) = own_video_jobs(files, cut);
     jobs.enqueue(added.clone());
-    Ok(OwnVideos {
+    OwnVideos {
         snapshot: jobs.snapshot(),
         added,
-    })
+        rejected,
+    }
+}
+
+/// A job for each video, and the names of the files that are none.
+fn own_video_jobs(files: Vec<PathBuf>, cut: bool) -> (Vec<Job>, Vec<String>) {
+    let (videos, others): (Vec<_>, Vec<_>) = files.into_iter().partition(|f| is_local_video(f));
+    let name = |f: PathBuf| f.file_name().unwrap_or(f.as_os_str()).display().to_string();
+    (
+        videos
+            .into_iter()
+            .map(if cut { Job::own_cut } else { Job::own_video })
+            .collect(),
+        others.into_iter().map(name).collect(),
+    )
 }
 
 #[derive(serde::Serialize)]
 pub struct OwnVideos {
     snapshot: Snapshot,
     added: Vec<Job>,
+    /// Names of files that are no videos.
+    rejected: Vec<String>,
 }
 
 /// A listed Twitch clip. When nobody named it, Twitch gives it the title of the stream: that is no
