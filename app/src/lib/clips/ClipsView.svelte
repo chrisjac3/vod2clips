@@ -2,6 +2,7 @@
   import {
     Captions,
     Check,
+    Circle,
     Clapperboard,
     Eye,
     Heart,
@@ -627,8 +628,12 @@
           title={t(clip.posted ? 'clips.batch.not_posted' : 'clips.batch.posted')}
           onclick={() => togglePosted(clip)}
         >
-          <Check size={14} aria-hidden="true" />
-          {#if clip.posted}{t('clips.posted')}{/if}
+          {#if clip.posted}
+            <Check size={14} aria-hidden="true" />
+            {t('clips.posted')}
+          {:else}
+            <Circle size={14} aria-hidden="true" />
+          {/if}
         </button>
         <button
           type="button"
