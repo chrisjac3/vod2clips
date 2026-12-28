@@ -354,7 +354,7 @@ fn a_changed_ai_edit_passes_the_wish_or_the_plan() {
     let dirs = dirs(tmp.path());
     let settings = settings(tmp.path(), "examplechannel");
     let args = |job: &Job| -> Vec<String> {
-        let cmd = prepare_run(&dirs, &settings, job, None, &[]).unwrap();
+        let cmd = prepare_run(&dirs, &settings, job, None, &SelectionHints::default()).unwrap();
         let args = cmd.args.iter().skip(4);
         args.map(|a| a.to_string_lossy().into_owned()).collect()
     };
