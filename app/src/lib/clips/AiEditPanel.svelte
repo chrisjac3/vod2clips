@@ -140,7 +140,7 @@
           {#each p.segments as seg, n (seg)}
             <li>
               <fieldset
-                class="border-line flex flex-wrap items-center gap-x-4 gap-y-2 border-t pt-2"
+                class="border-line relative flex flex-wrap items-center gap-x-4 gap-y-2 border-t pt-2"
               >
                 <legend class="sr-only">{t('clips.ai.change.part', { n: n + 1 })}</legend>
                 <span class="w-full tabular-nums">
