@@ -54,7 +54,7 @@ def probe(video: Path) -> dict:
     if v is None:
         raise RuntimeError(f"{video.name} has no video")
     if a is None:
-        raise RuntimeError(f"{video.name} has no sound, so there is nothing to subtitle")
+        raise RuntimeError(f"{video.name} has no sound")
     width, height = int(v["width"]), int(v["height"])
     # Phones store an upright video lying on its side; ffmpeg turns it before the subtitles are drawn
     turned = next((s["rotation"] for s in v.get("side_data_list", []) if "rotation" in s), 0)
@@ -136,7 +136,7 @@ def burn(video: Path, ass: str, info: dict, out: Path, work: Path, cfg: dict, pr
             run(cmd, cwd=work)
 
 
-def _stamp(video: Path) -> dict:
+def stamp(video: Path) -> dict:
     """Path, size and change time: a file exported again under the same name is transcribed again."""
     st = video.stat()
     return {"path": str(video), "size": st.st_size, "mtime": int(st.st_mtime)}
@@ -154,7 +154,7 @@ def process_file(video: Path, file_id: str, cfg: dict) -> Path:
     tr_file = d / "transcript.json"
     tr = read_json(tr_file)
     seen = tr is not None
-    if tr is not None and tr.get("source") == _stamp(video):
+    if tr is not None and tr.get("source") == stamp(video):
         em.stage("audio", "skip")
         em.stage("transcribe", "skip")
     else:
@@ -168,7 +168,7 @@ def process_file(video: Path, file_id: str, cfg: dict) -> Path:
         segments = transcribe.transcribe_spans(
             model, samples, [(0, int(info["duration"]) + 1)], cfg["language"], transcribe.hotwords(cfg)
         )
-        tr = {"source": _stamp(video), "segments": segments}
+        tr = {"source": stamp(video), "segments": segments}
         write_json(tr_file, tr)
         em.stage("transcribe", "end")
         del samples  # close the memory map, otherwise Windows locks the WAV file

@@ -114,7 +114,11 @@ def places(seg: dict, layouts: Sequence[str], clip: dict, cfg: dict) -> tuple[in
     if hook is None and subs is None:
         return None, None, render.TEXT_Y
     fixed = hook or render.hook_y(clip)
-    hooks = [fixed] if fixed else [render.seam_y(name, cfg) for name in layouts]
+    tcfg = cfg.get("title_overlay", {})
+    # The usual place is next to the seam: its middle, for a hook of up to two lines
+    off = tcfg.get("gap", 18) + tcfg.get("size", 72)
+    off = off if tcfg.get("position", "above") == "below" else -off
+    hooks = [fixed] if fixed else [render.seam_y(name, cfg) + off for name in layouts]
     if not seg["hook"]:
         hooks = []
     at = subs or render.subtitle_y(clip, cfg)
@@ -213,8 +217,17 @@ def _join(files: Sequence[Path], out: Path) -> None:
 
 
 def _render(
-    source: Path, clip: dict, plan: dict, out: Path, work: Path, cfg: dict, progress: Callable[[float], None]
-) -> None:
+    source: Path,
+    clip: dict,
+    plan: dict,
+    out: Path,
+    work: Path,
+    cfg: dict,
+    progress: Callable[[float], None],
+    clean_out: Path | None = None,
+) -> float:
+    """Render ``plan`` to ``out``; returns its seconds. With ``clean_out`` that file gets the version
+    without music and effects, and ``out`` only exists when there are any."""
     from .facecam import probe_size
 
     em = events.current()
@@ -277,8 +290,17 @@ def _render(
         base, edited, words, clean, work, cfg, ready, progress=lambda p: progress(SHARE_OF_SHOTS + p * rest)
     )
     out.parent.mkdir(parents=True, exist_ok=True)
-    if not render.add_music(clean, edited, out, cfg):
+    mixed = render.add_music(clean, edited, out, cfg)
+    if clean_out:
+        clean_out.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(clean, clean_out)
+        if not mixed:
+            out.unlink(missing_ok=True)  # from an earlier edit
+            if not any(out.parent.iterdir()):
+                out.parent.rmdir()
+    elif not mixed:
         shutil.move(clean, out)
+    return edited["end"]
 
 
 def make(
@@ -291,8 +313,15 @@ def make(
     cfg: dict,
     vod_id: str,
     progress: Callable[[float], None],
-) -> None:
-    """Let the AI edit ``clip`` of ``source`` and render the result to ``out``."""
-    plan = ai_cut.make_plan(source, clip, words, chat, work, cfg, vod_id)
+    *,
+    notes: Sequence[str] = (),
+    longest: float | None = None,
+    clean_out: Path | None = None,
+) -> dict:
+    """Let the AI edit ``clip`` of ``source`` and render the result to ``out`` (see :func:`_render`).
+
+    Returns the plan, with the ``seconds`` of the result.
+    """
+    plan = ai_cut.make_plan(source, clip, words, chat, work, cfg, vod_id, notes, longest)
     log.info("The AI's edit has %d segments, hook: %s", len(plan["segments"]), plan["hook"] or "-")
-    _render(source, clip, plan, out, work, cfg, progress)
+    return {**plan, "seconds": _render(source, clip, plan, out, work, cfg, progress, clean_out)}

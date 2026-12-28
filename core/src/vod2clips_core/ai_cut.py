@@ -137,14 +137,23 @@ def _loudness(video: Path, start: float, end: float, work: Path) -> str:
 
 
 def build_prompt(
-    cfg: dict, clip: dict, words: Sequence[dict], chat: Sequence[tuple[float, str]], loud: str, step: float
+    cfg: dict,
+    clip: dict,
+    words: Sequence[dict],
+    chat: Sequence[tuple[float, str]],
+    loud: str,
+    step: float,
+    notes: Sequence[str] = (),
 ) -> str:
-    """The text of the prompt. ``words`` are in the time of the clip's source, ``chat`` in the clip's."""
+    """The text of the prompt. ``words`` are in the time of the clip's source, ``chat`` in the clip's.
+
+    ``notes`` are more rules for this clip.
+    """
     lang = highlights.template_language(cfg)
     t = TEXT[lang]
     length = clip["end"] - clip["start"]
     template = (highlights.PROMPTS / f"ai_cut.{lang}.md").read_text(encoding="utf-8")
-    parts = [template, *(line + "\n" for line in references.prompt_lines(cfg, lang))]
+    parts = [template, *notes, *(line + "\n" for line in references.prompt_lines(cfg, lang))]
     seam = render.seam_y("split", cfg) / H
     places = {"hook": (render.hook_y(clip) or seam * H) / H, "sub": render.subtitle_y(clip, cfg) / H}
     parts.append(t["frame"].format(seam=seam, rest=1 - seam, **places))
@@ -251,6 +260,7 @@ def parse(raw: list, length: float, words: Sequence[dict], sounds: Sequence[str]
     bleep = plan.get("bleep") if isinstance(plan.get("bleep"), list) else []
     return {
         "hook": _line(plan.get("hook"), 60),
+        "caption": _line(plan.get("caption"), 300),
         "segments": segments,
         "bleep": sorted({n for n in bleep if type(n) is int and 0 <= n < len(words)}),
     }
@@ -272,9 +282,15 @@ def make_plan(
     work: Path,
     cfg: dict,
     vod_id: str,
+    notes: Sequence[str] = (),
+    longest: float | None = None,
 ) -> dict:
-    """Show the clip to the AI and return its checked plan; times count from the clip's start."""
+    """Show the clip to the AI and return its checked plan; times count from the clip's start.
+
+    The edit is at most ``longest`` seconds, by default the clip's length or ``clip_max_seconds``.
+    """
     from . import providers
+    from .facecam import probe_size
 
     work.mkdir(parents=True, exist_ok=True)
     start, length = clip["start"], clip["end"] - clip["start"]
@@ -286,11 +302,13 @@ def make_plan(
             if ref.get("sheet") and Path(ref["sheet"]).is_file():
                 images.append((t["ref_image"].format(n), Path(ref["sheet"])))
         step = frame_step(length)
-        found = sheets(video, start, length, step, work / "ai_frames.jpg", size=(480, 270), cols=4)
+        w, h = probe_size(str(video))
+        size, cols = ((480, 270), 4) if w > h else ((180, 320), 7)
+        found = sheets(video, start, length, step, work / "ai_frames.jpg", size=size, cols=cols)
         images += [(t["clip_image"].format(n), f) for n, f in enumerate(found, 1)]
-    prompt = build_prompt(cfg, clip, own, chat, _loudness(video, start, clip["end"], work), step)
+    prompt = build_prompt(cfg, clip, own, chat, _loudness(video, start, clip["end"], work), step, notes)
     raw = ask(cfg, prompt, images, vod_id)
     (work / "ai_plan.json").write_text(json.dumps(raw, ensure_ascii=False, indent=1), encoding="utf-8")
     shifted = [{**w, "start": w["start"] - start, "end": w["end"] - start} for w in own]
-    longest = max(length, float(cfg["clip_max_seconds"]))
+    longest = longest or max(length, float(cfg["clip_max_seconds"]))
     return {**parse(raw, length, shifted, assets.sfx(), longest), "words": shifted}

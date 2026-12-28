@@ -413,7 +413,7 @@ export const logsApi = {
 };
 
 /** What a clip was made from: a VOD highlight or one of the channel's Twitch clips (#136). */
-/** `own_video`: a finished video that only got subtitles (#230). */
+/** `own_video`: from the user's own video: with subtitles (#230) or cut by the AI (#473). */
 export type ClipSource = 'vod' | 'twitch_clip' | 'own_video';
 
 export type ClipItem = {
@@ -460,7 +460,9 @@ export const clipsApi = {
   openIn: (editor: Editor, dir: string, vodId: string) =>
     invoke('clip_open_in', { editor, package: dir, vodId }),
   /** Ask for finished videos and queue them for subtitles only (#230); none added when cancelled. */
-  pickOwnVideos: () => invoke<{ snapshot: JobsSnapshot; added: Job[] }>('jobs_pick_own_videos'),
+  /** `cut`: the AI makes one clip from each video (#473), instead of only adding subtitles. */
+  pickOwnVideos: (cut: boolean) =>
+    invoke<{ snapshot: JobsSnapshot; added: Job[] }>('jobs_pick_own_videos', { cut }),
 };
 
 export type AssetKind = 'music' | 'sfx' | 'overlay' | 'font';

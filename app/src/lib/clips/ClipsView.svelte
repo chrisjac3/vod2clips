@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Captions, Clapperboard, Eye, Heart, ListChecks, Pencil } from '@lucide/svelte';
+  import { Captions, Clapperboard, Eye, Heart, ListChecks, Pencil, Sparkles } from '@lucide/svelte';
   import { onMount, tick } from 'svelte';
 
   import {
@@ -16,6 +16,7 @@
   import EmptyState from '../components/EmptyState.svelte';
   import { i18n, t } from '../i18n/index.svelte';
   import { nav } from '../nav.svelte';
+  import { failureText } from '../vods/failure';
   import { queue } from '../vods/queue.svelte';
   import ClipEditor from './ClipEditor.svelte';
   import { select } from './selection';
@@ -241,18 +242,19 @@
     list?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus();
   }
 
-  /** Finished videos that only get subtitles (#230), queued like any job. */
-  async function addSubtitles() {
+  /** The user's own videos: subtitles (#230) or one clip each by the AI (#473), queued as jobs. */
+  async function addOwn(cut: boolean) {
     error = '';
     notice = '';
     try {
-      const { snapshot, added } = await clipsApi.pickOwnVideos();
+      const { snapshot, added } = await clipsApi.pickOwnVideos(cut);
       queue.jobs = snapshot;
       for (const job of added) {
         const file = job.source_file ?? '';
         queue.titles[job.vod_id] = file.split(/[\\/]/).pop() || job.vod_id;
       }
-      if (added.length) notice = t('clips.own_video.queued', { n: added.length });
+      if (added.length)
+        notice = t(cut ? 'clips.own_cut.queued' : 'clips.own_video.queued', { n: added.length });
     } catch (e) {
       error = errorText(e);
     }
@@ -273,6 +275,12 @@
     const offChanges = queue.onChanges((changes) => {
       if (changes.some((c) => c.status === 'review' || waiting.some((v) => v.id === c.vod_id)))
         void loadWaiting();
+      // An own video has no list that shows why it failed
+      const failed = changes.find((c) => c.vod_id.startsWith('file:') && c.error);
+      if (failed?.error) {
+        const name = queue.titles[failed.vod_id] ?? '';
+        error = t('clips.own_video.failed', { name, error: failureText(failed.error) });
+      }
     });
     // A finished clip (e.g. one rendered again from the editor) shows up without leaving the view.
     const off = onCoreEvents((batch) => {
@@ -309,11 +317,23 @@
   <button
     type="button"
     class="btn-secondary inline-flex items-center gap-1.5"
-    onclick={addSubtitles}
+    onclick={() => addOwn(false)}
   >
     <Captions size={16} aria-hidden="true" />
     {t('clips.own_video.add')}
   </button>
+  <button
+    type="button"
+    class="btn-secondary inline-flex items-center gap-1.5"
+    aria-describedby="own-cut-hint"
+    onclick={() => addOwn(true)}
+  >
+    <Sparkles size={16} aria-hidden="true" />
+    {t('clips.own_cut.add')}
+  </button>
+  <p id="own-cut-hint" class="text-fg-muted w-full text-right text-xs">
+    {t('clips.own_cut.hint')}
+  </p>
 </div>
 
 {#if reconnect && clips?.length}

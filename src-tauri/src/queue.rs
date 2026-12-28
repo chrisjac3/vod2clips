@@ -12,7 +12,8 @@
 //! status changes go to the `twitch_clips` table. It has no selection and no review.
 //!
 //! A finished video that only gets subtitles (#230) is a job with the id `file:<id>` (see
-//! [`Job::own_video`]). It has no row of its own; only its clip is saved.
+//! [`Job::own_video`]), or that the AI makes one clip from (#473, [`Job::own_cut`]). It has no row
+//! of its own; only its clip is saved.
 
 use std::collections::VecDeque;
 use std::path::PathBuf;
@@ -38,11 +39,12 @@ pub struct Job {
     pub select_only: bool,
     /// Render only these clips, 1-based (`--clips`); empty renders all.
     pub clips: Vec<u32>,
-    /// The AI edits `clips`, or the Twitch clip, as an extra version (`--ai-cut`, ADR 0013).
+    /// The AI edits `clips`, or the Twitch clip, as an extra version (`--ai-cut`, ADR 0013). With
+    /// a `source_file`: the AI makes one clip from that video (`--cut-file`, #473).
     pub ai_cut: bool,
     /// A Twitch clip's title, used as its hook and caption (`--title`).
     pub title: Option<String>,
-    /// The finished video that only gets subtitles (`--subtitle-file`, #230).
+    /// The user's own video that gets subtitles (`--subtitle-file`, #230) or is cut by the AI.
     pub source_file: Option<PathBuf>,
 }
 
@@ -79,7 +81,22 @@ impl Job {
         }
     }
 
-    /// The core's `--file-id` if this job subtitles a finished video.
+    /// Let the AI make one vertical clip from the user's video `file` (#473). Its id differs from
+    /// [`Job::own_video`], so the subtitled video and the clip are both kept.
+    #[must_use]
+    pub fn own_cut(file: PathBuf) -> Self {
+        let hash = Sha256::digest(format!("cut:{}", file.to_string_lossy()).as_bytes());
+        Self {
+            ai_cut: true,
+            source_file: Some(file),
+            ..Self::new(format!(
+                "{OWN_VIDEO_PREFIX}{}",
+                &crate::runtime::hex(&hash)[..16]
+            ))
+        }
+    }
+
+    /// The core's `--file-id` if this job is about the user's own video.
     #[must_use]
     pub fn own_video_id(&self) -> Option<&str> {
         self.vod_id.strip_prefix(OWN_VIDEO_PREFIX)
