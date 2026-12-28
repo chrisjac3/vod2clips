@@ -1,0 +1,18 @@
+// Motion shared by the views. `prefers-reduced-motion` in app.css only covers CSS transitions and
+// animations; Svelte transitions and `element.animate()` ask `still()`.
+import { quartInOut } from 'svelte/easing';
+import type { TransitionConfig } from 'svelte/transition';
+
+/** Nothing should move: asked for by the user, or an engine without media queries (tests). */
+export const still = () =>
+  typeof matchMedia !== 'function' || matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** Slides an element by its own width: in from there, or out to there. 1 is right, -1 left. */
+export function slideX(_node: Element, { side }: { side: 1 | -1 }): TransitionConfig {
+  if (still()) return { duration: 0 };
+  return {
+    duration: 350,
+    easing: quartInOut, // cubic-bezier(0.77, 0, 0.175, 1)
+    css: (_t, u) => `transform: translateX(${u * side * 100}%)`,
+  };
+}
