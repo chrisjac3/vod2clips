@@ -306,6 +306,13 @@
     return '';
   }
 
+  function oncaption(caption: string) {
+    const open = editing;
+    if (!open) return;
+    editing = { ...open, caption };
+    clips = (clips ?? []).map((c) => (key(c) === key(open) ? { ...c, caption } : c));
+  }
+
   /** Not every webview focuses a clicked button, so the dialog cannot do this on its own. */
   async function closed() {
     editing = null;
@@ -649,7 +656,7 @@
   </ul>
   {#if editing}
     {#key key(editing)}
-      <ClipEditor clip={editing} {editors} onclose={closed} />
+      <ClipEditor clip={editing} {editors} onclose={closed} {oncaption} />
     {/key}
   {/if}
 {/if}

@@ -58,12 +58,15 @@
     clip,
     dirty = $bindable(false),
     details,
+    captionSaved,
   }: {
     clip: ClipItem;
     /** There are edits that were not sent to the renderer yet. */
     dirty?: boolean;
     /** The rendered clip and its export, shown in the Clip tab. */
     details?: Snippet;
+    /** Resolves once the caption is saved, which goes to the same file. */
+    captionSaved: () => Promise<unknown>;
   } = $props();
 
   const TABS = ['clip', 'layout', 'transcript', 'text', 'audio'] as const;
@@ -531,6 +534,7 @@
     notice = '';
     const sent = edits;
     try {
+      await captionSaved();
       const clips = await reviewApi.load(clip.vod_id);
       const c = clips[clip.index - 1];
       if (!c) throw new Error(t('clips.trim.gone'));

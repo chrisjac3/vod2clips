@@ -307,6 +307,34 @@ describe('clips gallery', () => {
     expect(await within(panel).findByText('Caption copied')).toBeInTheDocument();
   });
 
+  it('saves a changed caption without rendering, also when it is closed with Esc (#478)', async () => {
+    const calls: unknown[] = [];
+    let fails = false;
+    commands.set('clip_set_caption', (args) => {
+      if (fails) throw new Error('disk gone');
+      calls.push(args);
+    });
+    const user = userEvent.setup();
+    render(App);
+    await user.click(await screen.findByRole('button', { name: 'Edit “Clip title 1”' }));
+    const field = screen.getByRole('textbox', { name: 'Caption' });
+    await user.clear(field);
+    await user.type(field, 'Neu #clip ');
+    await user.tab();
+    expect(calls).toEqual([{ vodId: '7', index: 1, caption: 'Neu #clip' }]);
+    expect(await screen.findByText('Caption saved')).toBeInTheDocument();
+    await user.type(field, '2');
+    fails = true;
+    await user.keyboard('{Escape}');
+    expect(await screen.findByText(/disk gone/)).toBeInTheDocument();
+    fails = false;
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(calls).toHaveLength(2);
+    await user.type(screen.getByRole('searchbox', { name: 'Search clips' }), 'neu');
+    expect(screen.getAllByText(/^Clip title \d$/)).toHaveLength(1);
+  });
+
   it('opens the editor with a double click or Enter, a click only marks the clip (#226)', async () => {
     const user = userEvent.setup();
     render(App);
