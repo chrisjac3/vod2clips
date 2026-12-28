@@ -663,6 +663,8 @@ _AUDIO_ONLY = {
     "pause_cuts",
     "layout_plan",
     "discarded",
+    "discard_reason",
+    "suggested",
     "duplicate",
 }
 

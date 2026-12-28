@@ -208,6 +208,13 @@ export const en = {
   'review.render_all': 'Render clips',
   'review.render_kept': 'Render kept clips ({n})',
   'review.discard': 'Discard',
+  'review.discard_reason': 'Why? (optional)',
+  'review.discard_reason.boring': 'Boring',
+  'review.discard_reason.no_context': 'Context missing',
+  'review.discard_reason.no_payoff': 'No punchline',
+  'review.discard_reason.too_long': 'Too long',
+  'review.discard_reason.too_short': 'Too short',
+  'review.discard_reason.unwanted': 'Don’t want to post it',
   'review.restore': 'Take back',
   'review.discarded':
     'Discarded: this clip is not rendered. It stays here, so you can take it back.',
@@ -786,7 +793,7 @@ export const en = {
     "One per line. What the channel's emotes and in-jokes mean.",
   'settings.pipeline.prompt.learn_from_review': 'Learn from the review',
   'settings.pipeline.prompt.learn_from_review.help':
-    'Shows the AI which suggestions you kept or discarded in earlier reviews, so new suggestions get closer to your taste. Stays on this computer; it only goes to your AI program as part of the prompt.',
+    'Shows the AI which suggestions you kept or discarded in earlier reviews, why, and how you changed their times, so new suggestions get closer to your taste. Stays on this computer; it only goes to your AI program as part of the prompt.',
   'settings.pipeline.prompt.viewer_clips': "Use viewers' clips",
   'settings.pipeline.prompt.viewer_clips.help':
     'Shows the AI which moments of a VOD viewers made Twitch clips of. Needs the Twitch login; without it nothing changes.',
@@ -1329,6 +1336,13 @@ export const de: Messages = {
   'review.render_all': 'Clips rendern',
   'review.render_kept': 'Behaltene Clips rendern ({n})',
   'review.discard': 'Verwerfen',
+  'review.discard_reason': 'Warum? (optional)',
+  'review.discard_reason.boring': 'Langweilig',
+  'review.discard_reason.no_context': 'Kontext fehlt',
+  'review.discard_reason.no_payoff': 'Keine Pointe',
+  'review.discard_reason.too_long': 'Zu lang',
+  'review.discard_reason.too_short': 'Zu kurz',
+  'review.discard_reason.unwanted': 'Will ich nicht posten',
   'review.restore': 'Zurückholen',
   'review.discarded':
     'Verworfen: Dieser Clip wird nicht gerendert. Er bleibt hier, du kannst ihn zurückholen.',
@@ -1922,7 +1936,7 @@ export const de: Messages = {
     'Eine pro Zeile. Was die Emotes und Insider des Kanals bedeuten.',
   'settings.pipeline.prompt.learn_from_review': 'Aus dem Review lernen',
   'settings.pipeline.prompt.learn_from_review.help':
-    'Zeigt der KI, welche Vorschläge du in früheren Reviews behalten oder verworfen hast, damit neue Vorschläge besser zu deinem Geschmack passen. Bleibt auf diesem Computer und geht nur als Teil des Prompts an dein KI-Programm.',
+    'Zeigt der KI, welche Vorschläge du in früheren Reviews behalten oder verworfen hast, warum, und wie du ihre Zeiten geändert hast, damit neue Vorschläge besser zu deinem Geschmack passen. Bleibt auf diesem Computer und geht nur als Teil des Prompts an dein KI-Programm.',
   'settings.pipeline.prompt.viewer_clips': 'Clips der Zuschauer nutzen',
   'settings.pipeline.prompt.viewer_clips.help':
     'Zeigt der KI, von welchen Stellen eines VODs Zuschauer Twitch-Clips gemacht haben. Braucht den Twitch-Login; ohne ihn ändert sich nichts.',

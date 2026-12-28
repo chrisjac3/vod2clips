@@ -7,6 +7,7 @@
     assetNames,
     assetPaths,
     assetsApi,
+    DISCARD_REASONS,
     errorText,
     reviewApi,
     vodsApi,
@@ -218,6 +219,7 @@
     const clip = clips[i];
     if (!clip) return;
     clip.discarded = !clip.discarded;
+    clip.discard_reason = null;
     // From now on it is the user's decision
     if (clip.duplicate) clip.duplicate = false;
     touch(i);
@@ -375,14 +377,39 @@
 
       <div class="grid items-start gap-4 md:grid-cols-[minmax(0,1fr)_13rem]">
         {#if clip.discarded}
-          <p class="text-fg-muted text-xs">
-            {#if clip.duplicate}
-              {const made = $derived(madeBefore(clip, moments))}
-              {made ? t('review.duplicate_of', { title: made.title }) : t('review.duplicate')}
-            {:else}
-              {t('review.discarded')}
+          <div class="flex flex-col gap-2 text-xs">
+            <p class="text-fg-muted">
+              {#if clip.duplicate}
+                {const made = $derived(madeBefore(clip, moments))}
+                {made ? t('review.duplicate_of', { title: made.title }) : t('review.duplicate')}
+              {:else}
+                {t('review.discarded')}
+              {/if}
+            </p>
+            {#if inReview && !clip.duplicate}
+              <div
+                role="group"
+                aria-label={t('review.discard_reason')}
+                class="flex flex-wrap items-center gap-2"
+              >
+                <span class="text-fg-muted">{t('review.discard_reason')}</span>
+                {#each DISCARD_REASONS as why (why)}
+                  <button
+                    type="button"
+                    class={clip.discard_reason === why ? 'btn-primary' : 'btn-secondary'}
+                    aria-pressed={clip.discard_reason === why}
+                    disabled={busy}
+                    onclick={() => {
+                      clip.discard_reason = clip.discard_reason === why ? null : why;
+                      touch(i);
+                    }}
+                  >
+                    {t(`review.discard_reason.${why}`)}
+                  </button>
+                {/each}
+              </div>
             {/if}
-          </p>
+          </div>
         {:else}
           <div
             class="flex aspect-video max-h-80 w-full items-center justify-center overflow-hidden rounded-md bg-black"

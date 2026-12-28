@@ -179,6 +179,30 @@ fn the_length_after_cuts_is_read_and_dropped_when_the_range_changes() {
 }
 
 #[test]
+fn the_suggested_times_and_the_reason_are_kept_for_learning() {
+    let dir = vod_dir();
+    let before = stored(dir.path());
+    let mut clips = load(dir.path()).unwrap();
+    clips[0].discarded = true;
+    clips[0].discard_reason = Some(DiscardReason::TooLong);
+    let end = clips[1].end;
+    for by in [2.0, 3.0] {
+        clips[1].end = end + by; // the second change does not replace the suggestion
+        save(dir.path(), &clips).unwrap();
+        clips = load(dir.path()).unwrap();
+    }
+    assert_eq!(clips[0].discard_reason, Some(DiscardReason::TooLong));
+    assert_eq!(clips[0].suggested, None);
+    let suggested = stored(dir.path())[1]["suggested"].clone();
+    assert_eq!(suggested, json!([before[1]["start"], before[1]["end"]]));
+    assert_eq!(clips[1].suggested, Some([clips[1].start, end]));
+
+    clips[0].discarded = false;
+    save(dir.path(), &clips).unwrap();
+    assert!(stored(dir.path())[0].get("discard_reason").is_none());
+}
+
+#[test]
 fn a_discarded_clip_is_marked_and_can_be_taken_back() {
     let dir = vod_dir();
     let mut clips = load(dir.path()).unwrap();

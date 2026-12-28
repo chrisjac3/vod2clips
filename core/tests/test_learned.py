@@ -28,3 +28,18 @@ def test_german_text():
     lines = learned.prompt_lines({"learned": decisions(10, 0)}, "de")
     assert lines[1] == "Behalten (im Schnitt 30 s):"
     assert not any(line.startswith("Verworfen") for line in lines)
+
+
+def test_reasons_and_changed_times_are_named():
+    all_ = decisions(9, 3)
+    all_[0]["moved"] = [-4.0, 0.4]
+    all_[1]["moved"] = [2.0, -6.2]
+    all_[-1]["reason"] = "no_context"
+    all_[-2]["reason"] = "from a newer version"
+    lines = learned.prompt_lines({"learned": all_}, "en")
+    assert '- "K0" / overlay "H", 30 s, the user moved the start by -4 s' in lines
+    assert '- "K1" / overlay "H", 30 s, the user moved the start by +2 s and the end by -6 s' in lines
+    assert lines[-1].endswith("60 s, reason: not clear without knowing what came before")
+    assert lines[-2].endswith("60 s")
+    assert sum(line == learned.PROMPT_TEXT["en"]["times"] for line in lines) == 1
+    assert learned.PROMPT_TEXT["de"]["reasons"].keys() == learned.PROMPT_TEXT["en"]["reasons"].keys()

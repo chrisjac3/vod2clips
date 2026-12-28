@@ -8,11 +8,13 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use crate::review::ReviewClip;
+use crate::review::{DiscardReason, ReviewClip};
 
 const FILE: &str = "learned.json";
 /// Decisions kept; the oldest go first.
 const MAX: usize = 200;
+/// Seconds a time must have moved to count: less is fine tuning, not a wrong suggestion.
+const MIN_MOVED: f64 = 1.0;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Decision {
@@ -23,6 +25,12 @@ pub struct Decision {
     pub hook: String,
     pub seconds: f64,
     pub kept: bool,
+    /// Why it was discarded, if the user said so (#475).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<DiscardReason>,
+    /// Seconds the user moved the start and the end of a kept clip (#475); negative: earlier.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub moved: Option<[f64; 2]>,
     /// UTC milliseconds of the review save.
     pub at: i64,
 }
@@ -41,6 +49,17 @@ pub fn load(dir: &Path) -> Vec<Decision> {
             Vec::new()
         }
     }
+}
+
+fn round1(x: f64) -> f64 {
+    (x * 10.0).round() / 10.0
+}
+
+/// How far the user moved the start and the end of a kept clip.
+fn moved(c: &ReviewClip) -> Option<[f64; 2]> {
+    let [start, end] = c.suggested.filter(|_| !c.discarded)?;
+    let by = [round1(c.start - start), round1(c.end - end)];
+    by.iter().any(|d| d.abs() >= MIN_MOVED).then_some(by)
 }
 
 /// Replace the decisions of `vod_id` with the review just saved. A clip the app discarded as a
@@ -62,8 +81,10 @@ pub fn record(dir: &Path, vod_id: &str, clips: &[ReviewClip], now: i64) -> std::
         index: i + 1,
         title: c.title.clone(),
         hook: c.hook.clone(),
-        seconds: ((c.end - c.start) * 10.0).round() / 10.0,
+        seconds: round1(c.end - c.start),
         kept: !c.discarded,
+        reason: c.discard_reason.filter(|_| c.discarded),
+        moved: moved(c),
         at: now,
     }));
     all.sort_by_key(|d| d.at);

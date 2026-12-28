@@ -207,6 +207,28 @@ describe('ReviewView', () => {
     expect(calls).toEqual([['jobs_enqueue', { vodIds: ['42'], reselect: false }]]);
   });
 
+  it('takes one optional reason for a discarded clip (#475)', async () => {
+    render(ReviewView, { vod: vod('review'), onclose: vi.fn() });
+    const first = within(await screen.findByRole('region', { name: 'Clip 1' }));
+    const second = within(screen.getByRole('region', { name: 'Clip 2' }));
+    const user = userEvent.setup();
+    const press = (area: typeof first, name: string) =>
+      user.click(area.getByRole('button', { name }));
+
+    expect(first.queryByRole('group', { name: /Why/ })).toBeNull();
+    await press(first, 'Discard');
+    await press(first, 'Boring');
+    await press(first, 'Too long');
+    expect(first.getByRole('button', { name: 'Too long' })).toHaveAttribute('aria-pressed', 'true');
+    expect(first.getByRole('button', { name: 'Boring' })).toHaveAttribute('aria-pressed', 'false');
+    await press(second, 'Discard');
+    await press(second, 'Boring');
+    await press(second, 'Take back');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByText('Saved.');
+    expect(saved[0]?.map((c) => c.discard_reason)).toEqual(['too_long', null]);
+  });
+
   it('hides a moment already made from a Twitch clip until it is taken back (#328)', async () => {
     commands.set('review_twitch_moments', () => [{ title: 'Viewers clip', start: 105, end: 135 }]);
     const onclose = vi.fn();
