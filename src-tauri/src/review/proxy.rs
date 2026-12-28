@@ -133,6 +133,10 @@ pub fn delete_all(data: &Path) -> std::io::Result<u64> {
 }
 
 /// ffmpeg's arguments for `length` seconds of `source` from `seek` seconds into `out`.
+///
+/// The picture of a downloaded section can start later than its sound (measured: 1 s). The gap is filled with the
+/// first picture and silence: a file that does not start at 0 is read at other times by ffmpeg's
+/// `-ss` and the webview's audio decoder than by its player.
 #[must_use]
 pub fn ffmpeg_args(source: &Path, seek: f64, length: f64, out: &Path) -> Vec<OsString> {
     let mut args: Vec<OsString> = ["-v", "error", "-y", "-ss", &format!("{seek:.3}"), "-i"]
@@ -150,7 +154,9 @@ pub fn ffmpeg_args(source: &Path, seek: f64, length: f64, out: &Path) -> Vec<OsS
             "-map",
             "0:a:0?",
             "-vf",
-            &format!("scale=-2:{HEIGHT},fps={FPS},format=yuv420p"),
+            &format!("scale=-2:{HEIGHT},fps={FPS}:start_time=0,format=yuv420p"),
+            "-af",
+            "aresample=async=1:first_pts=0",
             "-c:v",
             "libx264",
             "-profile:v",
@@ -281,6 +287,42 @@ mod tests {
         assert!(text.contains("h264,480"), "{text}");
         let keyframes = text.lines().filter(|l| !l.contains("h264")).count();
         assert!(keyframes >= 4, "a keyframe every half second: {text}");
+    }
+
+    #[test]
+    fn a_proxy_starts_at_zero_even_if_the_picture_of_its_section_starts_late() {
+        let tmp = tempfile::tempdir().unwrap();
+        let source = tmp.path().join("section.mp4");
+        let made = std::process::Command::new("ffmpeg")
+            .args(["-v", "error", "-itsoffset", "1", "-f", "lavfi", "-i"])
+            .arg("testsrc=size=320x180:rate=30:duration=3")
+            .args(["-f", "lavfi", "-i", "sine=duration=4"])
+            .arg(&source)
+            .status();
+        if !made.is_ok_and(|s| s.success()) {
+            eprintln!("ffmpeg not on PATH, skipped");
+            return;
+        }
+        let out = file(tmp.path(), 1, 0, 4);
+        let status = std::process::Command::new("ffmpeg")
+            .args(ffmpeg_args(&source, 0.0, 4.0, &out))
+            .status()
+            .unwrap();
+        assert!(status.success());
+        let probe = std::process::Command::new("ffprobe")
+            .args(["-v", "error", "-show_entries", "stream=start_time"])
+            .args(["-of", "csv=p=0"])
+            .arg(&out)
+            .output();
+        let Ok(probe) = probe else {
+            eprintln!("ffprobe not on PATH, start not checked");
+            return;
+        };
+        let starts: Vec<f64> = String::from_utf8_lossy(&probe.stdout)
+            .lines()
+            .filter_map(|l| l.trim().parse().ok())
+            .collect();
+        assert_eq!(starts, [0.0, 0.0]);
     }
 
     #[test]

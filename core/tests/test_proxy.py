@@ -1,5 +1,8 @@
 """The editor's proxy made after rendering (#299)."""
 
+import json
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -110,3 +113,20 @@ def test_an_editor_open_at_the_same_time_is_not_disturbed(tmp_path, ffmpeg_runs,
     out = MAKE("123", tmp_path, 1, {"start": 40.0, "end": 60.0}, video, {})
     assert out is not None and out.read_bytes() == b"proxy"
     assert in_progress.read_bytes() == b"the app's"
+
+
+@pytest.mark.skipif(not (shutil.which("ffmpeg") and shutil.which("ffprobe")), reason="needs ffmpeg")
+@pytest.mark.parametrize(("late", "sound"), [(1, True), (0, False)])
+def test_the_proxy_starts_at_zero_even_if_the_picture_of_its_source_starts_late(tmp_path, late, sound):
+    """Twitch sections start at a keyframe, their sound earlier: the preview was 0.9 s off."""
+    section, out = tmp_path / "section.mp4", tmp_path / "proxy.mp4"
+    picture = ["-itsoffset", str(late), "-f", "lavfi", "-i", f"testsrc=s=320x180:r=30:d={4 - late}"]
+    tone = ["-f", "lavfi", "-i", "sine=d=4"] if sound else []
+    subprocess.run(["ffmpeg", "-v", "error", *picture, *tone, str(section)], check=True)
+    subprocess.run(["ffmpeg", *proxy.ffmpeg_args(section, 0.0, 4.0, out)], check=True)
+    probe = ["ffprobe", "-v", "error", "-show_entries", "stream=start_time,duration", "-of", "json", str(out)]
+    streams = json.loads(subprocess.run(probe, check=True, capture_output=True).stdout)["streams"]
+    assert len(streams) == 1 + sound
+    for s in streams:
+        assert float(s["start_time"]) == 0
+        assert float(s["duration"]) == pytest.approx(4.0, abs=0.05)

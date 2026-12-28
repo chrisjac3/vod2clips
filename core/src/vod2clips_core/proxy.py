@@ -33,11 +33,18 @@ def covered(start: float, end: float) -> tuple[int, int]:
 
 
 def ffmpeg_args(source: Path, seek: float, length: float, out: Path) -> list[str]:
-    """ffmpeg's arguments for ``length`` seconds of ``source`` from ``seek`` into ``out``."""
+    """ffmpeg's arguments for ``length`` seconds of ``source`` from ``seek`` into ``out``.
+
+    The picture of a downloaded section can start later than its sound (measured: 1 s). The gap is
+    filled with the first picture and silence: a file that does not start at 0 is read at other times
+    by ffmpeg's ``-ss`` and the webview's audio decoder than by its player.
+    """
     k = str(KEYFRAME_EVERY)
     return [
         *["-v", "error", "-y", "-ss", f"{seek:.3f}", "-i", str(source), "-t", f"{length:.3f}"],
-        *["-map", "0:v:0", "-map", "0:a:0?", "-vf", f"scale=-2:{HEIGHT},fps={FPS},format=yuv420p"],
+        *["-map", "0:v:0", "-map", "0:a:0?", "-vf"],
+        *[f"scale=-2:{HEIGHT},fps={FPS}:start_time=0,format=yuv420p"],
+        *["-af", "aresample=async=1:first_pts=0"],
         *["-c:v", "libx264", "-profile:v", "main", "-preset", "veryfast", "-crf", "26"],
         *["-g", k, "-keyint_min", k, "-sc_threshold", "0"],
         *["-c:a", "aac", "-b:a", "128k", "-ac", "2", "-movflags", "+faststart", "-map_chapters", "-1"],
