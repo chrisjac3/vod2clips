@@ -10,7 +10,7 @@ use tokio::sync::watch;
 use super::setup::{self, Settings};
 use super::{DbState, TwitchState};
 use crate::config::{self, CorePaths, SelectionHints};
-use crate::db::{Clip, PostedClip, TwitchClip, UsageRow, VodStatus};
+use crate::db::{Clip, Db, PostedClip, TwitchClip, UsageRow, VodStatus};
 use crate::jobs::{BoxFuture, Jobs, Runner, Snapshot, Store};
 use crate::platform;
 use crate::queue::{self, AiChange, Change, Job, Outcome, OutcomeTracker};
@@ -191,7 +191,7 @@ pub async fn jobs_enqueue_twitch_clips(
     let found = db.with_app(|db| {
         slugs
             .iter()
-            .map(|slug| db.twitch_clip(slug).map_err(|e| e.to_string()))
+            .map(|slug| clip_to_render(db, slug).map_err(|e| e.to_string()))
             .collect::<Result<Vec<_>, _>>()
     })?;
     let mut batch = Vec::with_capacity(found.len());
@@ -242,6 +242,18 @@ pub async fn jobs_pick_own_videos(
 pub struct OwnVideos {
     snapshot: Snapshot,
     added: Vec<Job>,
+}
+
+/// A listed Twitch clip. When nobody named it, Twitch gives it the title of the stream: that is no
+/// hook, so the clip counts as one without a title and the AI writes one (#501).
+fn clip_to_render(db: &Db, slug: &str) -> crate::db::Result<Option<TwitchClip>> {
+    let mut clip = db.twitch_clip(slug)?;
+    if let Some(clip) = &mut clip
+        && db.is_stream_title(&clip.channel, &clip.title)?
+    {
+        clip.title.clear();
+    }
+    Ok(clip)
 }
 
 fn twitch_clip_job(clip: &TwitchClip) -> Job {

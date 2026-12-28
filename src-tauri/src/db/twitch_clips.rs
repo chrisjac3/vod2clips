@@ -131,6 +131,28 @@ impl Db {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// Whether `title` is the title of one of the channel's known streams.
+    ///
+    /// # Errors
+    /// SQLite errors.
+    pub fn is_stream_title(&self, channel: &str, title: &str) -> Result<bool> {
+        let plain = |t: &str| {
+            let words: Vec<_> = t.split_whitespace().map(str::to_lowercase).collect();
+            words.join(" ")
+        };
+        let wanted = plain(title);
+        let mut stmt = self
+            .conn
+            .prepare("SELECT title FROM vods WHERE channel = ?1 COLLATE NOCASE")?;
+        let titles = stmt.query_map([channel], |r| r.get::<_, String>(0))?;
+        for known in titles {
+            if !wanted.is_empty() && plain(&known?) == wanted {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     /// Rendered Twitch clips of `channel` whose place in a VOD is not known, made after `since`
     /// (UTC milliseconds); the newest `limit`.
     ///

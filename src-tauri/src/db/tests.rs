@@ -518,6 +518,24 @@ fn a_caption_edited_during_the_run_is_not_overwritten() {
 }
 
 #[test]
+fn a_streams_title_is_recognised_in_its_channel() {
+    let db = Db::open_in_memory().unwrap();
+    db.upsert_vod("1", "Chan", "Day 5  | Ranked !drops", None, None, 1)
+        .unwrap();
+    assert!(
+        db.is_stream_title("chan", "day 5 | ranked !drops ")
+            .unwrap()
+    );
+    assert!(!db.is_stream_title("chan", "Day 5").unwrap());
+    assert!(
+        !db.is_stream_title("other", "Day 5 | Ranked !drops")
+            .unwrap()
+    );
+    db.upsert_vod("2", "chan", "", None, None, 1).unwrap();
+    assert!(!db.is_stream_title("chan", "").unwrap());
+}
+
+#[test]
 fn a_deleted_clip_leaves_the_others() {
     let db = Db::open_in_memory().unwrap();
     db.upsert_clip(&clip("2", 1, 20)).unwrap();

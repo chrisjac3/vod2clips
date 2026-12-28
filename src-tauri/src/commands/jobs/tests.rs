@@ -263,6 +263,25 @@ fn a_twitch_clip_job_takes_its_title_from_the_list() {
 }
 
 #[test]
+fn a_clip_with_the_streams_title_is_rendered_as_one_without_a_title() {
+    let db = Db::open_in_memory().unwrap();
+    db.upsert_vod("1", "chan", "Day 5 | Ranked", None, None, 1)
+        .unwrap();
+    for (slug, title) in [("Ab", "Day 5 | Ranked"), ("Cd", "Big play")] {
+        let info = serde_json::from_value(serde_json::json!({"slug": slug, "title": title}));
+        db.upsert_twitch_clip("chan", &info.unwrap(), 1).unwrap();
+    }
+    let title = |slug| twitch_clip_job(&clip_to_render(&db, slug).unwrap().unwrap()).title;
+    assert_eq!(title("Ab"), None);
+    assert_eq!(title("Cd").as_deref(), Some("Big play"));
+    assert!(clip_to_render(&db, "Ef").unwrap().is_none());
+    assert_eq!(
+        db.twitch_clip("Ab").unwrap().unwrap().title,
+        "Day 5 | Ranked"
+    );
+}
+
+#[test]
 fn an_own_video_run_passes_its_file_and_needs_no_channel() {
     let tmp = tempfile::tempdir().unwrap();
     let dirs = dirs(tmp.path());
