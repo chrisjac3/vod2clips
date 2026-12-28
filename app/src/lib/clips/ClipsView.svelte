@@ -353,11 +353,17 @@
     const offChanges = queue.onChanges((changes) => {
       if (changes.some((c) => c.status === 'review' || waiting.some((v) => v.id === c.vod_id)))
         void loadWaiting();
-      // An own video has no list that shows why it failed
-      const failed = changes.find((c) => c.vod_id.startsWith('file:') && c.error);
+      // An own video has no list that shows why it failed; clips rendered again are queued here
+      const failed = changes.find((c) => (c.vod_id.startsWith('file:') || c.partial) && c.error);
       if (failed?.error) {
-        const name = queue.titles[failed.vod_id] ?? '';
-        error = t('clips.own_video.failed', { name, error: failureText(failed.error) });
+        const reason = failureText(failed.error);
+        notice = '';
+        error = failed.partial
+          ? t('clips.render_failed', { error: reason })
+          : t('clips.own_video.failed', {
+              name: queue.titles[failed.vod_id] ?? '',
+              error: reason,
+            });
       }
     });
     // A finished clip (e.g. one rendered again from the editor) shows up without leaving the view.

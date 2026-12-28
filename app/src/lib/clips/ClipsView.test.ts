@@ -179,6 +179,13 @@ describe('clips gallery', () => {
     expect(calls[1]).toEqual({ vodId: '7', index: 1, plan: { ...plan, segments: [changed] } });
     expect(await screen.findByText(/^Queued. The new version/)).toBeInTheDocument();
     expect(renderButton).toBeDisabled();
+    const failure = { vod_id: '7', status: 'error', error: 'limit', out_dir: null, ai_cut: true };
+    emit('jobs://vods', [failure]);
+    expect(await screen.findByText('The AI edit failed: limit')).toBeInTheDocument();
+    expect(screen.queryByText(/^Queued. The new version/)).toBeNull();
+    await user.click(renderButton);
+    expect(calls[2]).toEqual(calls[1]);
+    await waitFor(() => expect(renderButton).toBeDisabled());
 
     // A wish that is done changed the plan: the old one must not be left to render
     plan.hook = 'NEU';
@@ -482,6 +489,16 @@ describe('clips gallery', () => {
     await user.click(within(trim).getByRole('button', { name: 'Render again' }));
     expect(await within(trim).findByRole('status')).toHaveTextContent('Queued.');
     expect(saved[0]).toMatchObject([{ removed: [[3739, 3742]] }]);
+
+    // It failed: the editor says why and the same edits can be sent again
+    const failure = { vod_id: '7', status: 'error', error: 'no network', out_dir: null };
+    emit('jobs://vods', [{ ...failure, partial: true }]);
+    expect(await within(trim).findByRole('alert')).toHaveTextContent(
+      'Rendering again failed: no network',
+    );
+    expect(within(trim).queryByRole('status')).toBeNull();
+    await user.click(within(trim).getByRole('button', { name: 'Render again' }));
+    await waitFor(() => expect(saved).toHaveLength(2));
   });
 
   it('suggests the pause cuts and stores the decision (#315)', async () => {
@@ -929,6 +946,10 @@ describe('clips gallery', () => {
     await user.click(within(bar).getByRole('button', { name: 'Render again' }));
     expect(rendered).toEqual([['7', [1, 3]]]);
     expect(await screen.findByText('Queued to render again: 2.')).toBeInTheDocument();
+    const change = { vod_id: '7', status: 'error', out_dir: null, partial: true };
+    emit('jobs://vods', [{ ...change, error: 'vod_failed: no network' }]);
+    expect(await screen.findByText('Rendering again failed: no network')).toBeInTheDocument();
+    expect(screen.queryByText('Queued to render again: 2.')).toBeNull();
 
     // clip 3 has no file left: it is skipped
     await user.click(within(bar).getByRole('button', { name: 'Send as TikTok drafts' }));
