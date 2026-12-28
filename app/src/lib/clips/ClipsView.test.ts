@@ -1199,6 +1199,30 @@ describe('clips gallery', () => {
     expect(subtitles()).toHaveTextContent('HELLO');
   });
 
+  it('shows the subtitles as the render groups them after a cut', async () => {
+    const user = userEvent.setup();
+    const word = (t: number, w: string) => ({ start: t, end: t + 0.5, word: ` ${w}` });
+    commands.set('settings_load', () => ({
+      config: { pipeline: { subtitles: { enabled: true, words_per_chunk: 2 } } },
+    }));
+    commands.set('review_load', () => [
+      {
+        start: 3725,
+        end: 3755,
+        hook: 'Hook 1',
+        words: [word(3725, 'hello'), word(3725.5, 'there'), word(3726, 'chat')],
+        removed: [[3725.5, 3726]],
+      },
+    ]);
+    render(App);
+    await user.click(await screen.findByRole('button', { name: 'Edit “Clip title 1”' }));
+    const edit = screen.getByRole('region', { name: 'Edit and render again' });
+    await within(edit).findByRole('tab', { name: 'Audio' });
+    expect(within(edit).getByRole('group', { name: 'Subtitle preview' })).toHaveTextContent(
+      /^HELLO CHAT$/,
+    );
+  });
+
   it('moves the time of a single word and renders the clip again (#131)', async () => {
     const user = userEvent.setup();
     const word = (t: number, w: string) => ({ start: t, end: t + 0.4, word: ` ${w}` });

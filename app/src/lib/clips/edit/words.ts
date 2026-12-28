@@ -10,7 +10,7 @@ import {
   type Look,
   type SegmentEdit,
 } from './segments';
-import type { Piece } from './time';
+import { toOutput, type Piece } from './time';
 
 /** Seconds of the pause around the words that go with them. */
 const PAD = 0.05;
@@ -52,6 +52,20 @@ export function runs(indices: readonly number[]): Piece[] {
 export function isCut(segs: readonly Piece[], w: ReviewWord): boolean {
   const mid = (w.start + w.end) / 2;
   return !segs.some(([a, b]) => mid >= a && mid < b);
+}
+
+/**
+ * The words that are left in the output, in its seconds, by the same rule as the render (`remap` in
+ * `cuts.py`): with cuts, a word belongs to the piece it starts in.
+ */
+export function outputWords(words: readonly ReviewWord[], kept: readonly Piece[]): ReviewWord[] {
+  const stays = (w: ReviewWord) =>
+    kept.length < 2
+      ? kept.some(([a, b]) => w.end > a && w.start < b)
+      : kept.some(([a, b]) => w.start >= a && w.start < b);
+  return words
+    .filter(stays)
+    .map((w) => ({ ...w, start: toOutput(kept, w.start), end: toOutput(kept, w.end) }));
 }
 
 type Part = { piece: Piece; look: Look };
