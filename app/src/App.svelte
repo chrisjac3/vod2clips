@@ -12,6 +12,7 @@
 
   import AssetsView from './lib/assets/AssetsView.svelte';
   import ClipsView from './lib/clips/ClipsView.svelte';
+  import Loading from './lib/components/Loading.svelte';
   import EmptyState from './lib/components/EmptyState.svelte';
   import DashboardView from './lib/dashboard/DashboardView.svelte';
   import Sidebar from './lib/components/Sidebar.svelte';
@@ -44,7 +45,7 @@
     logs: { icon: ScrollText, next: 'dashboard' },
   };
 
-  skipOnFreshInstall(wizard.finished);
+  void wizard.check().then(() => skipOnFreshInstall(wizard.finished));
 
   // Queue events also reach the status bar when the VODs view is not open.
   $effect(() => {
@@ -73,7 +74,9 @@
   );
 </script>
 
-{#if !wizard.finished}
+{#if !wizard.checked}
+  <div class="p-8"><Loading /></div>
+{:else if !wizard.finished}
   <Wizard />
 {:else}
   <a

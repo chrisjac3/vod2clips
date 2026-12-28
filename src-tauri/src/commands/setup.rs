@@ -155,7 +155,29 @@ fn save_with_daily_check(platform: &dyn Platform, config: &Config) -> Result<Set
             message: format!("could not set up the daily check: {e}"),
         })?;
     }
-    save(&store, config)
+    // A view that loaded the settings before the setup was finished must not undo that
+    let mut config = config.clone();
+    config.app.setup_done |= before.setup_done;
+    save(&store, &config)
+}
+
+/// Remember that the setup is done (#504). Without a settings file nothing was set up yet, and
+/// none is made: the wizard may ask again.
+#[tauri::command]
+pub async fn setup_finish() -> Result<(), String> {
+    finish_setup(&store(platform::current().as_ref())?)
+}
+
+fn finish_setup(store: &ConfigStore) -> Result<(), String> {
+    if !store.path().is_file() {
+        return Ok(());
+    }
+    let mut config = store.load().map_err(|e| e.to_string())?;
+    if config.app.setup_done {
+        return Ok(());
+    }
+    config.app.setup_done = true;
+    store.save(&config).map_err(|e| e.to_string())
 }
 
 /// Whether the daily check needs setting up again (a time change only matters for the task).
@@ -383,6 +405,37 @@ mod tests {
         config.pipeline.clip_min_seconds = 0;
         let err = save_with_daily_check(&dirs, &config).unwrap_err();
         assert!(matches!(err, SaveError::Invalid { .. }), "{err:?}");
+    }
+
+    #[test]
+    fn a_finished_setup_is_remembered_in_the_settings() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dirs = Dirs {
+            config: tmp.path().join("config"),
+            local: tmp.path().join("local"),
+        };
+        let store = store(&dirs).unwrap();
+        finish_setup(&store).unwrap();
+        assert!(!store.path().exists(), "nothing was set up yet");
+
+        let config = Config::default();
+        assert!(
+            !save_with_daily_check(&dirs, &config)
+                .unwrap()
+                .config
+                .app
+                .setup_done
+        );
+        finish_setup(&store).unwrap();
+        assert!(store.load().unwrap().app.setup_done);
+        // Saved by a view that still has the older settings
+        assert!(
+            save_with_daily_check(&dirs, &config)
+                .unwrap()
+                .config
+                .app
+                .setup_done
+        );
     }
 
     #[test]

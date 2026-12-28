@@ -433,6 +433,8 @@ export function installDevMocks() {
       case 'runtime_install':
         void emit('runtime://progress', { step: 'sync_packages', pct: null });
         return new Promise(() => {}); // stays busy for the screenshot
+      case 'setup_finish':
+        return null;
       case 'tools_status':
         return { dir: '', tools: tools(false), system_ffmpeg: { Ok: '7.1.1' } };
       case 'tools_install':
