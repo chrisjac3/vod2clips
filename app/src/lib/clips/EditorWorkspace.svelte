@@ -128,6 +128,7 @@
   /** Second of the track the music starts at (#314). */
   let musicOffset = $state(0);
   let tracks = $state<string[]>([]);
+  let tracksKnown = $state(false);
   let effectNames = $state<string[]>([]);
   let paths = $state<Record<string, string>>({});
   /** The sound effects as edited here (#223), in VOD seconds: they stay on their moment when the
@@ -162,6 +163,7 @@
       .list()
       .then((view) => {
         tracks = assetNames(view, 'music');
+        tracksKnown = true;
         effectNames = assetNames(view, 'sfx');
         paths = assetPaths(view);
       })
@@ -338,6 +340,10 @@
   /** The music loudness as a player volume, for the monitor and for listening (#321). */
   const musicVolume = $derived(Math.min(1, 10 ** (((musicLufs ?? defaultLufs) + 14) / 20)));
   const audioConfig = $derived((pipeline['audio'] ?? {}) as Record<string, unknown>);
+  /** The clip's track is gone from the music folder: the render goes on without it. */
+  const musicGone = $derived(
+    tracksKnown && !!music.name && audioConfig['music'] !== false && !tracks.includes(music.name),
+  );
   const musicChanged = $derived(
     !!stored &&
       (music.name !== (stored.music ?? '') ||
@@ -669,6 +675,11 @@
       </label>
       {#if tooLong}
         <p role="status" class="text-danger">{tooLong}</p>
+      {/if}
+      {#if musicGone}
+        <p class="text-danger">
+          {t('clips.music.gone', { name: music.name, tab: t('clips.edit.tab.audio') })}
+        </p>
       {/if}
       <span class="ml-auto"></span>
       {#if error}

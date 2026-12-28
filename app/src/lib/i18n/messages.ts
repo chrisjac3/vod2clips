@@ -482,6 +482,8 @@ export const en = {
   'clips.pauses.cut_one': 'Remove pause (−{s} s)',
   'clips.pauses.keep_all': 'Keep pauses',
   'clips.pauses.keep_one': 'Keep pause',
+  'clips.music.gone':
+    '“{name}” is no longer in the music folder. Choose another track in the “{tab}” tab, or the clip is rendered without it.',
   'clips.music.offset': 'Start in the track',
   'clips.music.offset_drag': 'Drag to choose where in the track the music starts',
   'clips.sfx.block': 'Sound effect {name}',
@@ -1597,6 +1599,8 @@ export const de: Messages = {
   'clips.pauses.cut_one': 'Pause entfernen (−{s} s)',
   'clips.pauses.keep_all': 'Pausen behalten',
   'clips.pauses.keep_one': 'Pause behalten',
+  'clips.music.gone':
+    '„{name}“ liegt nicht mehr im Musikordner. Wähle im Tab „{tab}“ ein anderes Stück, sonst wird der Clip ohne es gerendert.',
   'clips.music.offset': 'Start im Musikstück',
   'clips.music.offset_drag': 'Ziehen, um zu wählen, wo im Stück die Musik beginnt',
   'clips.sfx.block': 'Soundeffekt {name}',
