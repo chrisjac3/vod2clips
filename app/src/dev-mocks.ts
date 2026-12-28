@@ -298,6 +298,7 @@ const pipelineDefaults = {
   language: 'de',
   ai: {
     provider: 'claude',
+    cut_model: 'same',
     codex_model: '',
     local_url: 'http://localhost:11434/v1',
     local_model: '',

@@ -259,6 +259,23 @@ describe('settings view', () => {
     expect(model).toHaveAccessibleDescription(/uses up your quota much faster/);
   });
 
+  it('offers a model of its own for the AI edit, with Claude only (#493)', async () => {
+    const user = userEvent.setup();
+    render(App);
+    await openCategory(user, 'AI');
+    const model = await screen.findByLabelText('Model for the AI edit');
+    expect(
+      within(model)
+        .getAllByRole('option')
+        .map((o) => o.textContent?.trim()),
+    ).toEqual(['Same as for the clip selection', 'sonnet', 'opus', 'haiku']);
+    await user.selectOptions(model, 'opus');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(savedPipeline()['ai']).toMatchObject({ cut_model: 'opus' });
+    await user.selectOptions(screen.getByLabelText('AI'), 'codex');
+    expect(screen.queryByLabelText('Model for the AI edit')).toBeNull();
+  });
+
   it('checks typed numbers before saving and saves valid changes', async () => {
     const user = userEvent.setup();
     render(App);

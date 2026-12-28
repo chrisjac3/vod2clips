@@ -90,12 +90,14 @@ def test_a_long_video_first_gets_a_passage(cfg, monkeypatch):
 
     def ask(cfg, prompt, name, instruction):
         seen.append(prompt)
+        assert cfg["claude_model"] == "opus"
         return [{"start": "0:05:00", "end": "0:05:50"}]
 
     monkeypatch.setattr(highlights, "ask", ask)
     loud = np.zeros(1800, dtype=np.float32)
     segments = [{"start": 301.0, "end": 303.0, "text": "Oh nein"}]
-    assert own_cut.choose(segments, loud, 1800.0, cfg, "x") == (300.0, 350.0)
+    own = {**cfg, "ai": {"cut_model": "opus"}}
+    assert own_cut.choose(segments, loud, 1800.0, own, "x") == (300.0, 350.0)
     assert "[00:05:01] Oh nein" in seen[0] or "[0:05:01] Oh nein" in seen[0]
     monkeypatch.setattr(highlights, "ask", lambda *a, **k: ["nothing"])
     loud[900:910] = 30

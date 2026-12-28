@@ -274,6 +274,10 @@ export const CATEGORIES: Category[] = [
         fields: [
           p('ai.provider', select('claude', 'codex', 'local')),
           when(p('claude_model', claudeModel), oneOf(provider, 'claude')),
+          when(
+            p('ai.cut_model', select('same', 'sonnet', 'opus', 'haiku')),
+            oneOf(provider, 'claude'),
+          ),
           when(p('ai.codex_model', text), oneOf(provider, 'codex')),
           when(p('ai.local_url', text), oneOf(provider, 'local')),
           when(p('ai.local_model', text), oneOf(provider, 'local')),

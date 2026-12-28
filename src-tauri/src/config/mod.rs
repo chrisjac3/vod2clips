@@ -574,6 +574,11 @@ fn check_selection(p: &Pipeline, c: &mut Checker) {
     );
     c.one_of(&p.ai.provider, &["claude", "codex", "local"], "ai.provider");
     c.check(
+        !p.ai.cut_model.trim().is_empty(),
+        "ai.cut_model",
+        "must not be empty",
+    );
+    c.check(
         crate::local_ai::is_local(&p.ai.local_url),
         "ai.local_url",
         "must be a server on this computer, like http://localhost:11434/v1",

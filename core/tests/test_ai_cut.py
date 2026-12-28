@@ -182,6 +182,21 @@ def test_extra_texts_cannot_hold_subtitle_commands(cfg, tmp_paths):
     assert line.endswith("}POS(0,0)HI")
 
 
+def test_the_edit_can_have_a_model_of_its_own(cfg, monkeypatch):
+    used = []
+    monkeypatch.setattr(highlights, "ask_claude", lambda cfg, *a: used.append(cfg["claude_model"]) or [])
+    monkeypatch.setattr(
+        highlights, "ask_claude_pictures", lambda cfg, *a: used.append(cfg["claude_model"]) or []
+    )
+    cfg = {**cfg, "claude_model": "sonnet"}
+    for ai in ({}, {"cut_model": "same"}, {"cut_model": "opus"}):
+        ai_cut.ask({**cfg, "ai": ai}, "p", [], "1")
+        ai_cut.ask({**cfg, "ai": ai}, "p", [("a", None)], "1")
+    assert used == ["sonnet"] * 4 + ["opus"] * 2
+    highlights.ask({**cfg, "ai": {"cut_model": "opus"}}, "p")  # the selection keeps its model
+    assert used[-1] == "sonnet"
+
+
 def test_pictures_go_to_claude_without_tools(cfg, tmp_path, monkeypatch):
     picture = tmp_path / "a.jpg"
     picture.write_bytes(b"jpeg")

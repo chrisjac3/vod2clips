@@ -113,7 +113,8 @@ def choose(segments: list[dict], loud, length: float, cfg: dict, name: str) -> t
             *(f"[{hms(s['start'])}] {s['text']}" for s in segments),
         ]
     )
-    found = passage(highlights.ask(cfg, prompt, name, instruction=INSTRUCTION[lang]), length)
+    raw = highlights.ask(ai_cut.with_model(cfg), prompt, name, instruction=INSTRUCTION[lang])
+    found = passage(raw, length)
     if found is None:
         log.warning("The AI named no usable passage, taking the loudest one")
         peak = analyze.pick_candidates(score, 1, 60)[0]["peak"]
