@@ -12,6 +12,7 @@
   } from '../api';
   import CameraPrompt from '../camera/CameraPrompt.svelte';
   import EmptyState from '../components/EmptyState.svelte';
+  import ProgressBar from '../components/ProgressBar.svelte';
   import { i18n, t } from '../i18n/index.svelte';
   import { nav } from '../nav.svelte';
   import { queue } from '../vods/queue.svelte';
@@ -145,19 +146,11 @@
             <span class="text-fg-muted ml-auto tabular-nums">{Math.round(progress.pct)} %</span>
           {/if}
         </div>
-        <div
-          role="progressbar"
-          aria-label={progress ? t(`vods.stage.${progress.stage}`) : t('dashboard.starting')}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={progress?.pct == null ? undefined : Math.round(progress.pct)}
-          class="bg-surface h-2 overflow-hidden rounded-full"
-        >
-          <div
-            class="bg-accent h-full rounded-full transition-[width] motion-reduce:transition-none"
-            style:width="{progress?.pct ?? 0}%"
-          ></div>
-        </div>
+        <ProgressBar
+          label={progress ? t(`vods.stage.${progress.stage}`) : t('dashboard.starting')}
+          pct={progress?.pct ?? null}
+          class="bg-surface h-2"
+        />
       </div>
       <RunStepper steps={queue.steps} position={queue.stepPosition} />
       {#if jobs.pending.length}

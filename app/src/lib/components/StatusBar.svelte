@@ -1,5 +1,6 @@
 <script lang="ts">
   import { t } from '../i18n/index.svelte';
+  import ProgressBar from './ProgressBar.svelte';
 
   export interface Job {
     title: string;
@@ -16,19 +17,7 @@
   <div role="status" class="flex min-w-0 flex-1 items-center gap-3">
     {#if job}
       <span class="text-fg truncate">{job.title}</span>
-      <div
-        role="progressbar"
-        aria-label={job.title}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={Math.round(job.pct)}
-        class="bg-surface-2 h-1.5 w-48 overflow-hidden rounded-full"
-      >
-        <div
-          class="bg-accent h-full transition-[width] motion-reduce:transition-none"
-          style:width="{job.pct}%"
-        ></div>
-      </div>
+      <ProgressBar label={job.title} pct={job.pct} class="bg-surface-2 h-1.5 w-48" />
       <span class="text-fg-muted tabular-nums">
         {t('status.progress', { pct: Math.round(job.pct) })}
       </span>
