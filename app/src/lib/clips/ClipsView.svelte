@@ -246,7 +246,11 @@
   /** Render the marked clips again, one job per VOD. */
   async function renderAgain(list: ClipItem[]) {
     const byVod: Record<string, number[]> = {};
-    for (const c of list) (byVod[c.vod_id] ??= []).push(c.index);
+    for (const c of list) {
+      (byVod[c.vod_id] ??= []).push(c.index);
+      // Own videos are in no list that names them
+      if (c.source === 'own_video') queue.titles[c.vod_id] ??= c.title;
+    }
     for (const [vod, indices] of Object.entries(byVod))
       queue.jobs = await vodsApi.renderClips(vod, indices);
     return t('clips.batch.queued', { n: list.length });

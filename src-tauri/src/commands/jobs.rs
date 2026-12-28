@@ -57,6 +57,7 @@ pub async fn jobs_enqueue(
 /// Render only these clips of a VOD (1-based), e.g. again after editing them in the review.
 #[tauri::command]
 pub async fn jobs_render_clips(
+    db: tauri::State<'_, DbState>,
     jobs: tauri::State<'_, Arc<Jobs>>,
     vod_id: String,
     clips: Vec<u32>,
@@ -72,11 +73,49 @@ pub async fn jobs_render_clips(
         jobs.enqueue([Job::new(vod_id)]);
         return Ok(jobs.snapshot());
     }
+    if vod_id.starts_with(crate::db::OWN_VIDEO_PREFIX) {
+        let kept = super::clips::saved_plan(&db, &vod_id, 1).ok();
+        let data = setup::data_dir(platform::current().as_ref())?.join("data");
+        jobs.enqueue([own_video_again(vod_id, kept, &data)?]);
+        return Ok(jobs.snapshot());
+    }
     jobs.enqueue([Job {
         clips,
         ..Job::new(vod_id)
     }]);
     Ok(jobs.snapshot())
+}
+
+/// Render the clip of an own video again (#498): the AI's clip from its `kept` edit, which needs no
+/// AI; else the subtitles, from the source that the core noted with the transcript in `data`.
+fn own_video_again(
+    vod_id: String,
+    kept: Option<serde_json::Value>,
+    data: &Path,
+) -> Result<Job, String> {
+    if let Some(mut kept) = kept {
+        let plan = AiChange::Plan(kept["plan"].take());
+        return ai_change_job(vod_id, 1, plan, &kept);
+    }
+    let id = vod_id
+        .strip_prefix(crate::db::OWN_VIDEO_PREFIX)
+        .filter(|id| super::valid_slug(id))
+        .ok_or_else(|| format!("not an own video: {vod_id}"))?;
+    let source = std::fs::read_to_string(data.join("files").join(id).join("transcript.json"))
+        .ok()
+        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+        .and_then(|t| t["source"]["path"].as_str().map(PathBuf::from))
+        .ok_or("the source of this video is not known any more; add the video again")?;
+    if !source.is_file() {
+        return Err(format!("the source video is gone: {}", source.display()));
+    }
+    if Job::own_cut(source.clone()).vod_id == vod_id {
+        return Err("the AI edit of this clip was not kept; add the video again".into());
+    }
+    Ok(Job {
+        source_file: Some(source),
+        ..Job::new(vod_id)
+    })
 }
 
 /// Let the AI edit these clips (1-based) as an extra version next to the rendered ones (ADR 0013).
