@@ -72,3 +72,21 @@ def test_merge_windows_replaces_only_the_words_inside():
     assert [s["text"] for s in merged] == ["a b", "C D", "e", "z"]
     assert merged[2]["end"] == 4.5
     assert merged[-1] is segments[1]
+
+
+def test_corrections_can_be_repeated():
+    cfg = {"transcribe": {"replacements": ["Sven = Sven Meier"]}}
+    once = transcribe.correct([seg(" Sven", " lacht")], cfg)
+    assert once[0]["words"][0]["word"] == " Sven Meier"
+    assert once[0]["text"] == "Sven Meier lacht"
+    assert transcribe.correct(once, cfg) == once
+    assert transcribe.correct(once, {}) == [seg(" Sven", " lacht")]
+
+
+def test_words_added_by_earlier_runs_are_taken_out():
+    cfg = {"transcribe": {"replacements": ["Sven = Sven Meier", "dosie = Dosi"]}}
+    damaged = [seg(" Sven Meier Meier Meier,", " Dosi")]
+    fixed = transcribe.correct(transcribe.undo_repeated(damaged, cfg), cfg)
+    assert [w["word"] for w in fixed[0]["words"]] == [" Sven Meier,", " Dosi"]
+    assert fixed[0]["text"] == "Sven Meier, Dosi"
+    assert transcribe.undo_repeated(damaged, {}) is damaged

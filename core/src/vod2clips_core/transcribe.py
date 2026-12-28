@@ -66,16 +66,19 @@ def hotwords(cfg: dict) -> str | None:
     return " ".join(words) or None
 
 
+def _pairs(cfg: dict) -> list[tuple[str, str]]:
+    """``wrong`` and ``right`` of the ``transcribe.replacements`` entries ``wrong = right``."""
+    items = (item.partition("=") for item in cfg.get("transcribe", {}).get("replacements", []))
+    return [(wrong.strip(), right.strip()) for wrong, sep, right in items if sep and wrong.strip()]
+
+
+def _whole_word(text: str) -> re.Pattern:
+    return re.compile(rf"(?<!\w){re.escape(text)}(?!\w)", re.IGNORECASE)
+
+
 def replacements(cfg: dict) -> list[tuple[re.Pattern, str]]:
-    """``transcribe.replacements`` entries ``wrong = right`` as whole-word, case-insensitive rules."""
-    rules = []
-    for item in cfg.get("transcribe", {}).get("replacements", []):
-        wrong, sep, right = item.partition("=")
-        if sep and wrong.strip():
-            rules.append(
-                (re.compile(rf"(?<!\w){re.escape(wrong.strip())}(?!\w)", re.IGNORECASE), right.strip())
-            )
-    return rules
+    """``transcribe.replacements`` as whole-word, case-insensitive rules."""
+    return [(_whole_word(wrong), right) for wrong, right in _pairs(cfg)]
 
 
 def apply_replacements(segments: list[dict], rules: list[tuple[re.Pattern, str]]) -> list[dict]:
@@ -93,6 +96,49 @@ def apply_replacements(segments: list[dict], rules: list[tuple[re.Pattern, str]]
         {**seg, "text": fix(seg["text"]), "words": [{**w, "word": fix(w["word"])} for w in seg["words"]]}
         for seg in segments
     ]
+
+
+def heard(segments: list[dict]) -> list[dict]:
+    """The segments of :func:`correct` as Whisper heard them."""
+
+    def raw(item: dict, key: str) -> dict:
+        if "heard" not in item:
+            return item
+        return {**{k: v for k, v in item.items() if k != "heard"}, key: item["heard"]}
+
+    return [{**raw(seg, "text"), "words": [raw(w, "word") for w in seg["words"]]} for seg in segments]
+
+
+def correct(segments: list[dict], cfg: dict) -> list[dict]:
+    """Segments with the correction rules applied to what Whisper heard, which is kept as ``heard``
+    where a rule changed it. So a stored transcript can be corrected again on every run (#497), also
+    after the rules changed."""
+
+    def keep(old: dict, new: dict, key: str) -> dict:
+        return new if new[key] == old[key] else {**new, "heard": old[key]}
+
+    before = heard(segments)
+    after = apply_replacements(before, replacements(cfg))
+    return [
+        {
+            **keep(a, b, "text"),
+            "words": [keep(v, w, "word") for v, w in zip(a["words"], b["words"], strict=True)],
+        }
+        for a, b in zip(before, after, strict=True)
+    ]
+
+
+def undo_repeated(segments: list[dict], cfg: dict) -> list[dict]:
+    """A transcript stored before ``heard`` existed, without the words that rules like
+    ``Sven = Sven Meier`` added to it on every run. What other rules changed stays as it is."""
+    undo = [
+        (_whole_word(right), wrong)
+        for wrong, right in _pairs(cfg)
+        if len(right) > len(wrong) and _whole_word(wrong).search(right)
+    ]
+    while (fewer := apply_replacements(segments, undo)) != segments:
+        segments = fewer
+    return segments
 
 
 def transcribe_spans(
