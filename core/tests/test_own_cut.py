@@ -74,13 +74,16 @@ def test_the_clip_can_be_changed_by_hand(run, tmp_path):
     _, evs, _ = run("640x360")
     clean = Path(next(e for e in evs if e["type"] == "clip_done")["files"][0])
     kept = clean.parent.parent / "ki_schnitt" / "my_raid.json"
-    plan = json.loads(kept.read_text(encoding="utf-8"))["plan"]
+    stored = json.loads(kept.read_text(encoding="utf-8"))
+    plan = stored["plan"]
+    # Edited in the gallery meanwhile (#496); the app puts it into the kept plan
+    kept.write_text(json.dumps({**stored, "plan": {**plan, "caption": "Meine\nCaption"}}), encoding="utf-8")
     plan["hook"], plan["segments"] = "NEU", plan["segments"][:1]
     changed = tmp_path / "plan.json"
     changed.write_text(json.dumps(plan), encoding="utf-8")
     code, evs, asked = run("640x360", 8, "--ai-plan", str(changed))
     done = next(e for e in evs if e["type"] == "clip_done")
-    assert (code, done["hook"], done["caption"], asked) == (0, "NEU", "Kurz #fail", {})
+    assert (code, done["hook"], done["caption"], asked) == (0, "NEU", "Meine\nCaption", {})
     assert done["files"] == [str(clean)] and done["end"] == pytest.approx(3)
     assert json.loads(kept.read_text(encoding="utf-8"))["plan"]["hook"] == "NEU"
 

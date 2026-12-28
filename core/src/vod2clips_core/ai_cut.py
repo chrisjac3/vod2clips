@@ -380,7 +380,11 @@ def make_plan(
 
     def checked(raw: list, longest: float) -> dict:
         plan = parse(raw, length, shifted, assets.sfx(), longest)
-        return {**plan, "hook": _hook(plan["hook"], old["hook"] if change else None, clip), "words": shifted}
+        plan["hook"] = _hook(plan["hook"], old["hook"] if change else None, clip)
+        # The caption may be the user's own (#496): only a wish can change it
+        if change and (change.get("plan") or plan["caption"] in ("", _line(old["caption"], 300))):
+            plan["caption"] = old["caption"]
+        return {**plan, "words": shifted}
 
     if change:
         old = saved_plan(kept, length, shifted)

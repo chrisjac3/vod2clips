@@ -375,6 +375,16 @@ def test_a_hook_emptied_by_hand_stays_empty(cfg, tmp_path, monkeypatch):
     assert make({"plan": emptied})["hook"] == "", "also after the next change"
     assert make({"wish": "kein Zoom"})["hook"] == "", "the AI did not add one"
 
+    # The caption is the user's (#496): the AI only changes it when it writes another one
+    stored = json.loads(kept.read_text(encoding="utf-8"))
+    stored["plan"]["caption"] = "Eigene\nCaption"
+    kept.write_text(json.dumps(stored), encoding="utf-8")
+    assert make({"plan": emptied})["caption"] == "Eigene\nCaption"
+    answer["caption"] = "Eigene Caption"
+    assert make({"wish": "kein Zoom"})["caption"] == "Eigene\nCaption"
+    answer["caption"] = "Neu"
+    assert make({"wish": "andere Caption"})["caption"] == "Neu"
+
     # Kept before the hook was decided: empty meant the clip's hook
     old = json.loads(kept.read_text(encoding="utf-8"))
     del old["hook_decided"]
