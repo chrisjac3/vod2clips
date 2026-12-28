@@ -249,6 +249,16 @@ describe('settings view', () => {
     expect(savedPipeline()['whisper_model_cpu']).toBe('distil-small.en');
   });
 
+  it('recommends a Claude model and describes the chosen one (#472)', async () => {
+    const user = userEvent.setup();
+    render(App);
+    await openCategory(user, 'AI');
+    const model = await screen.findByLabelText('Claude model');
+    expect(within(model).getByRole('option', { name: 'sonnet (recommended)' })).toBeInTheDocument();
+    await user.selectOptions(model, 'opus');
+    expect(model).toHaveAccessibleDescription(/uses up your quota much faster/);
+  });
+
   it('checks typed numbers before saving and saves valid changes', async () => {
     const user = userEvent.setup();
     render(App);
