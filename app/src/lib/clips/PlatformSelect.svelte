@@ -2,13 +2,14 @@
   // Whose safe zone the previews show (#326), remembered on this computer.
   import { t } from '../i18n/index.svelte';
   import { PLATFORM_IDS, PLATFORMS, storePlatform, type PlatformId } from './edit/platforms';
+  import { tooltip } from '../components/tooltip';
 
   let { value = $bindable() }: { value: PlatformId | '' } = $props();
 </script>
 
 <select
   class="input py-1 text-xs"
-  title={t('clips.platform.help')}
+  {@attach tooltip(t('clips.platform.help'))}
   bind:value
   onchange={() => storePlatform(value)}
 >

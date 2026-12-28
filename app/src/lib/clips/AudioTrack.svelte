@@ -10,6 +10,7 @@
   import { FRAME, snap } from './edit/segments';
   import { toOutput, type Piece } from './edit/time';
   import { wavePath, type Waveform } from './edit/waveform';
+  import { tooltip } from '../components/tooltip';
 
   let {
     from,
@@ -169,7 +170,7 @@
         aria-valuemax={3600}
         aria-valuenow={musicOffset}
         aria-valuetext={formatTime(musicOffset)}
-        title={t('clips.music.offset_drag')}
+        {@attach tooltip(t('clips.music.offset_drag'))}
         class="bg-success/25 absolute inset-y-1 cursor-grab truncate rounded-sm px-1 text-[10px]"
         style:left="{pct(start)}%"
         style:width="{pct(end) - pct(start)}%"
@@ -205,7 +206,7 @@
       aria-valuemax={end - start}
       aria-valuenow={fx.at}
       aria-valuetext={formatTime(fx.at)}
-      title={fx.file}
+      {@attach tooltip(fx.file)}
       class="border-warning bg-warning/40 absolute inset-y-1 max-w-20 min-w-1.5 cursor-ew-resize truncate rounded-sm border-l-2 px-1 text-[10px] outline-offset-2"
       style:left="{pct(start + fx.at)}%"
       onpointerdown={(e) => down({ effect: i, grip: at(e.clientX) - start - fx.at }, e)}

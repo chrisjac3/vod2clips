@@ -31,6 +31,7 @@
   import ClipEditor from './ClipEditor.svelte';
   import OwnVideoJobs from './OwnVideoJobs.svelte';
   import { select } from './selection';
+  import { tooltip } from '../components/tooltip';
 
   let clips = $state<ClipItem[] | null>(null);
   let thumbs = $state<Record<string, string>>({});
@@ -623,7 +624,7 @@
                   shares: full.format(numbers.shares),
                 }),
               )}
-              <p class="text-fg-muted mt-1 text-xs tabular-nums" title={said}>
+              <p class="text-fg-muted mt-1 text-xs tabular-nums" {@attach tooltip(said)}>
                 <span class="sr-only">{said}</span>
                 <span class="flex items-center gap-1" aria-hidden="true">
                   <Eye size={13} />
@@ -643,7 +644,7 @@
           aria-label={t(clip.posted ? 'clips.posted.unmark' : 'clips.posted.mark', {
             title: clip.title,
           })}
-          title={t(clip.posted ? 'clips.batch.not_posted' : 'clips.batch.posted')}
+          {@attach tooltip(t(clip.posted ? 'clips.batch.not_posted' : 'clips.batch.posted'))}
           onclick={() => togglePosted(clip)}
         >
           {#if clip.posted}
@@ -657,7 +658,7 @@
           type="button"
           class="absolute top-1.5 right-1.5 rounded bg-black/70 p-1.5 text-white hover:bg-black"
           aria-label={t('clips.edit.open', { title: clip.title })}
-          title={t('clips.edit.button')}
+          {@attach tooltip(t('clips.edit.button'))}
           onclick={() => edit(clip)}
         >
           <Pencil size={14} aria-hidden="true" />
