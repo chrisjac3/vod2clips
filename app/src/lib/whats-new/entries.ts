@@ -6,6 +6,31 @@ export type Entry = { version: string; de: string[]; en: string[] };
 
 export const ENTRIES: Entry[] = [
   {
+    version: '0.1.0-beta.9',
+    de: [
+      'KI-Clip aus eigenem Video: Du wählst eine Videodatei, und die KI schneidet daraus einen Hochkant-Clip mit Hook, Untertiteln und Caption.',
+      'Einen fertigen KI-Schnitt kannst du ändern: mit einem Wunsch an die KI oder von Hand, dann ohne Tokens. KI-Schnitte aus älteren Versionen muss die KI dafür einmal neu machen.',
+      'Die KI kann Hook und Untertitel verschieben oder ausblenden, damit sie Gesicht und Gameplay nicht verdecken.',
+      'In den Einstellungen wählst du für den KI-Schnitt ein eigenes Claude-Modell. Die App sagt dir auch, wie viele Tokens ein KI-Schnitt ungefähr braucht.',
+      'Die Galerie hat eine Suche, Filter und eine Markierung für gepostete Clips.',
+      'Die Caption änderst du direkt im Clip-Editor, ohne neu zu rendern.',
+      'Beim Verwerfen in der Prüfung kannst du einen Grund angeben. Die nächste Auswahl lernt daraus, aus verschobenen Zeiten und aus den TikTok-Zahlen deiner geposteten Clips.',
+      'Vor jedem Lauf prüft die App, ob genug Speicherplatz frei ist, und sagt dir, wie viel fehlt.',
+      'Scheitert ein erneutes Rendern, steht der Grund jetzt auch in der Galerie und im Editor.',
+    ],
+    en: [
+      'AI clip from your own video: you pick a video file, and the AI cuts one vertical clip from it, with hook, subtitles and caption.',
+      'You can change a finished AI edit: with a wish to the AI, or by hand and without tokens. AI edits from older versions have to be made again once first.',
+      'The AI can move or hide the hook and the subtitles so that they do not cover faces and gameplay.',
+      'In the settings you choose a Claude model of its own for the AI edit. The app also tells you roughly how many tokens an AI edit takes.',
+      'The gallery has a search, filters and a mark for posted clips.',
+      'You change the caption right in the clip editor, without rendering again.',
+      'When you discard a clip in the review, you can give a reason. The next selection learns from it, from times you moved and from the TikTok numbers of your posted clips.',
+      'Before every run the app checks whether there is enough free disk space and tells you how much is missing.',
+      'When rendering again fails, the gallery and the editor now show the reason too.',
+    ],
+  },
+  {
     version: '0.1.0-beta.8',
     de: [
       'Die Live-Vorschau im Clip-Editor passt besser zum fertigen Clip: Untertitel stimmen auch nach Schnitten, und das gerade gesprochene Wort ist farbig.',
