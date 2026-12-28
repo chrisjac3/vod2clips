@@ -282,7 +282,9 @@
   let pause = $state<number | null>(null);
   const picked = $derived(pauses.filter(([a]) => a === pause));
   const asked = $derived(picked.length ? picked : pauses);
-  const askedLength = $derived(asked.reduce((n, [a, b]) => n + b - a, 0).toFixed(1));
+  const askedLength = $derived(
+    asked.reduce((n, [a, b]) => n + Math.min(b, end) - Math.max(a, start), 0).toFixed(1),
+  );
 
   function decide(cut: boolean) {
     onpauses(asked, cut);

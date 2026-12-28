@@ -64,7 +64,7 @@ export function lookPixels({ layout, crop }: Look, width: number, height: number
   return planPixels({ ...crop?.facecam, ...(crop?.game && { game: crop.game }) }, width, height);
 }
 
-/** The core's own cuts that still hold for `start`–`end`. One that reaches the end it was planned
+/** The core's own cuts that still hold for `start`–`end` and lie in it, at least in part. One that reaches the end it was planned
  * for only shortens that clip, so it goes when the times change. */
 export function plannedCuts(
   cuts: readonly Piece[],
@@ -73,5 +73,5 @@ export function plannedCuts(
   end: number,
 ): Piece[] {
   const same = start === planned.start && end === planned.end;
-  return cuts.filter(([, b]) => same || b < planned.end - 0.011);
+  return cuts.filter(([a, b]) => a < end && b > start && (same || b < planned.end - 0.011));
 }

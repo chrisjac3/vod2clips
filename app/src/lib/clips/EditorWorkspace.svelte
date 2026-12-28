@@ -364,7 +364,6 @@
       .map(([a, b]) => [Math.max(a, start), Math.min(b, end)] as [number, number])
       .filter(([a, b]) => b - a >= 0.2),
   );
-  const cutLength = $derived(round1(length - cutsInside.reduce((n, [a, b]) => n + b - a, 0)));
   /** What the core cuts out by itself (#308), as suggestions (#315); none with pause cuts off or
    * decided before. */
   const pauseCuts = $derived.by(() => {
@@ -378,6 +377,8 @@
   });
   /** What the output plays, and how far into it the playhead is. */
   const kept = $derived(pieces(start, end, [...cutsInside, ...pauseCuts]));
+  /** The length as rendered: the core cuts the pauses still open, too. */
+  const cutLength = $derived(round1(duration(kept)));
   /** When someone speaks, for the ducking (#314). */
   const spoken = $derived(speech(words, kept));
   /** The effects for the monitor, in seconds of the output; one inside a cut is not heard. */
@@ -455,7 +456,7 @@
   });
   /** Longer than the automatic selection's limit is allowed by hand (#227): only a note. */
   const note = $derived(
-    limits?.max && length > limits.max ? t('clips.trim.long', { max: limits.max }) : '',
+    limits?.max && cutLength > limits.max ? t('clips.trim.long', { max: limits.max }) : '',
   );
   /** Where the clip will be posted (#326): only shows its safe zone and length limit. */
   let platform = $state<PlatformId | ''>(storedPlatform());
@@ -650,7 +651,7 @@
         <Keyboard size={14} aria-hidden="true" />
       </button>
       <span class="text-fg-muted tabular-nums">
-        {cutsInside.length
+        {cutLength < length
           ? t('clips.trim.length_cut', { s: length, cut: cutLength })
           : t('clips.trim.length', { s: length })}
       </span>

@@ -347,7 +347,9 @@ describe('clips gallery', () => {
   it('suggests the pause cuts and stores the decision (#315)', async () => {
     const user = userEvent.setup();
     const saved: Record<string, unknown>[][] = [];
-    commands.set('settings_load', () => ({ config: { pipeline: { cuts: { enabled: true } } } }));
+    commands.set('settings_load', () => ({
+      config: { pipeline: { cuts: { enabled: true }, clip_max_seconds: 25 } },
+    }));
     commands.set('assets_list', () => ({ dir: '', active_overlay: '', files: [] }));
     const first = [
       {
@@ -373,12 +375,24 @@ describe('clips gallery', () => {
     const button = (name: string | RegExp) => within(edit).getByRole('button', { name });
     await within(edit).findByRole('button', { name: 'Remove pauses (−6.0 s)' });
     expect(button('Render again')).toBeDisabled(); // nothing decided, nothing to do
+    // The open pauses are cut when rendering, so they count for the length and its limit
+    expect(within(edit).getByText('Length 30 s, 24 s after the cuts')).toBeInTheDocument();
+    expect(within(edit).queryByText(/^Longer than the maximum/)).not.toBeInTheDocument();
+
+    // Of a pause the clip now starts in, only the rest is removed; one before the start is gone
+    await user.click(button('Start in the VOD 5 s later'));
+    await user.click(button('Start in the VOD 1 s later'));
+    expect(button('Remove pauses (−4.0 s)')).toBeInTheDocument();
+    await user.click(button('Start in the VOD 5 s earlier'));
+    await user.click(button('Start in the VOD 1 s earlier'));
+    expect(button('Remove pauses (−6.0 s)')).toBeInTheDocument();
 
     // Keep the second pause; the others stay cut out
     await user.click(button(/^Suggested pause cut, 1:02:10/));
     expect(button('Remove pause (−2.0 s)')).toBeInTheDocument();
     await user.click(button('Keep pause'));
     expect(button('Remove pauses (−4.0 s)')).toBeInTheDocument();
+    expect(within(edit).getByText(/^Longer than the maximum/)).toBeInTheDocument();
     await user.keyboard('{Control>}z{/Control}');
     expect(button('Remove pauses (−6.0 s)')).toBeInTheDocument();
     await user.keyboard('{Control>}y{/Control}');
