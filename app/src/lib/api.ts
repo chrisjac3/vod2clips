@@ -479,10 +479,10 @@ export type AiPlan = { hook: string; caption: string; bleep: number[]; segments:
 /** A video editor a clip can be opened in (#129). */
 export type Editor = 'resolve' | 'premiere';
 
-/** Finished clips. Video files are played through the asset protocol (output folder only). */
-/** Own videos added to the queue; `rejected` names the files that are no videos. */
-export type OwnVideos = { snapshot: JobsSnapshot; added: Job[]; rejected: string[] };
+/** An own video to queue; `prompt` is for the AI, besides the one for all videos (#513). */
+export type OwnVideo = { file: string; prompt: string };
 
+/** Finished clips. Video files are played through the asset protocol (output folder only). */
 export const clipsApi = {
   list: () => invoke<ClipItem[]>('clips_list'),
   /** A `data:` URL of the frame one second in. */
@@ -508,12 +508,19 @@ export const clipsApi = {
   /** `dir` is the clip's `resolve_dir`. */
   openIn: (editor: Editor, dir: string, vodId: string) =>
     invoke('clip_open_in', { editor, package: dir, vodId }),
-  /** Ask for finished videos and queue them for subtitles only (#230); none added when cancelled. */
-  /** `cut`: the AI makes one clip from each video (#473), instead of only adding subtitles. */
-  pickOwnVideos: (cut: boolean) => invoke<OwnVideos>('jobs_pick_own_videos', { cut }),
-  /** The same for files dropped onto the window (#514). */
-  addOwnVideos: (files: string[], cut: boolean) =>
-    invoke<OwnVideos>('jobs_add_own_videos', { files, cut }),
+  /** Ask for own videos; empty when cancelled. */
+  pickOwnVideos: () => invoke<string[]>('own_videos_pick'),
+  /** Which of these files are videos; `rejected` names the others (#514). */
+  checkOwnVideos: (files: string[]) =>
+    invoke<{ videos: string[]; rejected: string[] }>('own_videos_check', { files }),
+  /** Queue own videos for subtitles only (#230). `cut`: the AI makes one clip from each video
+   * (#473), and `prompt` says what it should make of all of them (#513). */
+  addOwnVideos: (videos: OwnVideo[], cut: boolean, prompt = '') =>
+    invoke<{ snapshot: JobsSnapshot; added: Job[] }>('jobs_add_own_videos', {
+      videos,
+      cut,
+      prompt,
+    }),
 };
 
 export type AssetKind = 'music' | 'sfx' | 'overlay' | 'font';

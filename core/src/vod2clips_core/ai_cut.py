@@ -57,6 +57,9 @@ TEXT = {
         "wish": "\n## Dein letzter Plan\n{}\n\n## Wunsch des Streamers dazu\n{}\n\nAendere am letzten Plan "
         "nur, was der Wunsch verlangt, und lass alles andere, wie es ist. Der Wunsch geht vor die Regeln "
         "zum Stil. Antworte mit dem ganzen geaenderten Plan.\n",
+        "prompt": "\n## Was der Streamer von diesem Clip moechte\n{}\nDas geht vor die Regeln zu Stil und "
+        "Auswahl. Widersprechen sich zwei Punkte, gilt der letzte. Laenge, Grenzen und Antwortformat "
+        "bleiben, wie oben beschrieben.\n",
     },
     "en": {
         "frame": '\n## The vertical frame\nHeights go from 0 (top) to 1 (bottom). In "split" the camera '
@@ -79,6 +82,9 @@ TEXT = {
         "wish": "\n## Your last plan\n{}\n\n## What the streamer wants changed\n{}\n\nChange only what this "
         "asks for in the last plan and leave everything else as it is. The wish comes before the rules on "
         "style. Answer with the whole changed plan.\n",
+        "prompt": "\n## What the streamer wants from this clip\n{}\nThis comes before the rules on style and "
+        "choice. If two points contradict each other, the last one counts. Length, limits and the answer "
+        "format stay as described above.\n",
     },
 }
 
@@ -144,6 +150,13 @@ def _loudness(video: Path, start: float, end: float, work: Path) -> str:
     return " ".join(str(round((x - low) / span * 9)) for x in loud)
 
 
+def wanted(cfg: dict) -> str:
+    """The section with the user's own prompts for this clip (``--ai-prompt``, #513); empty without any."""
+    lines = [_line(p, MAX_WISH) for p in cfg.get("ai_prompts") or []]
+    text = "".join(f"- {line}\n" for line in lines if line)
+    return TEXT[highlights.template_language(cfg)]["prompt"].format(text) if text else ""
+
+
 def build_prompt(
     cfg: dict,
     clip: dict,
@@ -176,6 +189,7 @@ def build_prompt(
     keep = max(1, math.ceil(len(said) / MAX_CHAT))
     parts += said[::keep] or [t["none"]]
     parts += [t["sounds"], *([f"- {name}\n" for name in assets.sfx()] or [t["none"]])]
+    parts.append(wanted(cfg))
     return "".join(parts)
 
 

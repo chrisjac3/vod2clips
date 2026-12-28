@@ -98,7 +98,7 @@ function pickOwnVideos(cut: boolean) {
     running: added[0],
     pending: added.slice(1),
   };
-  return { snapshot, added, rejected: [] };
+  return { snapshot, added };
 }
 
 const tools = (installed: boolean) => [
@@ -700,7 +700,10 @@ export function installDevMocks() {
         );
       case 'jobs_enqueue_twitch_clips':
         return running;
-      case 'jobs_pick_own_videos':
+      case 'own_videos_pick':
+        return ['D:/Videos/My edit.mp4', 'D:/Videos/Boss fight.mp4'];
+      case 'own_videos_check':
+        return { videos: (args as { files: string[] }).files, rejected: [] };
       case 'jobs_add_own_videos':
         return pickOwnVideos((args as { cut: boolean }).cut);
       case 'clip_thumbnail':

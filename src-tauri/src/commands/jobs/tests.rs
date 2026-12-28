@@ -458,14 +458,32 @@ fn dropped_files_that_are_no_videos_are_named_and_not_queued() {
     std::fs::write(&text, b"x").unwrap();
     let folder = tmp.path().join("folder.mp4");
     std::fs::create_dir(&folder).unwrap();
-    let files = vec![
-        text,
-        video.clone(),
-        folder,
-        PathBuf::from("https://example.com/a.mp4"),
-    ];
-    let (added, rejected) = own_video_jobs(files.clone(), true);
-    assert_eq!(added, [Job::own_cut(video.clone())]);
-    assert_eq!(rejected, ["notes.txt", "folder.mp4", "a.mp4"]);
-    assert_eq!(own_video_jobs(files, false).0, [Job::own_video(video)]);
+    let link = PathBuf::from("https://example.com/a.mp4");
+    let checked = check_videos(vec![text.clone(), video.clone(), folder, link]);
+    assert_eq!(checked.videos, std::slice::from_ref(&video));
+    assert_eq!(checked.rejected, ["notes.txt", "folder.mp4", "a.mp4"]);
+
+    let add = |file: &PathBuf, cut| {
+        let video = OwnVideo {
+            file: file.clone(),
+            prompt: "no zoom ".into(),
+        };
+        own_video_jobs(vec![video], cut, "-the boss fight")
+    };
+    assert!(add(&text, true).is_err());
+    assert_eq!(add(&video, false).unwrap(), [Job::own_video(video.clone())]);
+    let cut = add(&video, true).unwrap().remove(0);
+    assert_eq!(cut.ai_prompts, ["-the boss fight", "no zoom"]);
+    let cmd = prepare_run(
+        &dirs(tmp.path()),
+        &settings(tmp.path(), ""),
+        &cut,
+        None,
+        &SelectionHints::default(),
+    )
+    .unwrap();
+    assert_eq!(
+        cmd.args[cmd.args.len() - 2..],
+        ["--ai-prompt=-the boss fight", "--ai-prompt=no zoom"]
+    );
 }

@@ -619,6 +619,18 @@ fn an_own_video_job_is_named_by_its_path_and_keeps_no_status() {
 }
 
 #[test]
+fn a_video_added_again_takes_the_last_prompt() {
+    let job = |prompt: &str| Job {
+        ai_prompts: vec![prompt.into()],
+        ..Job::own_cut("D:/Videos/my clip.mp4".into())
+    };
+    let mut q = Queue::default();
+    q.enqueue(job("a"));
+    q.enqueue(job("b"));
+    assert_eq!(q.pending(), &[job("b")]);
+}
+
+#[test]
 fn a_changed_ai_edit_is_never_merged_with_another_job() {
     let job = |clip: u32, wish: Option<&str>| Job {
         clips: vec![clip],

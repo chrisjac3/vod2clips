@@ -331,6 +331,23 @@ export const en = {
   'clips.drop.cut.body':
     'The AI makes one vertical clip from each video, for about 25,000 tokens or more.',
   'clips.drop.rejected': 'Not added: {files}. Possible are video files (MP4, MOV, MKV, WebM, M4V).',
+  'clips.prompt.title': 'AI clip from “{name}”',
+  'clips.prompt.title_n': 'AI clips from {n} videos',
+  'clips.prompt.label': 'What should the AI make of it? (optional)',
+  'clips.prompt.label_all': 'What should the AI make of them? (optional, for all videos)',
+  'clips.prompt.example': 'e.g. take the boss fight, cut it fast and leave out the zooms',
+  'clips.prompt.hint':
+    'Without a prompt, the AI chooses on its own. The longest clip length in the settings still counts.',
+  'clips.prompt.own': 'Extra prompts for single videos',
+  'clips.prompt.own_hint':
+    'Counts besides the prompt for all videos. If they contradict each other, the extra one wins.',
+  'clips.prompt.own_add': 'Add a prompt',
+  'clips.prompt.own_add_for': 'Add a prompt for {name}',
+  'clips.prompt.own_for': 'Prompt for {name}',
+  'clips.prompt.count': '{n} of {max} characters',
+  'clips.prompt.tokens': 'About 25,000 tokens per video, more for videos over 2 minutes.',
+  'clips.prompt.cancel': 'Cancel',
+  'clips.prompt.start': 'Let the AI cut',
   'clips.own_cut.hint':
     'AI clip: stills and the spoken words go to the AI chosen in the settings (stills only to Claude Code). This uses about 25,000 tokens of your quota, more for videos over 2 minutes.',
   'clips.length': 'Length',
@@ -1533,6 +1550,23 @@ export const de: Messages = {
     'Die KI macht aus jedem Video einen Hochkant-Clip, für etwa 25.000 Tokens oder mehr.',
   'clips.drop.rejected':
     'Nicht hinzugefügt: {files}. Möglich sind Videodateien (MP4, MOV, MKV, WebM, M4V).',
+  'clips.prompt.title': 'KI-Clip aus „{name}“',
+  'clips.prompt.title_n': 'KI-Clips aus {n} Videos',
+  'clips.prompt.label': 'Was soll die KI daraus machen? (optional)',
+  'clips.prompt.label_all': 'Was soll die KI daraus machen? (optional, für alle Videos)',
+  'clips.prompt.example': 'z. B. nimm den Bosskampf, schneide schnell und lass die Zooms weg',
+  'clips.prompt.hint':
+    'Ohne Prompt entscheidet die KI selbst. Die maximale Clip-Länge aus den Einstellungen gilt trotzdem.',
+  'clips.prompt.own': 'Extra-Prompts für einzelne Videos',
+  'clips.prompt.own_hint':
+    'Gilt zusätzlich zum Prompt für alle Videos. Bei Widersprüchen zählt der Extra-Prompt.',
+  'clips.prompt.own_add': 'Prompt hinzufügen',
+  'clips.prompt.own_add_for': 'Prompt für {name} hinzufügen',
+  'clips.prompt.own_for': 'Prompt für {name}',
+  'clips.prompt.count': '{n} von {max} Zeichen',
+  'clips.prompt.tokens': 'Etwa 25.000 Tokens pro Video, bei Videos über 2 Minuten mehr.',
+  'clips.prompt.cancel': 'Abbrechen',
+  'clips.prompt.start': 'Von der KI schneiden lassen',
   'clips.own_cut.hint':
     'KI-Clip: Standbilder und das Gesprochene gehen an die KI aus den Einstellungen (Standbilder nur an Claude Code). Das verbraucht etwa 25.000 Tokens deines Kontingents, bei Videos über 2 Minuten mehr.',
   'clips.length': 'Länge',

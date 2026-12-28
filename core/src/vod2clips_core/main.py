@@ -803,6 +803,13 @@ def main(argv: list[str] | None = None) -> int:
         help="change the last AI edit of that one clip or --cut-file after this wish (#474)",
     )
     ap.add_argument(
+        "--ai-prompt",
+        action="append",
+        default=[],
+        metavar="TEXT",
+        help="what the AI should make of --cut-file (#513); can be given again, the last one counts most",
+    )
+    ap.add_argument(
         "--ai-plan", type=Path, metavar="JSON", help="render that AI edit again with this changed plan, no AI"
     )
     ap.add_argument("--twitch-clip", metavar="SLUG", help="render this Twitch clip instead of VODs (#136)")
@@ -848,8 +855,11 @@ def main(argv: list[str] | None = None) -> int:
     change = bool(args.ai_wish.strip()) or args.ai_plan is not None
     if change and not (args.cut_file or (args.ai_cut and (args.twitch_clip or len(args.clips) == 1))):
         ap.error("--ai-wish and --ai-plan need --cut-file, or --ai-cut with one clip")
+    if args.ai_prompt and (change or not args.cut_file):
+        ap.error("--ai-prompt needs --cut-file and excludes --ai-wish and --ai-plan")
 
     cfg = load_config(args.config)
+    cfg["ai_prompts"] = args.ai_prompt
     if change:
         plan = json.loads(args.ai_plan.read_text(encoding="utf-8")) if args.ai_plan else None
         cfg["ai_change"] = {"wish": args.ai_wish.strip(), "plan": plan}
