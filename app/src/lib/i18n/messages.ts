@@ -324,6 +324,13 @@ export const en = {
   'clips.own_jobs.planning': 'The AI is planning the edit',
   'clips.own_jobs.waiting_cut': 'Waiting for the AI: {name}',
   'clips.own_jobs.waiting_subtitles': 'Waiting for subtitles: {name}',
+  'clips.drop.hint': 'Drop your videos on one of the two fields',
+  'clips.drop.subtitles': 'Add subtitles',
+  'clips.drop.subtitles.body': 'The video stays as it is and gets subtitles.',
+  'clips.drop.cut': 'Let the AI cut it',
+  'clips.drop.cut.body':
+    'The AI makes one vertical clip from each video, for about 25,000 tokens or more.',
+  'clips.drop.rejected': 'Not added: {files}. Possible are video files (MP4, MOV, MKV, WebM, M4V).',
   'clips.own_cut.hint':
     'AI clip: stills and the spoken words go to the AI chosen in the settings (stills only to Claude Code). This uses about 25,000 tokens of your quota, more for videos over 2 minutes.',
   'clips.length': 'Length',
@@ -1518,6 +1525,14 @@ export const de: Messages = {
   'clips.own_jobs.planning': 'Die KI plant den Schnitt',
   'clips.own_jobs.waiting_cut': 'Wartet auf die KI: {name}',
   'clips.own_jobs.waiting_subtitles': 'Wartet auf Untertitel: {name}',
+  'clips.drop.hint': 'Lass deine Videos auf einem der beiden Felder los',
+  'clips.drop.subtitles': 'Untertitel hinzufügen',
+  'clips.drop.subtitles.body': 'Das Video bleibt, wie es ist, und bekommt Untertitel.',
+  'clips.drop.cut': 'Mit KI schneiden',
+  'clips.drop.cut.body':
+    'Die KI macht aus jedem Video einen Hochkant-Clip, für etwa 25.000 Tokens oder mehr.',
+  'clips.drop.rejected':
+    'Nicht hinzugefügt: {files}. Möglich sind Videodateien (MP4, MOV, MKV, WebM, M4V).',
   'clips.own_cut.hint':
     'KI-Clip: Standbilder und das Gesprochene gehen an die KI aus den Einstellungen (Standbilder nur an Claude Code). Das verbraucht etwa 25.000 Tokens deines Kontingents, bei Videos über 2 Minuten mehr.',
   'clips.length': 'Länge',

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { convertFileSrc } from '@tauri-apps/api/core';
-  import { onDestroy, onMount } from 'svelte';
+  import { onMount } from 'svelte';
 
   import {
     assetsApi,
@@ -14,6 +14,7 @@
   import { ChevronRight, FolderOpen } from '@lucide/svelte';
 
   import Loading from '../components/Loading.svelte';
+  import { onFileDrop } from '../file-drop';
   import { t } from '../i18n/index.svelte';
 
   const KINDS: AssetKind[] = ['music', 'sfx', 'overlay', 'font'];
@@ -179,28 +180,12 @@
   });
 
   // Files dropped onto the window go to the open tab.
-  let gone = false;
-  let unlisten: (() => void) | undefined;
-  onMount(async () => {
+  onMount(() => {
     void load();
-    try {
-      const { getCurrentWebview } = await import('@tauri-apps/api/webview');
-      if (gone) return;
-      const off = await getCurrentWebview().onDragDropEvent((event) => {
-        const p = event.payload;
-        dragging = p.type === 'enter' || p.type === 'over';
-        if (p.type === 'drop') void add(p.paths);
-      });
-      // Left meanwhile: files dropped on another view must not land in the assets
-      if (gone) off();
-      else unlisten = off;
-    } catch {
-      // not in the app (browser preview): no drag and drop
-    }
-  });
-  onDestroy(() => {
-    gone = true;
-    unlisten?.();
+    return onFileDrop((event) => {
+      dragging = event.type === 'enter' || event.type === 'over';
+      if (event.type === 'drop') void add(event.paths);
+    });
   });
 </script>
 

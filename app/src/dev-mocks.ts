@@ -98,7 +98,7 @@ function pickOwnVideos(cut: boolean) {
     running: added[0],
     pending: added.slice(1),
   };
-  return { snapshot, added };
+  return { snapshot, added, rejected: [] };
 }
 
 const tools = (installed: boolean) => [
@@ -701,6 +701,7 @@ export function installDevMocks() {
       case 'jobs_enqueue_twitch_clips':
         return running;
       case 'jobs_pick_own_videos':
+      case 'jobs_add_own_videos':
         return pickOwnVideos((args as { cut: boolean }).cut);
       case 'clip_thumbnail':
         return thumb(String((args as { path: string }).path));

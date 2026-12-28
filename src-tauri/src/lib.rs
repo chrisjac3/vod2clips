@@ -184,6 +184,7 @@ pub fn run() {
             commands::jobs_ai_change,
             commands::jobs_enqueue_twitch_clips,
             commands::jobs_pick_own_videos,
+            commands::jobs_add_own_videos,
             commands::twitch_clips_list,
             commands::review_twitch_moments,
             commands::review_load,

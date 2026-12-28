@@ -449,3 +449,23 @@ fn an_own_video_is_rendered_again_from_its_source() {
     let outside = Job::new("file:../x");
     assert!(again(&outside, None).unwrap_err().contains("not an own"));
 }
+
+#[test]
+fn dropped_files_that_are_no_videos_are_named_and_not_queued() {
+    let tmp = tempfile::tempdir().unwrap();
+    let [video, text] = ["raid.MP4", "notes.txt"].map(|n| tmp.path().join(n));
+    std::fs::write(&video, b"x").unwrap();
+    std::fs::write(&text, b"x").unwrap();
+    let folder = tmp.path().join("folder.mp4");
+    std::fs::create_dir(&folder).unwrap();
+    let files = vec![
+        text,
+        video.clone(),
+        folder,
+        PathBuf::from("https://example.com/a.mp4"),
+    ];
+    let (added, rejected) = own_video_jobs(files.clone(), true);
+    assert_eq!(added, [Job::own_cut(video.clone())]);
+    assert_eq!(rejected, ["notes.txt", "folder.mp4", "a.mp4"]);
+    assert_eq!(own_video_jobs(files, false).0, [Job::own_video(video)]);
+}
