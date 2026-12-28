@@ -3,7 +3,7 @@
 use rusqlite::params;
 use serde::Serialize;
 
-use super::{Db, DraftState, Result};
+use super::{ClipSource, Db, DraftState, Result};
 use crate::tiktok::VideoStats;
 
 /// The numbers of all videos posted from one clip file.
@@ -15,6 +15,19 @@ pub struct FileStats {
     pub comments: i64,
     pub shares: i64,
 }
+
+/// A clip on TikTok with the views it got (#476), as an example for the selection.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct PostedClip {
+    pub title: String,
+    pub hook: String,
+    pub seconds: f64,
+    pub views: i64,
+    pub likes: i64,
+}
+
+/// A post collects most of its views in the first days: its numbers count from then on.
+const MATURE_MS: i64 = 3 * 24 * 60 * 60 * 1000;
 
 impl Db {
     /// Drafts whose videos are not known yet and that were not asked for since `before` (UTC
@@ -89,14 +102,15 @@ impl Db {
             let s = found.iter().find(|s| s.video_id == *id);
             self.conn.execute(
                 "UPDATE tiktok_posts SET views = ?2, likes = ?3, comments = ?4, shares = ?5,
-                 checked_at = ?6 WHERE video_id = ?1",
+                 checked_at = ?6, posted_at = COALESCE(?7, posted_at) WHERE video_id = ?1",
                 params![
                     id,
                     s.map(|s| s.views),
                     s.map(|s| s.likes),
                     s.map(|s| s.comments),
                     s.map(|s| s.shares),
-                    now
+                    now,
+                    s.and_then(|s| s.posted_at)
                 ],
             )?;
         }
@@ -122,6 +136,42 @@ impl Db {
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// The clips of VODs and Twitch clips whose post was at least three days old when its numbers
+    /// were taken. A clip posted in several versions counts with its best one.
+    ///
+    /// # Errors
+    /// SQLite errors.
+    pub fn posted_clips(&self) -> Result<Vec<PostedClip>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT file, views, likes FROM tiktok_posts
+             WHERE views IS NOT NULL AND checked_at - posted_at >= ?1",
+        )?;
+        let rows = stmt.query_map([MATURE_MS], |r| Ok((r.get(0)?, (r.get(1)?, r.get(2)?))))?;
+        let posts: Vec<(String, (i64, i64))> = rows.collect::<rusqlite::Result<_>>()?;
+        let mut found = Vec::new();
+        for clip in self.clips()? {
+            if clip.source() == ClipSource::OwnVideo {
+                continue; // not chosen by the selection
+            }
+            let files = clip.files();
+            let best = posts
+                .iter()
+                .filter(|(file, _)| files.contains(file))
+                .map(|(_, numbers)| *numbers)
+                .max();
+            if let Some((views, likes)) = best {
+                found.push(PostedClip {
+                    seconds: ((clip.end - clip.start) * 10.0).round() / 10.0,
+                    title: clip.title,
+                    hook: clip.hook,
+                    views,
+                    likes,
+                });
+            }
+        }
+        Ok(found)
     }
 
     /// Whether any draft was sent that TikTok did not refuse.

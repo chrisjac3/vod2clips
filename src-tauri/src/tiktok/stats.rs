@@ -11,7 +11,7 @@ use super::{DraftStatus, TikTokAuth, network};
 
 /// Videos TikTok answers for in one request.
 pub const VIDEOS_PER_REQUEST: usize = 20;
-const FIELDS: &str = "id,view_count,like_count,comment_count,share_count";
+const FIELDS: &str = "id,view_count,like_count,comment_count,share_count,create_time";
 
 /// The numbers of one TikTok video.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -21,6 +21,8 @@ pub struct VideoStats {
     pub likes: i64,
     pub comments: i64,
     pub shares: i64,
+    /// UTC milliseconds.
+    pub posted_at: Option<i64>,
 }
 
 #[derive(Deserialize)]
@@ -41,6 +43,9 @@ struct Video {
     comment_count: Value,
     #[serde(default)]
     share_count: Value,
+    /// UTC seconds.
+    #[serde(default)]
+    create_time: Value,
 }
 
 /// TikTok's docs leave open whether its 64-bit numbers come as JSON numbers or strings.
@@ -94,6 +99,7 @@ impl TikTokAuth {
                 likes: count(&v.like_count),
                 comments: count(&v.comment_count),
                 shares: count(&v.share_count),
+                posted_at: Some(count(&v.create_time) * 1000).filter(|at| *at > 0),
             })
         });
         Ok(stats.collect())

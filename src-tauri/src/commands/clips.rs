@@ -47,15 +47,9 @@ fn resolve_dir(clip: &Clip) -> Option<PathBuf> {
     dir.is_dir().then_some(dir)
 }
 
-/// `<VOD folder>\ki_schnitt\<clip name>.mp4` (`ai_cut.FOLDER` in the core), the AI's edit.
+/// The AI's edit of the clip, if there is one.
 fn ai_file(clip: &Clip) -> Option<PathBuf> {
-    let file = Path::new(clip.clean_file.as_ref().or(clip.music_file.as_ref())?);
-    let edit = file
-        .parent()?
-        .parent()?
-        .join("ki_schnitt")
-        .join(file.file_name()?);
-    edit.is_file().then_some(edit)
+    clip.ai_file().filter(|f| f.is_file())
 }
 
 /// `<VOD folder>\ki_schnitt\<clip name>.json` (`ai_cut.plan_file` in the core), the plan of the

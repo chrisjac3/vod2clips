@@ -794,7 +794,7 @@ mod upload {
             .and(path("/v2/video/query/"))
             .and(query_param(
                 "fields",
-                "id,view_count,like_count,comment_count,share_count",
+                "id,view_count,like_count,comment_count,share_count,create_time",
             ))
             .and(header("Authorization", format!("Bearer {ACCESS}").as_str()))
             .and(body_partial_json(
@@ -802,7 +802,8 @@ mod upload {
             ))
             .respond_with(ResponseTemplate::new(200).set_body_json(json!({
                 "data": { "videos": [
-                    { "id": "1", "view_count": 1200, "like_count": 30, "comment_count": 4 }
+                    { "id": "1", "view_count": 1200, "like_count": 30, "comment_count": 4,
+                      "create_time": 1_700_000_000 }
                 ]},
                 "error": { "code": "ok", "message": "", "log_id": "x" }
             })))
@@ -817,7 +818,8 @@ mod upload {
                 views: 1200,
                 likes: 30,
                 comments: 4,
-                shares: 0
+                shares: 0,
+                posted_at: Some(1_700_000_000_000),
             }]
         );
     }

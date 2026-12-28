@@ -669,9 +669,9 @@ _AUDIO_ONLY = {
 }
 
 
-# Settings that never change a clip's picture. The last three only feed the AI, and the app sends
+# Settings that never change a clip's picture. The last four only feed the AI, and the app sends
 # others with almost every run.
-_NOT_IN_VIDEO = {"audio", "resolve_export", "references", "learned", "viewer_clips"}
+_NOT_IN_VIDEO = {"audio", "resolve_export", "references", "learned", "viewer_clips", "posted"}
 
 
 def _video_key(c: dict, cfg: dict) -> str:

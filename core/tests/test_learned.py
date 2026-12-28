@@ -43,3 +43,26 @@ def test_reasons_and_changed_times_are_named():
     assert lines[-2].endswith("60 s")
     assert sum(line == learned.PROMPT_TEXT["en"]["times"] for line in lines) == 1
     assert learned.PROMPT_TEXT["de"]["reasons"].keys() == learned.PROMPT_TEXT["en"]["reasons"].keys()
+
+
+def posts(*views: int) -> list[dict]:
+    return [{"title": f"P{v}", "hook": "H", "seconds": 30.4, "views": v, "likes": 1} for v in views]
+
+
+def test_tiktok_results_show_the_best_and_the_weakest():
+    lines = learned.posted_lines({"posted": posts(5, 900, 100, 110, 120, 10, 800, 90, 95, 20)}, "en")
+    assert "median 98 views" in lines[0]
+    assert lines[1:5] == [
+        "Most successful:",
+        *(f'- "P{v}" / overlay "H", 30 s: {v} views, 1 likes' for v in (900, 800, 120)),
+    ]
+    assert [line[3:5] for line in lines[6:]] == ["P2", "P1", "P5"]
+
+
+def test_no_tiktok_section_without_enough_or_different_results():
+    many = posts(*range(1, 13))
+    assert learned.posted_lines({}, "de") == []
+    assert learned.posted_lines({"posted": many[:9]}, "de") == []
+    assert learned.posted_lines({"posted": many, "prompt": {"learn_from_review": False}}, "de") == []
+    assert learned.posted_lines({"posted": posts(*range(100, 112))}, "de") == []
+    assert learned.posted_lines({"posted": many}, "de")
