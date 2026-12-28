@@ -2,6 +2,7 @@
 //! rows by index. A clip made from a Twitch clip (#136) has `vod_id = "clip:<slug>"`, a finished
 //! video that only got subtitles (#230) `vod_id = "file:<id>"`.
 
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use rusqlite::params;
@@ -129,6 +130,13 @@ impl Db {
     /// # Errors
     /// SQLite errors.
     pub fn upsert_clip(&self, clip: &Clip) -> Result<()> {
+        // Another passage under the same number (selected again) is another clip: not posted yet
+        self.conn.execute(
+            "DELETE FROM clip_posted WHERE vod_id = ?1 AND idx = ?2 AND EXISTS (
+                 SELECT 1 FROM clips WHERE vod_id = ?1 AND idx = ?2
+                 AND (end_s <= ?3 OR start_s >= ?4))",
+            params![clip.vod_id, clip.index, clip.start, clip.end],
+        )?;
         self.conn.execute(
             "INSERT OR REPLACE INTO clips
                  (vod_id, idx, title, hook, caption, start_s, end_s, clean_file, music_file,
@@ -159,7 +167,58 @@ impl Db {
             "DELETE FROM clips WHERE vod_id = ?1 AND idx = ?2",
             params![vod_id, index],
         )?;
+        self.conn.execute(
+            "DELETE FROM clip_posted WHERE vod_id = ?1 AND idx = ?2",
+            params![vod_id, index],
+        )?;
         Ok(())
+    }
+
+    /// Mark a clip as posted or not posted by hand (#477).
+    ///
+    /// # Errors
+    /// SQLite errors.
+    pub fn set_clip_posted(&self, vod_id: &str, index: u32, posted: bool) -> Result<()> {
+        self.conn.execute(
+            "INSERT OR REPLACE INTO clip_posted (vod_id, idx, posted) VALUES (?1, ?2, ?3)",
+            params![vod_id, index, posted],
+        )?;
+        Ok(())
+    }
+
+    /// Whether each of `clips` was posted: the user's own mark, else whether TikTok reported a
+    /// public video for one of its files.
+    ///
+    /// # Errors
+    /// SQLite errors.
+    pub fn posted_marks(&self, clips: &[Clip]) -> Result<Vec<bool>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT vod_id, idx, posted FROM clip_posted")?;
+        let marks = stmt
+            .query_map([], |r| Ok(((r.get(0)?, r.get(1)?), r.get(2)?)))?
+            .collect::<rusqlite::Result<HashMap<(String, u32), bool>>>()?;
+        let mut stmt = self.conn.prepare("SELECT file FROM tiktok_posts")?;
+        let on_tiktok = stmt
+            .query_map([], |r| r.get(0))?
+            .collect::<rusqlite::Result<HashSet<String>>>()?;
+        Ok(clips
+            .iter()
+            .map(|c| {
+                let mark = marks.get(&(c.vod_id.clone(), c.index)).copied();
+                mark.unwrap_or_else(|| c.files().iter().any(|f| on_tiktok.contains(f)))
+            })
+            .collect())
+    }
+
+    /// Title of every known VOD by its id.
+    ///
+    /// # Errors
+    /// SQLite errors.
+    pub fn vod_titles(&self) -> Result<HashMap<String, String>> {
+        let mut stmt = self.conn.prepare("SELECT id, title FROM vods")?;
+        let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
     /// Clips, newest VOD or Twitch clip first and in their order within a VOD; an own video counts

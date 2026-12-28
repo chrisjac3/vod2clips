@@ -57,6 +57,8 @@ const clip = (index: number, over: Record<string, unknown> = {}) => ({
   music_exists: true,
   resolve_dir: `D:/out/7/resolve/0${index}_a`,
   premiere: true,
+  vod_title: 'Stream 7',
+  posted: false,
   ai_file: null,
   ...over,
 });
@@ -214,6 +216,67 @@ describe('clips gallery', () => {
     expect(titles()).toEqual(['Clip title 1', 'Clip title 2', 'Clip title 3']);
     await user.selectOptions(screen.getByLabelText('Sort by'), 'TikTok views');
     expect(titles()).toEqual(['Clip title 3', 'Clip title 1', 'Clip title 2']);
+  });
+
+  it('finds clips by text, source, VOD and posted state (#477)', async () => {
+    const all = [
+      clip(1, { hook: 'Großer FAIL' }),
+      clip(2, { posted: true }),
+      clip(1, { vod_id: '8', title: 'Clip title 4', vod_title: 'Stream 8' }),
+      clip(1, { vod_id: 'clip:x', title: 'Clip title 5', source: 'twitch_clip', vod_title: null }),
+    ];
+    commands.set('clips_list', () => all);
+    const user = userEvent.setup();
+    render(App);
+    await screen.findByText('Clip title 1');
+    const titles = () => screen.queryAllByText(/^Clip title \d$/).map((e) => e.textContent?.at(-1));
+    const search = screen.getByRole('searchbox', { name: 'Search clips' });
+    await user.type(search, 'fail  gross');
+    expect(titles()).toEqual([]);
+    expect(screen.getByText('No clip matches.')).toBeInTheDocument();
+    await user.clear(search);
+    await user.type(search, 'fail großer');
+    expect(titles()).toEqual(['1']);
+    await user.type(search, ' nothing');
+    await user.click(screen.getByRole('button', { name: 'Show all' }));
+    const from = screen.getByLabelText('From');
+    await user.selectOptions(from, 'Stream 7');
+    expect(titles()).toEqual(['1', '2']);
+    await user.selectOptions(from, 'VODs');
+    expect(titles()).toEqual(['1', '2', '4']);
+    await user.selectOptions(screen.getByLabelText('Status'), 'Not posted');
+    expect(titles()).toEqual(['1', '4']);
+  });
+
+  it('marks clips as posted, one by one or together, never hidden ones (#477)', async () => {
+    const all = [clip(1), clip(2), clip(3)];
+    const calls: unknown[] = [];
+    commands.set('clips_list', () => all.map((c) => ({ ...c })));
+    commands.set('clips_set_posted', (args) => {
+      calls.push(args);
+      const { clips, posted } = args as { clips: { index: number }[]; posted: boolean };
+      for (const c of all) if (clips.some((r) => r.index === c.index)) c.posted = posted;
+    });
+    const user = userEvent.setup();
+    render(App);
+    await user.click(await screen.findByRole('button', { name: 'Mark “Clip title 1” as posted' }));
+    expect(calls).toEqual([{ clips: [{ vod_id: '7', index: 1 }], posted: true }]);
+    expect(
+      await screen.findByRole('button', { name: 'Mark “Clip title 1” as not posted' }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^(?!Edit|Mark).*Clip title 1/ }));
+    await user.keyboard('{Shift>}');
+    await user.click(screen.getByRole('button', { name: /^(?!Edit|Mark).*Clip title 3/ }));
+    await user.keyboard('{/Shift}');
+    await user.selectOptions(screen.getByLabelText('Status'), 'Not posted');
+    await user.click(screen.getByRole('button', { name: 'Mark as posted' }));
+    expect(calls[1]).toEqual({
+      clips: [
+        { vod_id: '7', index: 2 },
+        { vod_id: '7', index: 3 },
+      ],
+      posted: true,
+    });
   });
 
   it('shows no sorting without TikTok numbers, and how to connect again (#325)', async () => {
@@ -822,7 +885,7 @@ describe('clips gallery', () => {
     commands.set('clip_reveal', (args) => revealed.push(args?.['path']));
     render(App);
     const card = async (n: number) =>
-      screen.findByRole('button', { name: new RegExp(`^(?!Edit).*Clip title ${n}`) });
+      screen.findByRole('button', { name: new RegExp(`^(?!Edit|Mark).*Clip title ${n}`) });
     await user.click(await card(1));
     expect(screen.queryByRole('toolbar')).not.toBeInTheDocument();
     await user.keyboard('{Shift>}');
@@ -861,7 +924,7 @@ describe('clips gallery', () => {
     });
     render(App);
     const card = async (n: number) =>
-      screen.findByRole('button', { name: new RegExp(`^(?!Edit).*Clip title ${n}`) });
+      screen.findByRole('button', { name: new RegExp(`^(?!Edit|Mark).*Clip title ${n}`) });
     await user.click(await card(1));
     await user.keyboard('{Shift>}');
     await user.click(await card(7));
@@ -893,7 +956,7 @@ describe('clips gallery', () => {
     });
     render(App);
     const card = async (n: number) =>
-      screen.findByRole('button', { name: new RegExp(`^(?!Edit).*Clip title ${n}`) });
+      screen.findByRole('button', { name: new RegExp(`^(?!Edit|Mark).*Clip title ${n}`) });
     await user.click(await card(1));
     await user.keyboard('{Control>}');
     await user.click(await card(2));

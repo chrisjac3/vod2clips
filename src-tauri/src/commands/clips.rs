@@ -19,6 +19,10 @@ pub struct ClipView {
     clip: Clip,
     /// A VOD highlight or a Twitch clip (#136); Twitch clips cannot be shortened or extended.
     source: ClipSource,
+    /// Title of its VOD; none for other sources and VODs that are no longer known.
+    vod_title: Option<String>,
+    /// On TikTok, or marked by the user as posted elsewhere (#477).
+    posted: bool,
     /// Whether the files are still there (the user may have moved or deleted them).
     clean_exists: bool,
     music_exists: bool,
@@ -133,10 +137,18 @@ pub async fn clips_list(
     if let Ok(dir) = output_dir(platform::current().as_ref()) {
         allow_output(&app, &dir);
     }
-    let clips = state.with_app(|db| db.clips().map_err(|e| format!("database: {e}")))?;
+    let (clips, posted, titles) = state.with_app(|db| {
+        let read = || {
+            let clips = db.clips()?;
+            let posted = db.posted_marks(&clips)?;
+            crate::db::Result::Ok((clips, posted, db.vod_titles()?))
+        };
+        read().map_err(|e| format!("database: {e}"))
+    })?;
     Ok(clips
         .into_iter()
-        .map(|clip| {
+        .zip(posted)
+        .map(|(clip, posted)| {
             let resolve_dir = resolve_dir(&clip);
             ClipView {
                 clean_exists: exists(clip.clean_file.as_ref()),
@@ -148,6 +160,8 @@ pub async fn clips_list(
                     .is_some_and(|d| d.join(PREMIERE_XML).is_file()),
                 resolve_dir,
                 source: clip.source(),
+                vod_title: titles.get(&clip.vod_id).cloned(),
+                posted,
                 clip,
             }
         })
@@ -159,6 +173,21 @@ pub async fn clips_list(
 pub struct ClipRef {
     vod_id: String,
     index: u32,
+}
+
+/// Mark clips as posted or not posted by hand (#477).
+#[tauri::command]
+pub async fn clips_set_posted(
+    state: tauri::State<'_, DbState>,
+    clips: Vec<ClipRef>,
+    posted: bool,
+) -> Result<(), String> {
+    state.with_app(|db| {
+        clips
+            .iter()
+            .try_for_each(|c| db.set_clip_posted(&c.vod_id, c.index, posted))
+            .map_err(|e| format!("database: {e}"))
+    })
 }
 
 /// Delete a clip's videos and Resolve package for good (#329, no recycle bin by the maintainer's

@@ -420,6 +420,10 @@ export type ClipItem = {
   /** The VOD id, or `clip:<slug>` for a Twitch clip. */
   vod_id: string;
   source: ClipSource;
+  /** Title of its VOD; null for other sources and VODs that are no longer known. */
+  vod_title: string | null;
+  /** On TikTok, or marked by the user as posted elsewhere (#477). */
+  posted: boolean;
   /** 1-based position in the VOD's selection. */
   index: number;
   title: string;
@@ -481,6 +485,9 @@ export const clipsApi = {
     invoke<JobsSnapshot>('jobs_ai_change', { vodId, index, ...change }),
   /** Delete clips for good: videos, Resolve package and gallery row (#329); returns how many. */
   delete: (clips: { vod_id: string; index: number }[]) => invoke<number>('clips_delete', { clips }),
+  /** Mark clips as posted or not posted by hand (#477). */
+  setPosted: (clips: { vod_id: string; index: number }[], posted: boolean) =>
+    invoke('clips_set_posted', { clips, posted }),
   /** The editors installed on this computer. */
   editors: () => invoke<Editor[]>('clip_editors'),
   /** `dir` is the clip's `resolve_dir`. */

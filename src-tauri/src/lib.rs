@@ -170,6 +170,7 @@ pub fn run() {
             commands::clip_thumbnail,
             commands::clip_reveal,
             commands::clips_delete,
+            commands::clips_set_posted,
             commands::learned_count,
             commands::learned_forget,
             commands::clip_editors,
