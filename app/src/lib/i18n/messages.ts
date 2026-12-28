@@ -263,6 +263,8 @@ export const en = {
   'review.queued_all': 'The clips are in the queue.',
   'review.queued_clips': 'Clips in the queue: {n}',
   'vods.none': 'No past broadcasts found for this channel.',
+  'vods.failure.space':
+    'Not enough space on drive {drive} – {free} GB are free, about {needed} GB are needed. Make some space and start again.',
   'vods.failure.disk': 'The disk is full. Make some space and start again.',
   'vods.failure.gone': 'The VOD no longer exists on Twitch.',
   'vods.failure.access': 'This VOD is for subscribers only and cannot be downloaded.',
@@ -1391,6 +1393,8 @@ export const de: Messages = {
   'review.queued_all': 'Die Clips sind in der Warteschlange.',
   'review.queued_clips': 'Clips in der Warteschlange: {n}',
   'vods.none': 'Für diesen Kanal wurden keine vergangenen Übertragungen gefunden.',
+  'vods.failure.space':
+    'Zu wenig Platz auf Laufwerk {drive} – {free} GB sind frei, etwa {needed} GB werden gebraucht. Schaff Platz und starte erneut.',
   'vods.failure.disk': 'Das Laufwerk ist voll. Schaff Platz und starte erneut.',
   'vods.failure.gone': 'Das VOD gibt es auf Twitch nicht mehr.',
   'vods.failure.access': 'Dieses VOD ist nur für Abonnenten und lässt sich nicht laden.',
