@@ -454,9 +454,10 @@ def _run_clip(slug: str, title: str, cfg: dict, ai: bool = False) -> tuple[int, 
         lock.close()
 
 
-def _run_file(path: Path, file_id: str, cfg: dict) -> tuple[int, str]:
-    """Subtitle one finished video (#230); exit code and summary like :func:`_run`."""
-    from . import own_video
+def _run_file(path: Path, file_id: str, cfg: dict, cut: bool = False) -> tuple[int, str]:
+    """Subtitle one finished video (#230), or let the AI ``cut`` a clip from it (#473); exit code and
+    summary like :func:`_run`."""
+    from . import own_cut, own_video
 
     em = events.current()
     em.vod = own_video.PREFIX + file_id
@@ -466,15 +467,15 @@ def _run_file(path: Path, file_id: str, cfg: dict) -> tuple[int, str]:
         em.vod = None
         return 0, "video already running"
     try:
-        own_video.process_file(path, file_id, cfg)
-        return 0, "1 video subtitled"
+        (own_cut if cut else own_video).process_file(path, file_id, cfg)
+        return 0, "1 clip from a video" if cut else "1 video subtitled"
     except events.Cancelled:
         log.info("Cancelled. %s keeps its transcript if it was finished.", path.name)
         return EXIT_CANCELLED, "cancelled"
     except Exception as e:  # noqa: BLE001
-        log.exception("Subtitles for %s failed", path.name)
+        log.exception("%s failed", path.name)
         em.error("clip_failed", failure_text(e), retryable=True)
-        return 1, "subtitles failed"
+        return 1, "video failed"
     finally:
         em.vod = None
         lock.close()
@@ -780,7 +781,12 @@ def main(argv: list[str] | None = None) -> int:
         "--subtitle-file", type=Path, metavar="PATH", help="only add subtitles to this finished video (#230)"
     )
     ap.add_argument(
-        "--file-id", type=_file_id, help="the app's id for --subtitle-file (letters, digits, _ and -)"
+        "--cut-file", type=Path, metavar="PATH", help="let the AI edit one clip from this video (#473)"
+    )
+    ap.add_argument(
+        "--file-id",
+        type=_file_id,
+        help="the app's id for that video (letters, digits, _ and -)",
     )
     ap.add_argument("--dry-run", action="store_true", help="only show which VODs would be processed")
     ap.add_argument(
@@ -800,10 +806,14 @@ def main(argv: list[str] | None = None) -> int:
     if args.twitch_clip and (args.vod or args.all or args.reselect or args.dry_run):
         ap.error("--twitch-clip excludes --vod, --all, --reselect and --dry-run")
 
-    if args.subtitle_file and (args.vod or args.all or args.reselect or args.dry_run or args.twitch_clip):
-        ap.error("--subtitle-file excludes --vod, --all, --reselect, --dry-run and --twitch-clip")
-    if bool(args.subtitle_file) != bool(args.file_id):
-        ap.error("--subtitle-file and --file-id go together")
+    file = args.subtitle_file or args.cut_file
+    option = "--cut-file" if args.cut_file else "--subtitle-file"
+    if args.subtitle_file and args.cut_file:
+        ap.error("--subtitle-file and --cut-file exclude each other")
+    if file and (args.vod or args.all or args.reselect or args.dry_run or args.twitch_clip):
+        ap.error(f"{option} excludes --vod, --all, --reselect, --dry-run and --twitch-clip")
+    if bool(file) != bool(args.file_id):
+        ap.error(f"{option} and --file-id go together")
 
     cfg = load_config(args.config)
     if not args.json:
@@ -838,6 +848,8 @@ def _run(args: argparse.Namespace, cfg: dict) -> tuple[int, str]:
     if getattr(args, "subtitle_file", None):
         return _run_file(args.subtitle_file, args.file_id, cfg)  # no overlay or endcard involved
     render.warn_missing_files(cfg)
+    if getattr(args, "cut_file", None):
+        return _run_file(args.cut_file, args.file_id, cfg, cut=True)
     if getattr(args, "twitch_clip", None):
         return _run_clip(args.twitch_clip, args.title, cfg, ai=getattr(args, "ai_cut", False))
     state = read_json(state_file(), {"done": []})

@@ -163,6 +163,13 @@ def test_moved_texts_do_not_land_on_each_other(cfg):
         assert 0.1 * 1920 <= subs <= 0.8 * 1920
 
 
+def test_subtitles_keep_off_a_hook_below_the_seam(cfg):
+    cfg = {**cfg, "title_overlay": {**cfg["title_overlay"], "position": "below", "size": 80, "gap": 14}}
+    seg = parse({"start": 0, "end": 8, "subtitles_y": 0.43})["segments"][0]
+    _, subs, _ = ai_cut_render.places(seg, ["split"], {}, cfg)
+    assert subs >= render.seam_y("split", cfg) + 14 + 170 + 70  # under two lines of hook
+
+
 def test_a_hook_hidden_everywhere_is_not_drawn(cfg):
     whole = [{"start": 0.0, "end": 8.0, "layout": "split", "params": {"ready": True}}]
     hidden = render.hook_segments({"hook_spans": []}, whole)

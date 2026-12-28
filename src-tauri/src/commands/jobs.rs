@@ -157,12 +157,14 @@ pub async fn jobs_enqueue_twitch_clips(
     Ok(jobs.snapshot())
 }
 
-/// Ask for finished videos and add subtitles to them (#230) after the jobs already waiting.
+/// Ask for videos and add subtitles to them (#230), or with `cut` let the AI make one clip from
+/// each (#473), after the jobs already waiting.
 /// Returns the queue and the jobs added, so the UI can name them; nothing when cancelled.
 #[tauri::command]
 pub async fn jobs_pick_own_videos(
     app: tauri::AppHandle,
     jobs: tauri::State<'_, Arc<Jobs>>,
+    cut: bool,
 ) -> Result<OwnVideos, String> {
     use tauri_plugin_dialog::DialogExt;
     let (tx, rx) = tokio::sync::oneshot::channel();
@@ -181,7 +183,7 @@ pub async fn jobs_pick_own_videos(
         .await
         .unwrap_or_default()
         .into_iter()
-        .map(Job::own_video)
+        .map(if cut { Job::own_cut } else { Job::own_video })
         .collect();
     jobs.enqueue(added.clone());
     Ok(OwnVideos {
@@ -475,10 +477,12 @@ fn prepare_run(
     let mut args: Vec<OsString> = ["run", "--json", "--config"].map(OsString::from).to_vec();
     args.push(config_file.into_os_string());
     if let Some((id, file)) = own_video {
-        args.extend([
-            OsString::from("--subtitle-file"),
-            file.as_os_str().to_owned(),
-        ]);
+        let option = if job.ai_cut {
+            "--cut-file"
+        } else {
+            "--subtitle-file"
+        };
+        args.extend([OsString::from(option), file.as_os_str().to_owned()]);
         args.extend(["--file-id", id].map(OsString::from));
     } else if let Some(slug) = job.twitch_clip_slug() {
         args.extend(["--twitch-clip", slug].map(OsString::from));
@@ -499,7 +503,7 @@ fn prepare_run(
         let clips: Vec<String> = job.clips.iter().map(u32::to_string).collect();
         args.extend(["--clips".into(), clips.join(",").into()]);
     }
-    if job.ai_cut {
+    if job.ai_cut && own_video.is_none() {
         args.push("--ai-cut".into());
     }
     Ok(CoreCommand {

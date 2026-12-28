@@ -307,6 +307,11 @@ export const en = {
   'clips.source.own_video': 'Own video',
   'clips.own_video.add': 'Add subtitles to a video',
   'clips.own_video.queued': 'Queued for subtitles: {n}. The videos appear here when they are done.',
+  'clips.own_video.failed': '{name} failed: {error}',
+  'clips.own_cut.add': 'AI clip from a video',
+  'clips.own_cut.queued': 'Queued for the AI: {n}. The clips appear here when they are done.',
+  'clips.own_cut.hint':
+    'AI clip: stills and the spoken words go to the AI chosen in the settings (stills only to Claude Code). This uses about 25,000 tokens of your quota, more for videos over 2 minutes.',
   'clips.length': 'Length',
   'steps.label': 'Steps of this run',
   'steps.count': 'Step {n} of {total}',
@@ -1423,6 +1428,12 @@ export const de: Messages = {
   'clips.source.twitch_clip': 'Twitch-Clip',
   'clips.source.own_video': 'Eigenes Video',
   'clips.own_video.add': 'Untertitel für eigenes Video',
+  'clips.own_video.failed': '{name} ist fehlgeschlagen: {error}',
+  'clips.own_cut.add': 'KI-Clip aus eigenem Video',
+  'clips.own_cut.queued':
+    'Für die KI eingereiht: {n}. Die Clips erscheinen hier, sobald sie fertig sind.',
+  'clips.own_cut.hint':
+    'KI-Clip: Standbilder und das Gesprochene gehen an die KI aus den Einstellungen (Standbilder nur an Claude Code). Das verbraucht etwa 25.000 Tokens deines Kontingents, bei Videos über 2 Minuten mehr.',
   'clips.own_video.queued':
     'Für Untertitel eingereiht: {n}. Die Videos erscheinen hier, sobald sie fertig sind.',
   'clips.length': 'Länge',

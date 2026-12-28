@@ -1759,6 +1759,32 @@ describe('clips gallery', () => {
     expect(screen.queryByRole('region', { name: 'Shorten or extend' })).toBeNull();
   });
 
+  it('lets the AI make a clip from an own video and says why it failed (#473)', async () => {
+    commands.set('clips_list', () => []);
+    const seen: unknown[] = [];
+    commands.set('jobs_pick_own_videos', (args) => {
+      seen.push(args);
+      const added = [
+        { vod_id: 'file:dddd', ai_cut: true, clips: [], source_file: 'D:\\a\\raid.mp4' },
+      ];
+      return { snapshot: { state: { state: 'idle' }, pending: [] }, added };
+    });
+    const user = userEvent.setup();
+    render(App);
+    const button = await screen.findByRole('button', { name: 'AI clip from a video' });
+    expect(button).toHaveAccessibleDescription(/25,000 tokens/);
+    await user.click(button);
+    expect(seen).toEqual([{ cut: true }]);
+    expect(await screen.findByText(/Queued for the AI: 1/)).toBeInTheDocument();
+    const change = {
+      vod_id: 'file:dddd',
+      status: 'error',
+      error: 'clip_failed: raid.mp4 has no sound',
+    };
+    emit('jobs://vods', [{ ...change, out_dir: null, ai_cut: true, partial: false }]);
+    expect(await screen.findByText('raid.mp4 failed: raid.mp4 has no sound')).toBeInTheDocument();
+  });
+
   it('offers subtitles for an own video without any clips (#230)', async () => {
     commands.set('clips_list', () => []);
     commands.set('jobs_pick_own_videos', () => ({

@@ -265,6 +265,16 @@ fn an_own_video_run_passes_its_file_and_needs_no_channel() {
         args,
         ["--subtitle-file", "D:/Videos/my clip.mp4", "--file-id", id]
     );
+
+    let cut = Job::own_cut(PathBuf::from("D:/Videos/my clip.mp4"));
+    let cmd = prepare_run(&dirs, &settings(tmp.path(), ""), &cut, None, &[]).unwrap();
+    let args: Vec<_> = cmd.args.iter().skip(4).collect();
+    let cut_id = cut.own_video_id().unwrap();
+    assert_ne!(cut_id, id, "the subtitled video and the clip are both kept");
+    assert_eq!(
+        args,
+        ["--cut-file", "D:/Videos/my clip.mp4", "--file-id", cut_id]
+    );
 }
 
 #[test]

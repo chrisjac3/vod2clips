@@ -16,6 +16,9 @@ The input holds words, chat and pictures from strangers, so the AI must not run 
 - **Style references get pictures.** `reference --sheet` keeps up to 20 small stills of a reference in the data folder. References added before have none until they are added again.
 - **Rendering** (`ai_cut_render.py`): every shot on its own, joined, then the usual last pass of `render.py` for hook, subtitles, logo, loudness, endcard, music and effects.
 
+## Addition of 2026-12-28: a clip from the user's own video (#473)
+`run --cut-file PATH --file-id ID` makes one clip from any video on the computer. Up to 2 minutes go to the AI as a whole. From a longer video a first call picks the best passage by transcript and loudness, and a second one edits it with pictures. Here the edit is the clip itself, so it goes to `ohne_musik` and `mit_musik`. An upright video fills the frame as it is.
+
 ## Considered options
 - The AI with tools, as an agent: more freedom, but strangers' text could steer it, and it costs many times more.
 - Storing the plan in the timeline editor's model: it would need free order, zooms and effects there, which ADR 0012 leaves out.

@@ -25,6 +25,7 @@ Face = tuple[float, float, float, float, float]
 
 @lru_cache(maxsize=4)
 def probe_size(video: str) -> tuple[int, int]:
+    """Width and height as shown: ffmpeg turns a phone's upright video that is stored lying down."""
     res = run(
         [
             ffprobe(),
@@ -33,14 +34,16 @@ def probe_size(video: str) -> tuple[int, int]:
             "-select_streams",
             "v:0",
             "-show_entries",
-            "stream=width,height",
+            "stream=width,height:stream_side_data=rotation",
             "-of",
             "json",
             video,
         ]
     )
     s = json.loads(res.stdout)["streams"][0]
-    return int(s["width"]), int(s["height"])
+    size = int(s["width"]), int(s["height"])
+    turned = next((x["rotation"] for x in s.get("side_data_list", []) if "rotation" in x), 0)
+    return size[::-1] if round(float(turned)) % 180 == 90 else size
 
 
 class Detector:
