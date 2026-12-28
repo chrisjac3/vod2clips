@@ -15,6 +15,7 @@
 
   import Loading from '../components/Loading.svelte';
   import { onFileDrop } from '../file-drop';
+  import { unfold } from '../motion';
   import { t } from '../i18n/index.svelte';
 
   const KINDS: AssetKind[] = ['music', 'sfx', 'overlay', 'font'];
@@ -322,7 +323,11 @@
               </button>
             </div>
             {#if !collapsed[key]}
-              <ul id={listId} class="divide-line border-line mt-2 ml-2 divide-y border-l pl-4">
+              <ul
+                id={listId}
+                transition:unfold
+                class="divide-line border-line mt-2 ml-2 divide-y border-l pl-4"
+              >
                 {#each folder.files as file (file.path)}
                   {@render fileRow(file, file.name.slice(folder.name.length + 1))}
                 {/each}

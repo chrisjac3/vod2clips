@@ -30,10 +30,22 @@
   --color-danger: #f87171;
   --radius-card: 12px;
   --font-sans: 'Segoe UI Variable Text', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
-  --default-transition-duration: 120ms;
+
+  /* Motion (#520). Animate only transform, scale, translate, opacity and filter (plus the height
+     of expandable sections), and never make an action wait for it. Reduced motion is handled
+     below for CSS; Svelte transitions and element.animate() ask still() in motion.ts. */
+  --default-transition-duration: 150ms; /* feedback: hover, press, icon swaps */
+  --default-transition-timing-function: ease-out;
+  --ease-enter: cubic-bezier(0.32, 0.72, 0, 1); /* pop-ups and toasts, in and out */
+  --ease-move: cubic-bezier(0.77, 0, 0.175, 1); /* what changes its place or size */
 }
 
+/* Durations with an easing above. Pop-ups leave faster than they arrive. */
 :root {
+  --enter: 250ms;
+  --exit: 150ms;
+  --move: 250ms;
+  interpolate-size: allow-keywords; /* lets a height move to `auto` */
   color-scheme: dark;
 }
 
@@ -60,22 +72,40 @@ body,
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
-  *::after {
+  *::after,
+  *::backdrop {
     transition-duration: 0ms !important;
     animation-duration: 0ms !important;
+  }
+
+  /* On its own: an engine that does not know it drops the whole rule. */
+  *::details-content {
+    transition: none !important;
+  }
+}
+
+/* Buttons give way a little while pressed. Not for navigation, tabs, cards or timeline handles. */
+@utility press {
+  transition-property: color, background-color, border-color, filter, scale;
+  transition-duration: var(--default-transition-duration);
+  transition-timing-function: var(--default-transition-timing-function);
+  @media (prefers-reduced-motion: no-preference) {
+    &:active:not(:disabled) {
+      scale: 0.97;
+    }
   }
 }
 
 @utility btn-primary {
-  @apply bg-accent text-accent-fg rounded-lg px-4 py-2 text-sm font-medium transition-[filter] hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40;
+  @apply press bg-accent text-accent-fg rounded-lg px-4 py-2 text-sm font-medium hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40;
 }
 
 @utility btn-secondary {
-  @apply border-line text-fg hover:bg-hover rounded-lg border px-4 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40;
+  @apply press border-line text-fg hover:bg-hover rounded-lg border px-4 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-40;
 }
 
 @utility btn-danger {
-  @apply bg-danger rounded-lg px-4 py-2 text-sm font-medium text-black transition-[filter] hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40;
+  @apply press bg-danger rounded-lg px-4 py-2 text-sm font-medium text-black hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40;
 }
 
 /* A layer in front of the page. Borders inside it are lighter too: `line` would not show on it. */
@@ -84,8 +114,81 @@ body,
   @apply border-line bg-popup text-fg;
 }
 
+/* A small dialog comes from just behind and leaves faster. An engine that lacks one of these
+   features shows it at once. The full-window clip editor only fades in. */
+@utility dialog-pop {
+  opacity: 0;
+  scale: 0.97;
+  transition: all var(--exit) var(--ease-enter) allow-discrete;
+  transition-property: opacity, scale, display, overlay;
+  &::backdrop {
+    opacity: 0;
+    transition: all var(--exit) ease-out allow-discrete;
+    transition-property: opacity, display, overlay;
+  }
+  &[open] {
+    opacity: 1;
+    scale: 1;
+    transition-duration: var(--enter);
+    @starting-style {
+      opacity: 0;
+      scale: 0.97;
+    }
+  }
+  &[open]::backdrop {
+    opacity: 1;
+    transition-duration: var(--enter);
+    @starting-style {
+      opacity: 0;
+    }
+  }
+}
+
+@utility fade-in {
+  transition: opacity var(--exit) ease-out;
+  @starting-style {
+    opacity: 0;
+  }
+}
+
+/* A list grows out of the field above it. */
+@utility drop-down {
+  transform-origin: top;
+  transition: all var(--exit) var(--ease-enter);
+  transition-property: opacity, scale, filter;
+  @starting-style {
+    opacity: 0;
+    scale: 0.97 0.8;
+    filter: blur(4px);
+  }
+}
+
 @utility input {
   @apply border-line bg-surface text-fg rounded-lg border px-3 py-2 text-sm;
+}
+
+/* Expandable sections open and close smoothly; without `interpolate-size` they do so at once.
+   Clipped only while moving: focus rings and lists reach over the edge. `data-now` is for a section
+   that opens by itself to show a mistake. */
+details::details-content {
+  block-size: 0;
+  overflow: clip;
+  transition:
+    block-size var(--move) var(--ease-move),
+    content-visibility var(--move) allow-discrete;
+}
+
+details[open]::details-content {
+  block-size: auto;
+  overflow: visible;
+  transition:
+    block-size var(--move) var(--ease-move),
+    content-visibility var(--move) allow-discrete,
+    overflow 0ms var(--move) allow-discrete;
+}
+
+details[data-now]::details-content {
+  transition: none;
 }
 
 /* No dead gaps in navigation (#518): an item also covers the gap before it, so the pointer is

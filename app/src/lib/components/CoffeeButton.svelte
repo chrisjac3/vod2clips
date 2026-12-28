@@ -9,7 +9,7 @@
   type="button"
   title={t('support.hint')}
   onclick={() => openSupportPage().catch(() => undefined)}
-  class="coffee flex w-full items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 transition-[filter] hover:brightness-110"
+  class="coffee press flex w-full items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 hover:brightness-110"
 >
   <span aria-hidden="true" class="text-lg leading-none">☕</span>
   <span class="text-2xl leading-none">{t('support.button')}</span>

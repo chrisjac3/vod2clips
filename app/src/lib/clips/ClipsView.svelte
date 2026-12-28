@@ -644,7 +644,7 @@
         </button>
         <button
           type="button"
-          class="absolute top-1.5 left-1.5 inline-flex items-center gap-1 rounded p-1.5 text-xs text-white {clip.posted
+          class="press absolute top-1.5 left-1.5 inline-flex items-center gap-1 rounded p-1.5 text-xs text-white {clip.posted
             ? 'bg-green-700 hover:bg-green-800'
             : 'bg-black/70 hover:bg-black'}"
           aria-label={t(clip.posted ? 'clips.posted.unmark' : 'clips.posted.mark', {
@@ -662,7 +662,7 @@
         </button>
         <button
           type="button"
-          class="absolute top-1.5 right-1.5 rounded bg-black/70 p-1.5 text-white hover:bg-black"
+          class="press absolute top-1.5 right-1.5 rounded bg-black/70 p-1.5 text-white hover:bg-black"
           aria-label={t('clips.edit.open', { title: clip.title })}
           title={t('clips.edit.button')}
           onclick={() => edit(clip)}

@@ -406,7 +406,7 @@
   {#if changed(f)}
     <button
       type="button"
-      class="text-accent hover:text-fg mt-0.5 shrink-0 rounded p-0.5"
+      class="press text-accent hover:text-fg mt-0.5 shrink-0 rounded p-0.5"
       title={t('settings.changed')}
       aria-label={t('settings.reset_one', { field: t(`settings.${f.path}`) })}
       onclick={() => resetOne(f)}
@@ -814,6 +814,7 @@
             <details
               class="border-line mt-2 rounded border px-3"
               open={advancedOpen[group.id] || problemCount(expert) > 0}
+              data-now={problemCount(expert) > 0 || undefined}
               ontoggle={(e) => (advancedOpen[group.id] = e.currentTarget.open)}
             >
               <summary class="text-fg-muted hover:text-fg cursor-pointer py-2 text-sm">
