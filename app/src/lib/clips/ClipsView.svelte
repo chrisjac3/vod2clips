@@ -21,6 +21,7 @@
     type ClipItem,
     type Editor,
     type FileStats,
+    type OwnVideos,
     type Vod,
   } from '../api';
   import EmptyState from '../components/EmptyState.svelte';
@@ -29,6 +30,7 @@
   import { failureText } from '../vods/failure';
   import { queue } from '../vods/queue.svelte';
   import ClipEditor from './ClipEditor.svelte';
+  import DropTargets from './DropTargets.svelte';
   import OwnVideoJobs from './OwnVideoJobs.svelte';
   import { select } from './selection';
 
@@ -326,16 +328,17 @@
   }
 
   /** The user's own videos: subtitles (#230) or one clip each by the AI (#473), queued as jobs. */
-  async function addOwn(cut: boolean) {
+  async function addOwn(request: Promise<OwnVideos>) {
     error = '';
     notice = '';
     try {
-      const { snapshot, added } = await clipsApi.pickOwnVideos(cut);
+      const { snapshot, added, rejected } = await request;
       queue.jobs = snapshot;
       for (const job of added) {
         const file = job.source_file ?? '';
         queue.titles[job.vod_id] = file.split(/[\\/]/).pop() || job.vod_id;
       }
+      if (rejected.length) error = t('clips.drop.rejected', { files: rejected.join(', ') });
     } catch (e) {
       error = errorText(e);
     }
@@ -404,7 +407,7 @@
   <button
     type="button"
     class="btn-secondary inline-flex items-center gap-1.5"
-    onclick={() => addOwn(false)}
+    onclick={() => addOwn(clipsApi.pickOwnVideos(false))}
   >
     <Captions size={16} aria-hidden="true" />
     {t('clips.own_video.add')}
@@ -413,7 +416,7 @@
     type="button"
     class="btn-secondary inline-flex items-center gap-1.5"
     aria-describedby="own-cut-hint"
-    onclick={() => addOwn(true)}
+    onclick={() => addOwn(clipsApi.pickOwnVideos(true))}
   >
     <Sparkles size={16} aria-hidden="true" />
     {t('clips.own_cut.add')}
@@ -423,6 +426,10 @@
   </p>
 </div>
 
+<DropTargets
+  off={editing !== null}
+  ondrop={(files, cut) => addOwn(clipsApi.addOwnVideos(files, cut))}
+/>
 <OwnVideoJobs onerror={(m) => (error = m)} />
 
 {#if reconnect && clips?.length}

@@ -480,6 +480,9 @@ export type AiPlan = { hook: string; caption: string; bleep: number[]; segments:
 export type Editor = 'resolve' | 'premiere';
 
 /** Finished clips. Video files are played through the asset protocol (output folder only). */
+/** Own videos added to the queue; `rejected` names the files that are no videos. */
+export type OwnVideos = { snapshot: JobsSnapshot; added: Job[]; rejected: string[] };
+
 export const clipsApi = {
   list: () => invoke<ClipItem[]>('clips_list'),
   /** A `data:` URL of the frame one second in. */
@@ -507,8 +510,10 @@ export const clipsApi = {
     invoke('clip_open_in', { editor, package: dir, vodId }),
   /** Ask for finished videos and queue them for subtitles only (#230); none added when cancelled. */
   /** `cut`: the AI makes one clip from each video (#473), instead of only adding subtitles. */
-  pickOwnVideos: (cut: boolean) =>
-    invoke<{ snapshot: JobsSnapshot; added: Job[] }>('jobs_pick_own_videos', { cut }),
+  pickOwnVideos: (cut: boolean) => invoke<OwnVideos>('jobs_pick_own_videos', { cut }),
+  /** The same for files dropped onto the window (#514). */
+  addOwnVideos: (files: string[], cut: boolean) =>
+    invoke<OwnVideos>('jobs_add_own_videos', { files, cut }),
 };
 
 export type AssetKind = 'music' | 'sfx' | 'overlay' | 'font';

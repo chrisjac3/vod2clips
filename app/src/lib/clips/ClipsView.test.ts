@@ -37,6 +37,17 @@ vi.mock('@tauri-apps/api/event', () => ({
   }),
 }));
 
+type Drop = { type: string; paths?: string[]; position?: { x: number; y: number } };
+let dropHandler: ((e: { payload: Drop }) => void) | null = null;
+vi.mock('@tauri-apps/api/webview', () => ({
+  getCurrentWebview: () => ({
+    onDragDropEvent: (h: typeof dropHandler) => {
+      dropHandler = h;
+      return Promise.resolve(() => (dropHandler = null));
+    },
+  }),
+}));
+
 function emit(name: string, payload: unknown) {
   for (const cb of listeners.get(name) ?? []) cb({ payload });
 }
@@ -1910,6 +1921,7 @@ describe('clips gallery', () => {
         pending: [picked[1]],
       },
       added: picked,
+      rejected: [],
     }));
     commands.set('clips_list', () => [
       clip(1, {
@@ -1943,7 +1955,7 @@ describe('clips gallery', () => {
       const added = [
         { vod_id: 'file:dddd', ai_cut: true, clips: [], source_file: 'D:\\a\\raid.mp4' },
       ];
-      return { snapshot: { state: { state: 'idle' }, pending: [] }, added };
+      return { snapshot: { state: { state: 'idle' }, pending: [] }, added, rejected: [] };
     });
     const user = userEvent.setup();
     render(App);
@@ -1966,6 +1978,7 @@ describe('clips gallery', () => {
     commands.set('jobs_pick_own_videos', () => ({
       snapshot: { state: { state: 'idle' }, pending: [] },
       added: [],
+      rejected: [],
     }));
     const user = userEvent.setup();
     render(App);
@@ -2034,6 +2047,68 @@ describe('clips gallery', () => {
 
     emit('jobs://state', { state: { state: 'paused', reason: 'no login' }, pending: [] });
     expect(await jobs.findByText(/not reachable \(no login\)/)).toBeInTheDocument();
+  });
+
+  it('takes dropped videos on two targets (#514)', async () => {
+    const calls: unknown[] = [];
+    commands.set('jobs_add_own_videos', (args) => {
+      calls.push(args);
+      return {
+        snapshot: { state: { state: 'idle' }, pending: [] },
+        added: [],
+        rejected: ['notes.txt'],
+      };
+    });
+    // Subtitles on the left, the AI on the right
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      const right = this.textContent?.includes('Let the AI cut it');
+      return new DOMRect(right ? 500 : 0, 100, 400, 400);
+    });
+    const user = userEvent.setup();
+    render(App);
+    await screen.findByText('Clip title 1');
+    await waitFor(() => expect(dropHandler).not.toBeNull());
+    const drag = (type: string, x: number, paths = ['D:/a.mp4', 'D:/notes.txt']) =>
+      dropHandler?.({ payload: { type, paths, position: { x, y: 200 } } });
+
+    drag('enter', 450);
+    const target = async (name: string) => (await screen.findByText(name)).parentElement;
+    expect(await target('Add subtitles')).not.toHaveAttribute('data-over');
+    drag('over', 100);
+    await waitFor(async () => expect(await target('Add subtitles')).toHaveAttribute('data-over'));
+    expect(await target('Let the AI cut it')).not.toHaveAttribute('data-over');
+    drag('drop', 100);
+    expect(await screen.findByText(/^Not added: notes\.txt\./)).toBeInTheDocument();
+    expect(screen.queryByText('Let the AI cut it')).toBeNull();
+
+    // Between the targets nothing starts
+    drag('enter', 450);
+    await target('Add subtitles');
+    drag('drop', 450);
+    drag('enter', 600);
+    await target('Let the AI cut it');
+    drag('over', 600);
+    drag('drop', 600);
+    const files = ['D:/a.mp4', 'D:/notes.txt'];
+    await waitFor(() =>
+      expect(calls).toEqual([
+        { files, cut: false },
+        { files, cut: true },
+      ]),
+    );
+
+    // Leaving the window hides the targets, and an open editor takes no files
+    drag('enter', 100);
+    await target('Add subtitles');
+    dropHandler?.({ payload: { type: 'leave' } });
+    await waitFor(() => expect(screen.queryByText('Add subtitles')).toBeNull());
+    await user.click(screen.getByRole('button', { name: 'Edit “Clip title 1”' }));
+    drag('enter', 100);
+    drag('drop', 100);
+    expect(calls).toHaveLength(2);
+    vi.restoreAllMocks();
   });
 
   it('shows an empty state without clips', async () => {
