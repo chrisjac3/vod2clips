@@ -5,7 +5,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-use rusqlite::params;
+use rusqlite::{OptionalExtension as _, params};
 use serde::Serialize;
 
 use super::{Db, Result, TWITCH_CLIP_PREFIX, twitch_clip_slug};
@@ -156,6 +156,43 @@ impl Db {
             ],
         )?;
         Ok(())
+    }
+
+    /// The captions of a VOD's clips by index, for [`Db::save_finished_clip`].
+    ///
+    /// # Errors
+    /// SQLite errors.
+    pub fn captions(&self, vod_id: &str) -> Result<HashMap<u32, String>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT idx, caption FROM clips WHERE vod_id = ?1")?;
+        let rows = stmt.query_map([vod_id], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Save a clip that a run finished. The run read the caption at its start: one that was edited
+    /// since then (it differs from `before`, the captions at that time) stays (#496), unless the
+    /// clip is another passage now.
+    ///
+    /// # Errors
+    /// SQLite errors.
+    pub fn save_finished_clip(&self, clip: &Clip, before: &HashMap<u32, String>) -> Result<()> {
+        let stored: Option<String> = self
+            .conn
+            .query_row(
+                "SELECT caption FROM clips
+                 WHERE vod_id = ?1 AND idx = ?2 AND end_s > ?3 AND start_s < ?4",
+                params![clip.vod_id, clip.index, clip.start, clip.end],
+                |r| r.get(0),
+            )
+            .optional()?;
+        match (stored, before.get(&clip.index)) {
+            (Some(caption), Some(old)) if caption != *old => self.upsert_clip(&Clip {
+                caption,
+                ..clip.clone()
+            }),
+            _ => self.upsert_clip(clip),
+        }
     }
 
     /// Remove a clip from the gallery (#329); its files are the caller's job.

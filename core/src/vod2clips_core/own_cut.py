@@ -208,7 +208,7 @@ def process_file(video: Path, file_id: str, cfg: dict) -> Path:
         index=1,
         title=video.stem,
         hook=plan["hook"],
-        caption=plan["caption"] or plan["hook"],
+        caption=plan["caption"] or ("" if kept else plan["hook"]),
         start=0.0,
         end=round(plan["seconds"], 2),
         files=[str(f.resolve()) for f in (clean, music) if f.exists()],

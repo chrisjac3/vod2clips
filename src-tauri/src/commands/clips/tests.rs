@@ -234,3 +234,41 @@ fn deleting_a_clip_removes_its_videos_and_package_only_inside_the_output() {
     let lost = clip_with(Some(away.join("vod/ohne_musik/01_a.mp4")), None);
     assert!(delete_files(&lost, &away).is_err());
 }
+
+#[test]
+fn an_edited_caption_goes_into_the_kept_ai_edit() {
+    let tmp = tempfile::tempdir().unwrap();
+    let file = tmp.path().join("ki_schnitt/a.json");
+    let clip = Clip {
+        vod_id: "file:1".into(),
+        index: 1,
+        title: "a".into(),
+        hook: "HOOK".into(),
+        caption: "Edited\n#tag".into(),
+        start: 0.0,
+        end: 9.0,
+        clean_file: Some(
+            tmp.path()
+                .join("ohne_musik/a.mp4")
+                .to_string_lossy()
+                .into_owned(),
+        ),
+        music_file: None,
+        created_at: 0,
+    };
+    caption_into_plan(&clip).unwrap(); // no kept edit
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(
+        &file,
+        r#"{"source": "v.mp4", "words": [], "plan": {"hook": "H", "caption": "By the AI"}}"#,
+    )
+    .unwrap();
+    caption_into_plan(&clip).unwrap();
+    let kept: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    assert_eq!(kept["plan"]["caption"], "Edited\n#tag");
+    assert_eq!(
+        (&kept["plan"]["hook"], &kept["source"]),
+        (&"H".into(), &"v.mp4".into())
+    );
+}
