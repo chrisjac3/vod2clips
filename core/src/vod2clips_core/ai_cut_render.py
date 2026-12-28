@@ -152,9 +152,12 @@ def timeline(
         if not seg["subtitles"]:
             continue
         for k, w in enumerate(plan["words"]):
-            if not seg["start"] <= w["start"] < seg["end"]:
+            # A cut may lie a little after a word's start (`ai_cut._snap`): the word belongs to the part
+            # where it is heard (#499)
+            heard = w["start"] + min(ai_cut.SLACK, (w["end"] - w["start"]) / 2)
+            if not seg["start"] <= heard < seg["end"]:
                 continue
-            a = start + (w["start"] - seg["start"]) / seg["speed"]
+            a = start + max(0.0, w["start"] - seg["start"]) / seg["speed"]
             b = min(end, start + (w["end"] - seg["start"]) / seg["speed"])
             text = w["word"].strip()
             if k in plan["bleep"]:
@@ -269,7 +272,7 @@ def _render(
         **own,
         "start": 0.0,
         "end": (last["at"] + last["frames"]) / FPS,
-        "overlay": plan["hook"] or clip.get("overlay", ""),
+        "overlay": plan["hook"],
         "hook_spans": hooks,
         "texts": texts,
         "sfx_paths": [{**s, "path": str(paths[s["file"]])} for s in sounds],

@@ -213,7 +213,8 @@ def _snap(start: float, end: float, words: Sequence[dict], length: float) -> tup
 def parse(raw: list, length: float, words: Sequence[dict], sounds: Sequence[str], longest: float) -> dict:
     """The edit plan in an answer, reduced to what the renderer knows. ``words`` start at 0.
 
-    Raises ``ValueError`` when nothing usable is left.
+    The hook is ``None`` when the plan has none, and empty when it says so. Raises ``ValueError`` when
+    nothing usable is left.
     """
     plan = next((p for p in raw if isinstance(p, dict) and isinstance(p.get("segments"), list)), None)
     if plan is None:
@@ -271,7 +272,7 @@ def parse(raw: list, length: float, words: Sequence[dict], sounds: Sequence[str]
         raise ValueError("the AI's edit plan has no usable segments")
     bleep = plan.get("bleep") if isinstance(plan.get("bleep"), list) else []
     return {
-        "hook": _line(plan.get("hook"), 60),
+        "hook": _line(plan["hook"], 60) if isinstance(plan.get("hook"), str) else None,
         "caption": _line(plan.get("caption"), 300),
         "segments": segments,
         "bleep": sorted({n for n in bleep if type(n) is int and 0 <= n < len(words)}),
@@ -303,11 +304,14 @@ def save_plan(file: Path, plan: dict, source: Path, clip: dict) -> None:
     file.parent.mkdir(parents=True, exist_ok=True)
     kept = {k: plan[k] for k in ("hook", "caption", "bleep", "segments")}
     times = {"source": str(source), "start": clip["start"], "end": clip["end"]}
-    write_json(file, {**times, "words": plan["words"], "plan": kept})
+    write_json(file, {**times, "words": plan["words"], "plan": kept, "hook_decided": True})
 
 
 def saved_plan(file: Path, length: float, words: Sequence[dict]) -> dict:
-    """The kept plan, if it still belongs to this clip of ``length`` seconds with ``words``."""
+    """The kept plan, if it still belongs to this clip of ``length`` seconds with ``words``.
+
+    Its hook is ``None`` if it is empty in a plan from before #500, which was drawn with the clip's hook.
+    """
     kept = read_json(file)
     if not kept:
         raise ValueError("this AI edit has no plan to change; let the AI edit the clip again")
@@ -318,7 +322,18 @@ def saved_plan(file: Path, length: float, words: Sequence[dict]) -> dict:
         or any(abs(a["start"] - b["start"]) > 0.05 for a, b in zip(old, words, strict=True))
     ):
         raise ValueError("the clip was changed after the AI edit; let the AI edit it again")
-    return kept["plan"]
+    plan = kept["plan"]
+    return plan if kept.get("hook_decided") else {**plan, "hook": plan["hook"] or None}
+
+
+def _hook(new: str | None, old: str | None, clip: dict) -> str:
+    """The hook of an edit: the clip's, unless the plan has one or it was emptied on purpose (#500).
+
+    ``old`` is the hook of the plan that was changed, ``None`` without one.
+    """
+    if new is None:
+        new = old
+    return new or ("" if old is not None else clip.get("overlay", ""))
 
 
 def _brief(plan: dict) -> str:
@@ -330,7 +345,9 @@ def _brief(plan: dict) -> str:
         return round(value, 2) if isinstance(value, float) else value
 
     segments = ",\n  ".join(json.dumps(short(s), ensure_ascii=False) for s in plan["segments"])
-    rest = json.dumps({k: v for k, v in plan.items() if k != "segments" and v != ""}, ensure_ascii=False)
+    # An empty hook says that there is none
+    rest = {k: v for k, v in plan.items() if k != "segments" and (v or k == "hook") and v is not None}
+    rest = json.dumps(rest, ensure_ascii=False)
     return f'[{rest[:-1]}, "segments": [\n  {segments}\n]}}]'
 
 
@@ -360,10 +377,15 @@ def make_plan(
     own = [w for w in words if clip["start"] <= w["start"] < clip["end"] and w["word"].strip()]
     shifted = [{**w, "start": w["start"] - start, "end": w["end"] - start} for w in own]
     change = cfg.get("ai_change") or {}
+
+    def checked(raw: list, longest: float) -> dict:
+        plan = parse(raw, length, shifted, assets.sfx(), longest)
+        return {**plan, "hook": _hook(plan["hook"], old["hook"] if change else None, clip), "words": shifted}
+
     if change:
         old = saved_plan(kept, length, shifted)
         if change.get("plan"):
-            return {**parse([change["plan"]], length, shifted, assets.sfx(), math.inf), "words": shifted}
+            return checked([change["plan"]], math.inf)
     images, step = [], 0.0
     if providers.name(cfg) == "claude":
         t = TEXT[highlights.template_language(cfg)]
@@ -382,4 +404,4 @@ def make_plan(
     raw = ask(cfg, prompt, images, vod_id)
     (work / "ai_plan.json").write_text(json.dumps(raw, ensure_ascii=False, indent=1), encoding="utf-8")
     longest = longest or max(length, float(cfg["clip_max_seconds"]))
-    return {**parse(raw, length, shifted, assets.sfx(), longest), "words": shifted}
+    return checked(raw, longest)
