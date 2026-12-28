@@ -620,6 +620,25 @@ describe('clips gallery', () => {
     pause.mockRestore();
   });
 
+  it('warns when the track of the clip is gone from the music folder', async () => {
+    const user = userEvent.setup();
+    commands.set('settings_load', () => ({ config: { pipeline: {} } }));
+    commands.set('assets_list', () => ({
+      dir: '',
+      active_overlay: '',
+      files: [{ kind: 'music', name: 'other.mp3', path: '', size: 1, problem: null, family: null }],
+    }));
+    commands.set('review_load', () => [
+      { start: 3725, end: 3755, hook: 'Hook 1', music: 'calm.mp3', words: [], sfx: [] },
+    ]);
+    render(App);
+    await user.click(await screen.findByRole('button', { name: 'Edit “Clip title 1”' }));
+    await openTab(user, 'Audio');
+    expect(await screen.findByText(/^“calm.mp3” is no longer in the music folder/)).toBeVisible();
+    await user.selectOptions(screen.getByLabelText('Music'), 'other.mp3');
+    expect(screen.queryByText(/is no longer in the music folder/)).toBeNull();
+  });
+
   it('edits the sound effects and plays a track before choosing it (#223)', async () => {
     const user = userEvent.setup();
     const saved: unknown[] = [];
