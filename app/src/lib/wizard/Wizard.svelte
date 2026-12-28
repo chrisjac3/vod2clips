@@ -4,6 +4,7 @@
 
   import { t } from '../i18n/index.svelte';
   import type { MessageKey } from '../i18n/messages';
+  import { slideX } from '../motion';
   import CameraStep from './CameraStep.svelte';
   import ClaudeStep from './ClaudeStep.svelte';
   import { downloads } from './downloads.svelte';
@@ -28,19 +29,35 @@
     output: { component: OutputStep, skippable: false },
   };
 
-  let ready = $state(false);
-  let busy = $state(false);
+  // Per step: while one slides out, two of them are there, and each reports only for itself.
+  const no = () => Object.fromEntries(STEPS.map((s) => [s, false])) as Record<Step, boolean>;
+  const readySteps = $state(no());
+  const busySteps = $state(no());
+  const ready = $derived(readySteps[wizard.step]);
+  const busy = $derived(busySteps[wizard.step]);
   let heading = $state<HTMLHeadingElement>();
   const current = $derived(views[wizard.step]);
   const last = $derived(wizard.index === STEPS.length - 1);
 
-  // New step: not ready until it says so, and the heading gets focus for screen readers.
+  let before = wizard.index;
+  /** Forward comes in from the right, back from the left. */
+  const side = $derived.by(() => {
+    const back = wizard.index < before;
+    before = wizard.index;
+    return back ? -1 : 1;
+  });
+
+  // New step: the heading gets focus for screen readers.
   $effect(() => {
     void wizard.step;
-    ready = false;
-    busy = false;
     void tick().then(() => heading?.focus());
   });
+
+  /** A step is not ready until it says so. Not run when a step still sliding out comes back. */
+  const reset = (step: Step) => () => {
+    readySteps[step] = false;
+    busySteps[step] = false;
+  };
 </script>
 
 <div class="flex h-full">
@@ -99,10 +116,19 @@
       <h1 bind:this={heading} tabindex="-1" class="text-fg mb-4 text-xl font-semibold outline-none">
         {t(`wizard.${wizard.step}.title` as MessageKey)}
       </h1>
-      <div class="max-w-xl">
-        {#key wizard.step}
-          <current.component bind:ready bind:busy />
-        {/key}
+      <!-- Both steps share one grid cell while they slide; the padding keeps focus rings visible -->
+      <div class="-mx-2 grid max-w-[37rem] overflow-x-clip">
+        {#each [wizard.step] as step (step)}
+          {const View = views[step].component}
+          <div
+            class="col-start-1 row-start-1 min-w-0 px-2"
+            in:slideX={{ side }}
+            out:slideX={{ side: side === 1 ? -1 : 1 }}
+            {@attach reset(step)}
+          >
+            <View bind:ready={readySteps[step]} bind:busy={busySteps[step]} />
+          </div>
+        {/each}
       </div>
     </div>
     <footer class="border-line flex items-center gap-2 border-t px-8 py-4">
