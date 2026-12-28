@@ -226,10 +226,8 @@ impl Change {
 pub struct Queue {
     pending: VecDeque<Job>,
     state: QueueState,
-    /// The running job is an AI edit.
-    ai_cut: bool,
-    /// The running job renders single clips.
-    partial: bool,
+    /// The job of [`QueueState::Running`] and [`QueueState::Stopping`].
+    current: Option<Job>,
 }
 
 impl Default for Queue {
@@ -237,8 +235,7 @@ impl Default for Queue {
         Self {
             pending: VecDeque::new(),
             state: QueueState::Idle,
-            ai_cut: false,
-            partial: false,
+            current: None,
         }
     }
 }
@@ -252,6 +249,12 @@ impl Queue {
     #[must_use]
     pub fn pending(&self) -> &VecDeque<Job> {
         &self.pending
+    }
+
+    /// The job being processed, also while it stops.
+    #[must_use]
+    pub fn current(&self) -> Option<&Job> {
+        self.current.as_ref()
     }
 
     fn running(&self) -> Option<&str> {
@@ -271,13 +274,10 @@ impl Queue {
     /// else waits: the running job may not cover it, or may have read a clip before its last edit.
     /// Returns `None` if no status changed.
     pub fn enqueue(&mut self, job: Job) -> Option<Change> {
-        let running = self.running() == Some(job.vod_id.as_str());
-        let whole = |ai_cut: bool, partial: bool| !ai_cut && !partial;
-        if running
-            && whole(self.ai_cut, self.partial)
-            && whole(job.ai_cut, job.partial())
-            && job.twitch_clip_slug().is_none()
-        {
+        let current = self.current.as_ref().filter(|c| c.vod_id == job.vod_id);
+        let running = current.is_some();
+        let whole = |j: &Job| !j.ai_cut && !j.partial();
+        if current.is_some_and(whole) && whole(&job) && job.twitch_clip_slug().is_none() {
             return None;
         }
         // A change is about one clip and its own wish: it never becomes part of another job
@@ -306,8 +306,7 @@ impl Queue {
             vod_id: job.vod_id.clone(),
             select_only: job.select_only,
         };
-        self.ai_cut = job.ai_cut;
-        self.partial = job.partial();
+        self.current = Some(job.clone());
         let change = Change::of_job(&job, VodStatus::Running);
         Some((job, change))
     }
@@ -343,11 +342,12 @@ impl Queue {
         };
         let stopping = matches!(self.state, QueueState::Stopping { .. });
         self.state = QueueState::Idle;
+        let ran = self.current.take();
         let mut changes = self.changes_after(&vod_id, outcome, stopping);
         // The first one is about the job that ran
-        if let Some(own) = changes.first_mut() {
-            own.ai_cut = self.ai_cut;
-            own.partial = self.partial;
+        if let (Some(own), Some(ran)) = (changes.first_mut(), ran) {
+            own.ai_cut = ran.ai_cut;
+            own.partial = ran.partial();
         }
         changes
     }

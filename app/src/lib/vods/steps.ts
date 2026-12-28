@@ -22,11 +22,13 @@ const TWITCH_CLIP: StageName[] = ['download', 'audio', 'transcribe', 'render', '
 
 /** An own video (#230) only gets subtitles. */
 const OWN_VIDEO: StageName[] = ['audio', 'transcribe', 'render'];
+/** The AI makes a clip from an own video (#473): it may choose a passage first. */
+const OWN_CUT: StageName[] = ['audio', 'transcribe', 'select', 'render'];
 
 /** The steps a job will go through. */
-export function planFor(jobId: string, selectOnly: boolean): StageName[] {
+export function planFor(jobId: string, selectOnly: boolean, aiCut = false): StageName[] {
   if (jobId.startsWith('clip:')) return TWITCH_CLIP;
-  if (jobId.startsWith('file:')) return OWN_VIDEO;
+  if (jobId.startsWith('file:')) return aiCut ? OWN_CUT : OWN_VIDEO;
   return selectOnly ? SELECT_ONLY : VOD;
 }
 
@@ -36,9 +38,9 @@ export class RunSteps {
   readonly plan: StageName[];
   #states = new Map<StageName, StepState>();
 
-  constructor(jobId: string, selectOnly: boolean) {
+  constructor(jobId: string, selectOnly: boolean, aiCut = false) {
     this.jobId = jobId;
-    this.plan = planFor(jobId, selectOnly);
+    this.plan = planFor(jobId, selectOnly, aiCut);
   }
 
   /** A `stage` event; stages outside the plan (e.g. `list`) are ignored. */
