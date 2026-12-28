@@ -30,6 +30,15 @@ describe('failureText', () => {
     expect(failureText(raw)).toContain(word);
   });
 
+  it('names the drive and the missing space (#479)', () => {
+    const raw = 'vod_failed: not enough disk space on D: - 3.2 GB free, about 21.5 GB needed';
+    expect(failureText(raw)).toBe(
+      'Not enough space on drive D: – 3.2 GB are free, about 21.5 GB are needed. Make some space and start again.',
+    );
+    i18n.locale = 'de';
+    expect(failureText(raw)).toContain('3,2 GB');
+  });
+
   it('shows anything else without the code of the core', () => {
     expect(failureText('vod_failed: no clip [9] in the selection')).toBe(
       'no clip [9] in the selection',

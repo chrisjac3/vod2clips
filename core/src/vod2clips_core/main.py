@@ -36,6 +36,7 @@ from . import (
     proxy,
     render,
     resolve_export,
+    space,
     stream_info,
     transcribe,
     triggers,
@@ -136,6 +137,17 @@ def process_vod(
 
     with em.stage_span("download"):
         twitch.download_chat(vod_id, chat_file)
+        if select_only:
+            count = 0
+        elif only:
+            count = len(only)
+        elif sections:
+            count = sum(not c.get("discarded") for c in read_json(d / "selection.json"))
+        else:
+            count = cfg.get("clips_max_per_vod", cfg["clips_per_vod"])
+        seconds = space.vod_seconds(chat_file)
+        need = space.for_vod(seconds, cfg, d, audio_only=audio_only, download=not sections)
+        space.check_run(need, count)
         if sections:
             pass
         elif audio_only:
@@ -440,6 +452,7 @@ def _run_clip(slug: str, title: str, cfg: dict, ai: bool = False) -> tuple[int, 
         em.clip = None
         return 0, "Twitch clip already running"
     try:
+        space.check_run(0, 1)
         twitch_clip.process_clip(slug, cfg, title, ai=ai)
         return 0, "1 Twitch clip"
     except events.Cancelled:
@@ -467,6 +480,9 @@ def _run_file(path: Path, file_id: str, cfg: dict, cut: bool = False) -> tuple[i
         em.vod = None
         return 0, "video already running"
     try:
+        # A subtitled video is about as long as its source, in up to two versions
+        size = path.stat().st_size if path.is_file() else 0  # a missing file is reported below
+        space.check_run(0, 1, output=0 if cut else 2 * size)
         (own_cut if cut else own_video).process_file(path, file_id, cfg)
         return 0, "1 clip from a video" if cut else "1 video subtitled"
     except events.Cancelled:
