@@ -6,6 +6,25 @@ export type Entry = { version: string; de: string[]; en: string[] };
 
 export const ENTRIES: Entry[] = [
   {
+    version: '0.1.0-beta.8',
+    de: [
+      'Die Live-Vorschau im Clip-Editor passt besser zum fertigen Clip: Untertitel stimmen auch nach Schnitten, und das gerade gesprochene Wort ist farbig.',
+      '„Mit Render vergleichen“ und die Tonspur im Editor laufen nicht mehr versetzt. Vorschauen, die vorher geladen wurden, bleiben versetzt, bis du sie in den Einstellungen löschst.',
+      'Der Editor warnt dich, wenn das Musikstück eines Clips nicht mehr im Musikordner liegt.',
+      'Die Länge im Editor zählt Pausen, die beim Rendern herausgeschnitten werden, nicht mehr mit.',
+      'Emojis im Hook werden weggelassen, statt als leere Kästchen zu erscheinen.',
+      'In DaVinci Resolve gibt es an Schnitten kein schwarzes Bild und keinen Tonaussetzer mehr.',
+    ],
+    en: [
+      'The live preview in the clip editor is closer to the finished clip: subtitles are right after cuts too, and the word being spoken is coloured.',
+      '“Compare with render” and the waveform in the editor are no longer out of step. Previews loaded before stay out of step until you delete them in the settings.',
+      'The editor warns you when the music track of a clip is no longer in the music folder.',
+      'The length in the editor no longer counts pauses that rendering cuts out.',
+      'Emojis in the hook are left out instead of showing as empty boxes.',
+      'In DaVinci Resolve, cuts no longer leave a black frame or a dropout in the sound.',
+    ],
+  },
+  {
     version: '0.1.0-beta.7',
     de: [
       'Neuer Clip-Editor: großer Monitor und eine Zeitleiste über die ganze Breite. Du siehst Schnitte, Layout, Hook, Untertitel, Musik und Effekte sofort, ohne zu rendern.',
