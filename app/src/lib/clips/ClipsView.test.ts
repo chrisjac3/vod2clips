@@ -177,6 +177,12 @@ describe('clips gallery', () => {
     expect(calls[1]).toEqual({ vodId: '7', index: 1, plan: { ...plan, segments: [changed] } });
     expect(await screen.findByText(/^Queued. The new version/)).toBeInTheDocument();
     expect(renderButton).toBeDisabled();
+
+    // A wish that is done changed the plan: the old one must not be left to render
+    plan.hook = 'NEU';
+    emit('jobs://events', [{ type: 'clip_done', index: 1, title: 'Clip title 1' }]);
+    await waitFor(() => expect(screen.getByDisplayValue('NEU')).toBeInTheDocument());
+    expect(screen.getByRole('button', { name: 'Remove part 2' })).toBeInTheDocument();
   });
 
   it('shows TikTok numbers of posted clips and sorts by views (#325)', async () => {

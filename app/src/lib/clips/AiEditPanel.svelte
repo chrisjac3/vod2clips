@@ -1,6 +1,7 @@
 <script lang="ts">
   // Changes the AI's last edit of a clip (#474): by a wish to the AI, or by hand without it.
   import { Trash2 } from '@lucide/svelte';
+  import { untrack } from 'svelte';
 
   import { clipsApi, errorText, type AiPlan, type AiSegment, type ClipItem } from '../api';
   import { t } from '../i18n/index.svelte';
@@ -34,12 +35,19 @@
     dirty = edited || wish.trim() !== '';
   });
 
+  let open = $state(false);
+  // Also when the clip was rendered again: a wish changes the plan, and the old one would undo it
+  $effect(() => {
+    if (open && clip) void untrack(load);
+  });
+
   async function load() {
-    if (plan) return;
     error = '';
     try {
       const loaded = await clipsApi.aiPlan(clip.vod_id, clip.index);
-      saved = JSON.stringify(loaded);
+      const now = JSON.stringify(loaded);
+      if (now === saved) return;
+      saved = now;
       plan = loaded;
     } catch (e) {
       error = errorText(e);
@@ -118,11 +126,11 @@
     <p id="ai-wish-hint" class="text-fg-muted text-xs">{t('clips.ai.change.wish_hint')}</p>
   </form>
 
-  <details class="border-line border-t pt-3" ontoggle={(e) => e.currentTarget.open && load()}>
+  <details class="border-line border-t pt-3" bind:open>
     <summary class="cursor-pointer">{t('clips.ai.change.by_hand')}</summary>
     {#if plan}
       {const p = $derived(plan)}
-      <div class="mt-2 flex flex-col gap-3">
+      <div class={['mt-2 flex flex-col gap-3', disabled && 'opacity-50']} inert={disabled}>
         <p class="text-fg-muted text-xs">{t('clips.ai.change.by_hand_hint')}</p>
         <label class="flex flex-col gap-1">
           {t('clips.hook')}
