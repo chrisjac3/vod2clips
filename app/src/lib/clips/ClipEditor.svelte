@@ -75,10 +75,9 @@
   async function requestClose() {
     // Esc leaves the field without its `change` event
     saving = saveCaption();
-    if (!(await saving)) return;
-    if (!dirty && !aiDirty) {
+    if ((await saving) && !dirty && !aiDirty) {
       dialog.close();
-    } else if (!asking) {
+    } else if (!warned) {
       before = document.activeElement as HTMLElement | null;
       asking = true;
     }
@@ -93,7 +92,7 @@
     if (event.key !== 'Escape') return;
     // Handled here: the browser would close the dialog on a second Esc without asking.
     event.preventDefault();
-    if (asking) keepEditing();
+    if (warned) keepEditing();
     else void requestClose();
   }
 
@@ -133,13 +132,20 @@
   let saving: Promise<boolean> = Promise.resolve(true);
   /** What was saved last. */
   let savedCaption = untrack(() => clip.caption);
+  /** Why the text in the field could not be saved; empty when it is saved. */
+  let captionError = $state('');
+  /** The question about the edits is on screen. */
+  const warned = $derived(asking && (dirty || aiDirty || captionError !== ''));
   $effect(() => {
     // Rendered again meanwhile, e.g. an AI edit with a caption of its own
     if (clip.caption !== savedCaption) caption = savedCaption = clip.caption;
   });
   async function saveCaption(): Promise<boolean> {
     const text = caption.trim();
-    if (text === savedCaption) return true;
+    if (text === savedCaption) {
+      captionError = '';
+      return true;
+    }
     let saved = false;
     await attempt(async () => {
       await clipsApi.setCaption(clip.vod_id, clip.index, text);
@@ -147,6 +153,7 @@
       savedCaption = text;
       oncaption(text);
     }, t('clips.caption_saved'));
+    captionError = saved ? '' : error;
     return saved;
   }
 
@@ -183,14 +190,21 @@
       </button>
     </header>
 
-    {#if asking && (dirty || aiDirty)}
+    {#if warned}
       <div
         role="alertdialog"
         aria-labelledby="clip-unsaved"
         class="border-line bg-surface flex flex-wrap items-center gap-3 border-b px-5 py-3"
       >
         <p id="clip-unsaved" class="text-warning min-w-0 flex-1 text-sm">
-          {t('clips.edit.unsaved')}
+          {#if captionError}
+            {t('clips.edit.caption_unsaved', { error: captionError })}
+          {/if}
+          {#if dirty || aiDirty}
+            {t('clips.edit.unsaved')}
+          {:else}
+            {t('clips.edit.close_anyway')}
+          {/if}
         </p>
         <button
           type="button"
