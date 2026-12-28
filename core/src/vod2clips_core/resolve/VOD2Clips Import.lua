@@ -239,29 +239,31 @@ local function importClip(clip)
   local audioTracks = 2 + math.min(#C.sfx, 2)
   while tl:GetTrackCount("audio") < audioTracks do tl:AddTrack("audio", "stereo") end
 
+  -- endFrame is exclusive, for media as for titles (measured in Resolve 21): one frame less leaves
+  -- a black frame at every cut
   local infos = {}
   if C.pieces then
     -- Jump cuts: each kept piece of the uncut video is its own item, so the cuts can be moved
     local rec = start
     for _, p in ipairs(C.pieces) do
       local a, b = fr(p[1]), fr(p[2])
-      infos[#infos + 1] = { mediaPoolItem = media(C.video), startFrame = a, endFrame = b - 1,
+      infos[#infos + 1] = { mediaPoolItem = media(C.video), startFrame = a, endFrame = b,
                             trackIndex = 1, recordFrame = rec }
       rec = rec + (b - a)
     end
   else
-    infos[1] = { mediaPoolItem = media(C.video), startFrame = 0, endFrame = fr(C.video_duration) - 1,
+    infos[1] = { mediaPoolItem = media(C.video), startFrame = 0, endFrame = fr(C.video_duration),
                  trackIndex = 1, recordFrame = start }
   end
   if C.music and media(C.music.file) then
     local m = media(C.music.file)
-    infos[#infos + 1] = { mediaPoolItem = m, startFrame = 0, endFrame = srcFrames(m, C.music.duration) - 1,
+    infos[#infos + 1] = { mediaPoolItem = m, startFrame = 0, endFrame = srcFrames(m, C.music.duration),
                           trackIndex = 2, recordFrame = start, mediaType = 2 }
   end
   for i, s in ipairs(C.sfx) do
     local m = media(s.file)
     if m then
-      infos[#infos + 1] = { mediaPoolItem = m, startFrame = 0, endFrame = srcFrames(m, s.duration) - 1,
+      infos[#infos + 1] = { mediaPoolItem = m, startFrame = 0, endFrame = srcFrames(m, s.duration),
                             trackIndex = 3 + ((i - 1) % 2), recordFrame = start + fr(s.at), mediaType = 2 }
     end
   end

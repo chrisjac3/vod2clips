@@ -1,6 +1,6 @@
 -- The part of Resolve's scripting API that "VOD2Clips Import.lua" uses, for test_resolve_script.py.
 -- Records what the script builds in the global table CALLS.
-CALLS = { timelines = {}, texts = {}, imported = {}, asked = 0, log = {}, keys = {} }
+CALLS = { timelines = {}, texts = {}, imported = {}, asked = 0, log = {}, keys = {}, items = {} }
 
 function print(line) CALLS.log[#CALLS.log + 1] = line end
 
@@ -86,7 +86,10 @@ function mp:CreateEmptyTimeline(name)
 end
 function mp:AppendToTimeline(infos)
   local out = {}
-  for i, info in ipairs(infos) do out[i] = title(info.recordFrame) end
+  for i, info in ipairs(infos) do
+    out[i] = title(info.recordFrame)
+    CALLS.items[#CALLS.items + 1] = info
+  end
   return out
 end
 

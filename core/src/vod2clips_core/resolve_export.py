@@ -176,11 +176,15 @@ def _style(cfg: dict, clip: dict | None = None) -> dict:
 TEXT_PLUS_SCALE = 1.05
 
 
+# The file may run this much longer than its window: the container rounds up and the audio ends later
+_ENDCARD_MIN_SECONDS = 0.25
+
+
 def piece_offsets(pieces: list[tuple[float, float]], video_duration: float) -> list[list[float]]:
     """Kept pieces as seconds in the uncut ``video.mp4``; an endcard after the window is one more piece."""
     first, last = pieces[0][0], pieces[-1][1]
     out = [[round(s - first, 3), round(e - first, 3)] for s, e in pieces]
-    if video_duration - (last - first) > 0.05:
+    if video_duration - (last - first) > _ENDCARD_MIN_SECONDS:
         out.append([round(last - first, 3), round(video_duration, 3)])
     return out
 
