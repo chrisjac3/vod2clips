@@ -126,6 +126,19 @@ def test_words_texts_and_sounds_follow_the_edit(cfg):
     assert sounds == [{"file": "boom.mp3", "at": 2.0}]
 
 
+def test_a_word_just_before_a_cut_keeps_its_subtitle(cfg):
+    def shown(*segments):
+        plan = {**parse(*segments), "words": WORDS}
+        words, *_ = ai_cut_render.timeline(plan, ai_cut_render.shots(plan, SPLIT, cfg, SIZE), {}, cfg)
+        return [(w["word"], w["start"], w["end"]) for w in words]
+
+    # The cut is within the tolerance of `_snap`: 0.05 s after the start of "Ende" (#499)
+    assert shown({"start": 0, "end": 4}, {"start": 5.05, "end": 8})[2:] == [("Ende", 4.0, 4.45)]
+    both = shown({"start": 0, "end": 5.05}, {"start": 5.05, "end": 8})
+    assert [w for w, *_ in both] == ["Hallo", "Mist", "Ende"], "at a direct cut it still comes once"
+    assert both[-1][1:] == pytest.approx((5.05, 5.5), abs=0.01)
+
+
 def test_the_ai_moves_and_hides_hook_and_subtitles(cfg, tmp_paths):
     plan = parse(
         {"start": 0, "end": 1.8, "hook_y": 0.2, "subtitles_y": 0.7},
@@ -340,3 +353,30 @@ def test_the_last_plan_can_be_changed_by_a_wish_or_by_hand(cfg, tmp_path, monkey
     assert plan["segments"][0]["view"] == "game" and len(prompts) == 1  # no AI
     with pytest.raises(ValueError, match="was changed"):
         make({"plan": by_hand}, clip={"start": 100.0, "end": 107.0})
+
+
+def test_a_hook_emptied_by_hand_stays_empty(cfg, tmp_path, monkeypatch):
+    answer = {"segments": [{"start": 0, "end": 5}]}
+    monkeypatch.setattr(ai_cut, "ask", lambda *a: [answer])
+    monkeypatch.setattr(ai_cut, "_loudness", lambda *a: "")
+    cfg = {**cfg, "ai": {**cfg.get("ai", {}), "provider": "codex"}}
+    clip, kept = {"start": 0.0, "end": 8.0, "overlay": "CLIP"}, tmp_path / "ki_schnitt/a.json"
+
+    def make(change=None):
+        run = {**cfg, "ai_change": change} if change else cfg
+        plan = ai_cut.make_plan(tmp_path / "v.mp4", clip, WORDS, [], tmp_path / "w", run, "1", kept=kept)
+        ai_cut.save_plan(kept, plan, tmp_path / "v.mp4", clip)
+        return plan
+
+    first = make()
+    assert first["hook"] == "CLIP", "the AI left it out"
+    emptied = make({"plan": {**first, "hook": ""}})
+    assert emptied["hook"] == ""
+    assert make({"plan": emptied})["hook"] == "", "also after the next change"
+    assert make({"wish": "kein Zoom"})["hook"] == "", "the AI did not add one"
+
+    # Kept before the hook was decided: empty meant the clip's hook
+    old = json.loads(kept.read_text(encoding="utf-8"))
+    del old["hook_decided"]
+    kept.write_text(json.dumps(old), encoding="utf-8")
+    assert make({"plan": emptied})["hook"] == "CLIP"
