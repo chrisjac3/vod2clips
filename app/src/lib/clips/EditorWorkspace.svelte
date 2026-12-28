@@ -23,6 +23,8 @@
   } from '../api';
   import { previewFonts } from '../fonts.svelte';
   import { t } from '../i18n/index.svelte';
+  import { failureText } from '../vods/failure';
+  import { queue } from '../vods/queue.svelte';
   import { retext, subtitleChunks, wordsText } from '../vods/review';
   import AudioTab from './AudioTab.svelte';
   import ClipMonitor from './ClipMonitor.svelte';
@@ -293,6 +295,17 @@
       .then((counts) => (chat = { from, counts }))
       .catch(() => {}); // the timeline works without it
   });
+
+  // Queued from here and failed: say so, and let the same edits be rendered again
+  onMount(() =>
+    queue.onChanges((changes) => {
+      const failed = changes.find((c) => c.partial && c.vod_id === clip.vod_id && c.error);
+      if (!failed?.error || !queued) return;
+      notice = '';
+      queued = '';
+      error = t('clips.render_failed', { error: failureText(failed.error) });
+    }),
+  );
 
   /** Undo and redo, and the editor keys (#303): anywhere in the panel, but not in a field. */
   function shortcut(e: KeyboardEvent) {

@@ -623,6 +623,7 @@ export const en = {
   'clips.trim.render': 'Render again',
   'clips.trim.reset': 'Reset',
   'clips.trim.gone': 'This clip is no longer in the VOD selection.',
+  'clips.render_failed': 'Rendering again failed: {error}',
   'clips.trim.queued':
     'Queued. Both versions are replaced; if the VOD was deleted, only this section is downloaded.',
   'clips.reveal': 'Show in Explorer',
@@ -1814,6 +1815,7 @@ export const de: Messages = {
   'clips.trim.render': 'Neu rendern',
   'clips.trim.reset': 'Zurücksetzen',
   'clips.trim.gone': 'Dieser Clip ist nicht mehr in der Auswahl des VODs.',
+  'clips.render_failed': 'Das neue Rendern ist fehlgeschlagen: {error}',
   'clips.trim.queued':
     'In der Warteschlange. Beide Versionen werden ersetzt; ist das VOD gelöscht, wird nur dieser Ausschnitt geladen.',
   'clips.reveal': 'Im Explorer zeigen',

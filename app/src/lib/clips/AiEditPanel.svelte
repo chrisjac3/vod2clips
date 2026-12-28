@@ -1,7 +1,7 @@
 <script lang="ts">
   // Changes the AI's last edit of a clip (#474): by a wish to the AI, or by hand without it.
   import { Trash2 } from '@lucide/svelte';
-  import { untrack } from 'svelte';
+  import { onMount, untrack } from 'svelte';
 
   import { clipsApi, errorText, type AiPlan, type AiSegment, type ClipItem } from '../api';
   import { t } from '../i18n/index.svelte';
@@ -46,6 +46,7 @@
     try {
       const loaded = await clipsApi.aiPlan(clip.vod_id, clip.index);
       const now = JSON.stringify(loaded);
+      previous = '';
       if (now === saved) return;
       saved = now;
       plan = loaded;
@@ -54,14 +55,30 @@
     }
   }
 
+  /** The plan before the one that was queued. */
+  let previous = '';
+  // The editor says why it failed; the same change can be sent again
+  onMount(() =>
+    queue.onChanges((changes) => {
+      if (!changes.some((c) => c.ai_cut && c.vod_id === clip.vod_id && c.error)) return;
+      notice = '';
+      if (previous) saved = previous;
+      previous = '';
+    }),
+  );
+
   async function send(change: { wish: string } | { plan: AiPlan }) {
     error = '';
     notice = '';
     sending = true;
+    previous = '';
     try {
       queue.jobs = await clipsApi.changeAiEdit(clip.vod_id, clip.index, change);
       if ('wish' in change) wish = '';
-      else saved = JSON.stringify(change.plan);
+      else {
+        previous = saved;
+        saved = JSON.stringify(change.plan);
+      }
       notice = t('clips.ai.change.queued');
     } catch (e) {
       error = errorText(e);
