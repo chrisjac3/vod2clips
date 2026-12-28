@@ -319,6 +319,13 @@ async fn run_core(
     let cmd = prepare_run(&dirs, &settings, job, claude::find_installed(), &hints)?;
 
     let db = app.state::<DbState>();
+    if job.own_video_id().is_some() && job.ai_change.is_some() {
+        let clips = db.with_app(|db| db.clips().map_err(|e| e.to_string()))?;
+        if let Some(clip) = clips.iter().find(|c| c.vod_id == job.vod_id) {
+            super::clips::caption_into_plan(clip)?;
+        }
+    }
+    let captions = db.with_app(|db| db.captions(&job.vod_id).map_err(|e| e.to_string()))?;
     let run_id = db.with_app(|db| db.start_run(now()).map_err(|e| e.to_string()))?;
     let tracker = Arc::new(Mutex::new(OutcomeTracker::default()));
     let sink = {
@@ -331,9 +338,10 @@ async fn run_core(
             for envelope in &batch {
                 tracker.observe(envelope);
                 if let Some(clip) = Clip::from_event(envelope, &vod_id, now()) {
-                    let saved = app
-                        .state::<DbState>()
-                        .with_app(|db| db.upsert_clip(&clip).map_err(|e| e.to_string()));
+                    let saved = app.state::<DbState>().with_app(|db| {
+                        db.save_finished_clip(&clip, &captions)
+                            .map_err(|e| e.to_string())
+                    });
                     if let Err(e) = saved {
                         tracing::error!("could not record the clip: {e}");
                     }

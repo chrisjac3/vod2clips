@@ -85,6 +85,27 @@ pub(super) fn saved_plan(
     serde_json::from_str(&text).map_err(|e| format!("{}: {e}", file.display()))
 }
 
+/// Put the clip's caption into its kept AI edit. For the clip of an own video the plan is where the
+/// core takes the caption from when the edit is changed (#496); the gallery only edits the database.
+pub(super) fn caption_into_plan(clip: &Clip) -> Result<(), String> {
+    let Some(file) = plan_file(clip) else {
+        return Ok(()); // the core reports the missing plan
+    };
+    let failed = |e: &dyn std::fmt::Display| format!("{}: {e}", file.display());
+    let text = std::fs::read_to_string(&file).map_err(|e| failed(&e))?;
+    let mut kept: serde_json::Value = serde_json::from_str(&text).map_err(|e| failed(&e))?;
+    let Some(plan) = kept["plan"].as_object_mut() else {
+        return Ok(());
+    };
+    if plan.get("caption").and_then(|c| c.as_str()) == Some(clip.caption.as_str()) {
+        return Ok(());
+    }
+    plan.insert("caption".into(), clip.caption.clone().into());
+    let tmp = file.with_added_extension("tmp");
+    std::fs::write(&tmp, kept.to_string()).map_err(|e| failed(&e))?;
+    std::fs::rename(&tmp, &file).map_err(|e| failed(&e))
+}
+
 /// The plan of a clip's AI edit (#474).
 #[tauri::command]
 pub async fn clip_ai_plan(

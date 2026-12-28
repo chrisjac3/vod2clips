@@ -489,6 +489,35 @@ fn clips_are_listed_newest_vod_first_and_replaced_by_index() {
 }
 
 #[test]
+fn a_caption_edited_during_the_run_is_not_overwritten() {
+    let db = Db::open_in_memory().unwrap();
+    let caption = |n: usize| db.clips().unwrap()[n].caption.clone();
+    db.upsert_clip(&clip("1", 1, 10)).unwrap();
+    db.upsert_clip(&clip("1", 2, 10)).unwrap();
+    let before = db.captions("1").unwrap();
+    db.set_clip_caption("1", 1, "Edited").unwrap();
+
+    // The run read the old caption at its start
+    let mut done = clip("1", 1, 20);
+    done.title = "Rendered again".into();
+    db.save_finished_clip(&done, &before).unwrap();
+    assert_eq!(caption(0), "Edited");
+    assert_eq!(db.clips().unwrap()[0].title, "Rendered again");
+
+    // Without an edit the run's caption counts, e.g. of a new AI edit
+    let mut other = clip("1", 2, 20);
+    other.caption = "By the AI".into();
+    db.save_finished_clip(&other, &before).unwrap();
+    assert_eq!(caption(1), "By the AI");
+
+    // Another passage under the same number is another clip
+    (done.start, done.end) = (100.0, 130.0);
+    done.caption = "New passage".into();
+    db.save_finished_clip(&done, &before).unwrap();
+    assert_eq!(caption(0), "New passage");
+}
+
+#[test]
 fn a_deleted_clip_leaves_the_others() {
     let db = Db::open_in_memory().unwrap();
     db.upsert_clip(&clip("2", 1, 20)).unwrap();
