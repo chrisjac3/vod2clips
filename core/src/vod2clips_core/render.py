@@ -2,6 +2,7 @@
 
 import re
 import shutil
+import unicodedata
 from collections.abc import Callable
 from functools import lru_cache
 from pathlib import Path
@@ -158,6 +159,11 @@ def fit_size(words: list[str], font: Path | None, size: int, outline: int) -> in
     if widest <= room:
         return size
     return max(1, int(size * room / widest))
+
+
+def has_hook(clip: dict, cfg: dict) -> bool:
+    """Whether the hook has something to read; only emojis are none, in whatever font (#502)."""
+    return any(unicodedata.category(c)[0] in "LNP" for c in title_text(clip, cfg))
 
 
 def title_text(clip: dict, cfg: dict) -> str:

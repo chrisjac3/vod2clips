@@ -181,6 +181,14 @@ def test_a_clip_without_a_title_gets_its_hook_from_the_ai(config, fake_clip, tmp
     assert len(asked) == 1
 
 
+def test_a_title_of_emojis_is_no_hook(config, fake_clip, monkeypatch, capsys):
+    monkeypatch.setattr(highlights, "ask", lambda *a, **k: [{"overlay": "ER LACHT"}])
+    title = "\U0001f602\U0001f602"
+    assert cli(["run", "--config", str(config), "--twitch-clip", SLUG, "--title", title, "--json"]) == 0
+    done = next(e for e in parse(capsys.readouterr().out) if e["type"] == "clip_done")
+    assert done["hook"] == "ER LACHT"
+
+
 def test_a_failed_hook_still_renders_the_clip(config, fake_clip, monkeypatch, capsys):
     def ask(cfg, prompt, vod_id=""):
         raise RuntimeError("not logged in")
