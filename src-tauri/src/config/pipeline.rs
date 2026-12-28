@@ -457,6 +457,8 @@ impl Default for Triggers {
 pub struct Ai {
     /// `claude`, `codex` or `local`.
     pub provider: String,
+    /// Claude's model for the AI edit (#493): `same` as `claude_model`, `sonnet`, `opus` or `haiku`.
+    pub cut_model: String,
     /// Empty: Codex's default model.
     pub codex_model: String,
     /// OpenAI-compatible server on this computer.
@@ -470,6 +472,7 @@ impl Default for Ai {
     fn default() -> Self {
         Self {
             provider: "claude".into(),
+            cut_model: "same".into(),
             codex_model: String::new(),
             local_url: "http://localhost:11434/v1".into(),
             local_model: String::new(),

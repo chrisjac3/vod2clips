@@ -278,8 +278,15 @@ def parse(raw: list, length: float, words: Sequence[dict], sounds: Sequence[str]
     }
 
 
+def with_model(cfg: dict) -> dict:
+    """``cfg`` with the Claude model chosen for the AI edit (#493), if it has one of its own."""
+    model = str((cfg.get("ai") or {}).get("cut_model") or "same")
+    return cfg if model == "same" else {**cfg, "claude_model": model}
+
+
 def ask(cfg: dict, prompt: str, images: list[tuple[str, Path]], vod_id: str) -> list:
     """The AI's answer. Only Claude Code gets the pictures; the other providers get text."""
+    cfg = with_model(cfg)
     instruction = INSTRUCTION[highlights.template_language(cfg)]
     if images:
         return highlights.ask_claude_pictures(cfg, instruction, prompt, images, vod_id)

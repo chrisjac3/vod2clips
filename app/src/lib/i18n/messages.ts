@@ -961,7 +961,11 @@ export const en = {
     'The name as the server lists it. It needs a context length of 32k tokens or more.',
   'settings.pipeline.claude_model': 'Claude model',
   'settings.pipeline.claude_model.help':
-    'The model Claude Code uses to pick the clips and for the AI edit.',
+    'The model Claude Code uses to pick the clips, and for the AI edit unless you choose another one below.',
+  'settings.pipeline.ai.cut_model': 'Model for the AI edit',
+  'settings.pipeline.ai.cut_model.help':
+    'opus plans an edit most thoroughly but uses up your quota much faster, haiku uses the least. Also for AI clips from your own videos.',
+  'settings.pipeline.ai.cut_model.option.same': 'Same as for the clip selection',
   'settings.claude.sonnet':
     'sonnet: understands jokes and context well and goes easy on your quota. The right choice for most channels.',
   'settings.claude.opus':
@@ -2161,7 +2165,11 @@ export const de: Messages = {
     'Der Name, wie ihn der Server nennt. Es braucht eine Kontextlänge von mindestens 32k Tokens.',
   'settings.pipeline.claude_model': 'Claude-Modell',
   'settings.pipeline.claude_model.help':
-    'Das Modell, mit dem Claude Code die Clips auswählt und den KI-Schnitt macht.',
+    'Das Modell, mit dem Claude Code die Clips auswählt. Es macht auch den KI-Schnitt, wenn du unten kein anderes wählst.',
+  'settings.pipeline.ai.cut_model': 'Modell für den KI-Schnitt',
+  'settings.pipeline.ai.cut_model.help':
+    'opus plant den Schnitt am gründlichsten, verbraucht dein Kontingent aber deutlich schneller; haiku verbraucht am wenigsten. Gilt auch für KI-Clips aus eigenen Videos.',
+  'settings.pipeline.ai.cut_model.option.same': 'Wie bei der Clip-Auswahl',
   'settings.claude.sonnet':
     'sonnet: versteht Witz und Zusammenhang gut und schont dein Kontingent. Für die meisten Kanäle die richtige Wahl.',
   'settings.claude.opus':

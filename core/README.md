@@ -75,6 +75,7 @@ The hook keeps `title_overlay.gap` from the logo's visible edge when the logo re
 | Key | Default | Effect |
 | --- | --- | --- |
 | `ai.provider` | `claude` | `claude` (Claude Code), `codex` (OpenAI Codex CLI) or `local` (a server on this computer) |
+| `ai.cut_model` | `same` | Claude model for the AI edit: `same` as `claude_model`, or a model of its own |
 | `ai.codex_model` | empty | Model for Codex; empty uses Codex's default |
 | `ai.local_url` | `http://localhost:11434/v1` | OpenAI-compatible server; only `localhost` is allowed. LM Studio uses port 1234 |
 | `ai.local_model` | empty | Name of the local model; it needs a context of 32k tokens or more |
