@@ -37,6 +37,11 @@ class QueueStore {
   /** Also set by views with the answer of a queue command. */
   set jobs(next: JobsSnapshot) {
     this.#jobs = next;
+    // Own videos are in no list that names them: show their file name
+    for (const job of [next.running, ...next.pending]) {
+      const file = job?.source_file?.split(/[\\/]/).pop();
+      if (job && file) this.titles[job.vod_id] = file;
+    }
     this.#followRun();
   }
   progress = $state<Progress | null>(null);
@@ -60,6 +65,11 @@ class QueueStore {
     return s.state === 'running' || s.state === 'stopping' ? s.vod_id : null;
   }
 
+  #aiCut(id: string): boolean {
+    const job = this.jobs.running;
+    return job?.vod_id === id && job.ai_cut;
+  }
+
   /** Start following the steps of a newly running job; keep them while it runs. */
   #followRun() {
     const s = this.jobs.state;
@@ -73,7 +83,7 @@ class QueueStore {
     }
     if (this.#run?.jobId === id) return;
     const selectOnly = (s.state === 'running' || s.state === 'stopping') && !!s.select_only;
-    this.#run = new RunSteps(id, selectOnly);
+    this.#run = new RunSteps(id, selectOnly, this.#aiCut(id));
     this.#publishSteps();
     // A VOD the daily check found while the app was open: no view has shown its title yet.
     // Twitch clips and own videos (`clip:…`, `file:…`) are not in the list of VODs.
@@ -95,7 +105,7 @@ class QueueStore {
       const s = this.jobs.state;
       const selectOnly =
         (s.state === 'running' || s.state === 'stopping') && s.vod_id === id && !!s.select_only;
-      this.#run = new RunSteps(id, selectOnly);
+      this.#run = new RunSteps(id, selectOnly, this.#aiCut(id));
     }
     this.#run.apply(name, state);
     this.#publishSteps();

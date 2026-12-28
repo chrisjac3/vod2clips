@@ -29,6 +29,7 @@
   import { failureText } from '../vods/failure';
   import { queue } from '../vods/queue.svelte';
   import ClipEditor from './ClipEditor.svelte';
+  import OwnVideoJobs from './OwnVideoJobs.svelte';
   import { select } from './selection';
 
   let clips = $state<ClipItem[] | null>(null);
@@ -331,8 +332,6 @@
         const file = job.source_file ?? '';
         queue.titles[job.vod_id] = file.split(/[\\/]/).pop() || job.vod_id;
       }
-      if (added.length)
-        notice = t(cut ? 'clips.own_cut.queued' : 'clips.own_video.queued', { n: added.length });
     } catch (e) {
       error = errorText(e);
     }
@@ -382,7 +381,7 @@
 {/if}
 
 <div class="mb-4 flex flex-wrap items-center gap-3">
-  <p class="text-fg-muted min-w-0 flex-1 text-sm">
+  <p class="text-fg-muted min-w-60 flex-1 text-sm">
     {#if notice}
       <span role="status">{notice}</span>
     {:else if clips?.length}
@@ -419,6 +418,8 @@
     {t('clips.own_cut.hint')}
   </p>
 </div>
+
+<OwnVideoJobs onerror={(m) => (error = m)} />
 
 {#if reconnect && clips?.length}
   <p class="text-fg-muted mb-4 text-xs">

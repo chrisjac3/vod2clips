@@ -111,6 +111,7 @@ async fn processes_queued_vods_one_after_the_other() {
         store.snapshots.lock().unwrap().last().unwrap(),
         &Snapshot {
             state: QueueState::Idle,
+            running: None,
             pending: Vec::new()
         }
     );
@@ -130,6 +131,7 @@ async fn stop_signals_the_running_job_and_releases_the_rest() {
     first.stop.changed().await.unwrap();
     assert!(*first.stop.borrow());
     assert_eq!(store.take(), [s("2", VodStatus::Open)]);
+    assert_eq!(q.snapshot().running, Some(Job::new("1")), "until it ended");
     assert_eq!(
         q.snapshot().state,
         QueueState::Stopping {

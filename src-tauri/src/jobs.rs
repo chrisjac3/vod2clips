@@ -28,6 +28,8 @@ pub trait Store: Send + Sync + 'static {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Snapshot {
     pub state: QueueState,
+    /// The job being processed, also while it stops.
+    pub running: Option<Job>,
     pub pending: Vec<Job>,
 }
 
@@ -155,6 +157,7 @@ impl Jobs {
 fn snapshot(inner: &Inner) -> Snapshot {
     Snapshot {
         state: inner.queue.state().clone(),
+        running: inner.queue.current().cloned(),
         pending: inner.queue.pending().iter().cloned().collect(),
     }
 }

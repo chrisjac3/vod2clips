@@ -75,6 +75,32 @@ const running = {
   ],
 };
 
+/** Two own videos (#515): one runs and goes through its steps, one waits. */
+function pickOwnVideos(cut: boolean) {
+  const added = ['My edit.mp4', 'Boss fight.mp4'].map((file, i) => ({
+    vod_id: `file:0123456789abcde${i}`,
+    reselect: false,
+    select_only: false,
+    clips: [],
+    ai_cut: cut,
+    title: null,
+    source_file: `D:/Videos/${file}`,
+  }));
+  const vod = added[0]?.vod_id;
+  (cut ? ['audio', 'transcribe', 'select', 'render'] : ['audio', 'transcribe', 'render']).forEach(
+    (name, i) => {
+      const events = [{ type: 'stage', vod, name, state: 'start' }];
+      setTimeout(() => void emit('jobs://events', events), 500 + i * 2500);
+    },
+  );
+  const snapshot = {
+    state: { state: 'running', vod_id: vod },
+    running: added[0],
+    pending: added.slice(1),
+  };
+  return { snapshot, added };
+}
+
 const tools = (installed: boolean) => [
   { id: 'ffmpeg', version: '9.1', size: 114 * MB, installed },
   { id: 'twitch-downloader', version: '1.56.6', size: 38 * MB, installed },
@@ -675,19 +701,7 @@ export function installDevMocks() {
       case 'jobs_enqueue_twitch_clips':
         return running;
       case 'jobs_pick_own_videos':
-        return {
-          snapshot: running,
-          added: [
-            {
-              vod_id: 'file:0123456789abcdef',
-              reselect: false,
-              select_only: false,
-              clips: [],
-              title: null,
-              source_file: 'D:/Videos/My edit.mp4',
-            },
-          ],
-        };
+        return pickOwnVideos((args as { cut: boolean }).cut);
       case 'clip_thumbnail':
         return thumb(String((args as { path: string }).path));
       case 'clip_reveal':
