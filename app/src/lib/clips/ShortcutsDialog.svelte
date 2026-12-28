@@ -47,7 +47,7 @@
 <dialog
   bind:this={dialog}
   aria-labelledby="shortcuts-title"
-  class="border-line bg-surface-2 text-fg rounded-card m-auto max-h-[85vh] w-[min(32rem,92vw)] overflow-hidden border p-0 backdrop:bg-black/60"
+  class="popup rounded-card m-auto max-h-[85vh] w-[min(32rem,92vw)] overflow-hidden border p-0 backdrop:bg-black/60"
 >
   <div class="flex max-h-[85vh] flex-col">
     <header class="border-line flex items-center gap-3 border-b px-5 py-3">

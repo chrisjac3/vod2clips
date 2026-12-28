@@ -98,7 +98,7 @@
     <ul class="flex flex-col gap-3">
       {#each references as ref (ref.name)}
         {const asking = $derived(confirming === ref.name)}
-        <li class="border-line bg-surface flex flex-col gap-3 rounded-lg border p-4">
+        <li class="border-line bg-surface-2 flex flex-col gap-3 rounded-lg border p-4">
           <div class="flex items-start gap-3">
             <div class="min-w-0 flex-1">
               <h2 class="text-fg truncate text-sm font-medium" title={ref.name}>{ref.name}</h2>
