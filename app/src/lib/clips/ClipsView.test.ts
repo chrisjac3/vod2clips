@@ -379,6 +379,14 @@ describe('clips gallery', () => {
     expect(within(edit).getByText('Length 30 s, 24 s after the cuts')).toBeInTheDocument();
     expect(within(edit).queryByText(/^Longer than the maximum/)).not.toBeInTheDocument();
 
+    // Of a pause the clip now starts in, only the rest is removed; one before the start is gone
+    await user.click(button('Start in the VOD 5 s later'));
+    await user.click(button('Start in the VOD 1 s later'));
+    expect(button('Remove pauses (−4.0 s)')).toBeInTheDocument();
+    await user.click(button('Start in the VOD 5 s earlier'));
+    await user.click(button('Start in the VOD 1 s earlier'));
+    expect(button('Remove pauses (−6.0 s)')).toBeInTheDocument();
+
     // Keep the second pause; the others stay cut out
     await user.click(button(/^Suggested pause cut, 1:02:10/));
     expect(button('Remove pause (−2.0 s)')).toBeInTheDocument();

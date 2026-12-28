@@ -40,6 +40,7 @@ test('a cut at the planned end goes when the times change', () => {
   ];
   expect(plannedCuts(cuts, planned, 10, 60)).toEqual(cuts);
   expect(plannedCuts(cuts, planned, 10, 70)).toEqual([[20, 22]]);
+  expect(plannedCuts(cuts, planned, 25, 70)).toEqual([]); // before the new start
 });
 
 test('a chosen camera layout takes the camera the render found', () => {
