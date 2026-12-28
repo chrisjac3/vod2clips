@@ -146,8 +146,17 @@ def process_file(video: Path, file_id: str, cfg: dict) -> Path:
     words = [w for s in segments for w in s["words"]]
     em.check_cancel()
 
+    name = file_name(video.stem)
+    out_dir = own_video.output_dir(name, file_id, seen)
+    clean, music = out_dir / "ohne_musik" / f"{name}.mp4", out_dir / "mit_musik" / f"{name}.mp4"
+    # A changed edit (#474) stays with its passage
+    kept = read_json(ai_cut.plan_file(music)) if cfg.get("ai_change") else None
+
     start, end = 0.0, length
-    if length > DIRECT:
+    if kept:
+        em.stage("select", "skip")
+        start, end = kept["start"], min(kept["end"], length)
+    elif length > DIRECT:
         with em.stage_span("select"):
             start, end = choose(segments, loud, length, cfg, f"file_{file_id}")
         log.info("Passage for the clip: %s to %s", hms(start), hms(end))
@@ -176,9 +185,6 @@ def process_file(video: Path, file_id: str, cfg: dict) -> Path:
     notes = NOTES[highlights.template_language(cfg)]
     extra = [notes["longest"].format(longest), notes["caption"], *([notes["upright"]] if upright else [])]
 
-    name = file_name(video.stem)
-    out_dir = own_video.output_dir(name, file_id, seen)
-    clean, music = out_dir / "ohne_musik" / f"{name}.mp4", out_dir / "mit_musik" / f"{name}.mp4"
     with em.stage_span("render"):
         plan = ai_cut_render.make(
             video,

@@ -9,6 +9,7 @@
   import { t } from '../i18n/index.svelte';
   import { failureText } from '../vods/failure';
   import { queue } from '../vods/queue.svelte';
+  import AiEditPanel from './AiEditPanel.svelte';
   import TikTokSend from './TikTokSend.svelte';
   import EditorWorkspace from './EditorWorkspace.svelte';
 
@@ -32,6 +33,8 @@
   let error = $state('');
   let notice = $state('');
   let dirty = $state(false);
+  /** The same for changes to the AI's edit (#474). */
+  let aiDirty = $state(false);
   /** Closing was asked for while there are edits. */
   let asking = $state(false);
   /** Where the user was when asked; "Keep editing" goes back there. */
@@ -67,7 +70,7 @@
     `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
   function requestClose() {
-    if (!dirty) {
+    if (!dirty && !aiDirty) {
       dialog.close();
     } else if (!asking) {
       before = document.activeElement as HTMLElement | null;
@@ -151,7 +154,7 @@
       </button>
     </header>
 
-    {#if asking && dirty}
+    {#if asking && (dirty || aiDirty)}
       <div
         role="alertdialog"
         aria-labelledby="clip-unsaved"
@@ -258,6 +261,9 @@
                 {t(dirty ? 'clips.ai.dirty' : aiWaiting ? 'clips.ai.waiting' : 'clips.ai.hint')}
               </p>
             </div>
+          {/if}
+          {#if clip.ai_plan}
+            <AiEditPanel {clip} disabled={dirty || asked || aiWaiting} bind:dirty={aiDirty} />
           {/if}
           {#if error}
             <p role="alert" class="text-danger text-sm break-words">{error}</p>

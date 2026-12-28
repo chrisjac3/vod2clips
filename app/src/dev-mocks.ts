@@ -125,6 +125,7 @@ const clips: ClipItem[] = clipTitles.map((title, i) => {
     clean_exists: true,
     music_exists: i !== 5,
     ai_file: null,
+    ai_plan: true,
     resolve_dir: `${dir}/resolve/${file}`,
     premiere: true,
   };
@@ -147,6 +148,7 @@ if (fromTwitch) {
     clean_exists: true,
     music_exists: true,
     ai_file: null,
+    ai_plan: false,
     resolve_dir: `${dir}/resolve/01_clip`,
     premiere: true,
   });
@@ -167,6 +169,7 @@ clips.unshift({
   clean_exists: true,
   music_exists: false,
   ai_file: null,
+  ai_plan: false,
   resolve_dir: null,
   premiere: false,
 });
@@ -629,6 +632,33 @@ export function installDevMocks() {
           const stored = c.source === 'vod' && c.vod_id === vods[3]?.id && reviewClips[c.index - 1];
           return stored ? { ...c, start: stored.start, end: stored.end } : c;
         });
+      case 'clip_ai_plan':
+        return {
+          hook: 'GEO PROFI',
+          caption: '',
+          bleep: [],
+          segments: [
+            [0, 12.4, 'split', null, true],
+            [12.4, 15, 'cam', null, false],
+            [15, 21.5, 'game', { part: 'game', x: 0.4, y: 0.5, factor: 1.5 }, true],
+          ].map(([start, end, view, zoom, hook]) => ({
+            start,
+            end,
+            view,
+            zoom,
+            hook,
+            speed: 1,
+            hold: 0,
+            effect: 'none',
+            subtitles: true,
+            subtitles_y: null,
+            hook_y: null,
+            text: '',
+            sound: '',
+          })),
+        };
+      case 'jobs_ai_change':
+        return running;
       case 'twitch_clips_list':
         return new Promise((resolve) =>
           setTimeout(() => resolve({ channel: 'examplechannel', clips: twitchClips }), 600),

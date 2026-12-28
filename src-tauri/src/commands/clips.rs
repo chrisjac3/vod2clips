@@ -13,6 +13,7 @@ use crate::platform::{self, Editor, Platform};
 use crate::tools;
 
 #[derive(Debug, Serialize)]
+#[allow(clippy::struct_excessive_bools)] // independent facts for the UI
 pub struct ClipView {
     #[serde(flatten)]
     clip: Clip,
@@ -23,6 +24,8 @@ pub struct ClipView {
     music_exists: bool,
     /// The version the AI edited, if there is one (ADR 0013).
     ai_file: Option<PathBuf>,
+    /// That version can be changed (#474): its plan was kept.
+    ai_plan: bool,
     /// The clip's Resolve package folder, if one was exported.
     resolve_dir: Option<PathBuf>,
     /// The package has a timeline for Premiere; packages from before #194 have none.
@@ -53,6 +56,45 @@ fn ai_file(clip: &Clip) -> Option<PathBuf> {
         .join("ki_schnitt")
         .join(file.file_name()?);
     edit.is_file().then_some(edit)
+}
+
+/// `<VOD folder>\ki_schnitt\<clip name>.json` (`ai_cut.plan_file` in the core), the plan of the
+/// AI's edit (#474). The clip of an own video has one too, though it is no extra version.
+fn plan_file(clip: &Clip) -> Option<PathBuf> {
+    let file = Path::new(clip.clean_file.as_ref().or(clip.music_file.as_ref())?);
+    let plan = file
+        .parent()?
+        .parent()?
+        .join("ki_schnitt")
+        .join(file.file_stem()?)
+        .with_added_extension("json");
+    plan.is_file().then_some(plan)
+}
+
+/// What the core kept of a clip's AI edit: `source`, `start`, `end`, `words` and the `plan`.
+pub(super) fn saved_plan(
+    state: &DbState,
+    vod_id: &str,
+    index: u32,
+) -> Result<serde_json::Value, String> {
+    let clips = state.with_app(|db| db.clips().map_err(|e| format!("database: {e}")))?;
+    let file = clips
+        .iter()
+        .find(|c| c.vod_id == vod_id && c.index == index)
+        .and_then(plan_file)
+        .ok_or("this AI edit has no plan to change")?;
+    let text = std::fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+    serde_json::from_str(&text).map_err(|e| format!("{}: {e}", file.display()))
+}
+
+/// The plan of a clip's AI edit (#474).
+#[tauri::command]
+pub async fn clip_ai_plan(
+    state: tauri::State<'_, DbState>,
+    vod_id: String,
+    index: u32,
+) -> Result<serde_json::Value, String> {
+    Ok(saved_plan(&state, &vod_id, index)?["plan"].take())
 }
 
 /// The timeline for Premiere in a package (`premiere_export.XML_NAME`).
@@ -106,6 +148,7 @@ pub async fn clips_list(
                 clean_exists: exists(clip.clean_file.as_ref()),
                 music_exists: exists(clip.music_file.as_ref()),
                 ai_file: ai_file(&clip),
+                ai_plan: plan_file(&clip).is_some(),
                 premiere: resolve_dir
                     .as_ref()
                     .is_some_and(|d| d.join(PREMIERE_XML).is_file()),
@@ -132,7 +175,11 @@ fn delete_files(clip: &Clip, output: &Path) -> std::io::Result<bool> {
     let mut all_gone = true;
     let package = resolve_dir(clip);
     let files = [&clip.clean_file, &clip.music_file].map(|f| f.as_ref().map(PathBuf::from));
-    for path in files.into_iter().chain([ai_file(clip)]).flatten() {
+    for path in files
+        .into_iter()
+        .chain([ai_file(clip), plan_file(clip)])
+        .flatten()
+    {
         if !path.exists() {
             continue;
         }

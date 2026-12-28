@@ -617,3 +617,20 @@ fn an_own_video_job_is_named_by_its_path_and_keeps_no_status() {
     apply(&db, &q.finish(Outcome::Done { out_dir: None }), 3).unwrap();
     assert!(db.vods("c").unwrap().is_empty(), "no VOD row is made");
 }
+
+#[test]
+fn a_changed_ai_edit_is_never_merged_with_another_job() {
+    let job = |clip: u32, wish: Option<&str>| Job {
+        clips: vec![clip],
+        ai_cut: true,
+        ai_change: wish.map(|w| AiChange::Wish(w.into())),
+        ..Job::new("1")
+    };
+    let mut q = Queue::default();
+    q.enqueue(job(1, None));
+    q.enqueue(job(2, Some("a")));
+    q.enqueue(job(2, Some("b")));
+    q.enqueue(job(3, None));
+    let clips: Vec<_> = q.pending().iter().map(|j| j.clips.clone()).collect();
+    assert_eq!(clips, [vec![1, 3], vec![2], vec![2]]);
+}
