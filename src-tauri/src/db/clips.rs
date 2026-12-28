@@ -2,6 +2,8 @@
 //! rows by index. A clip made from a Twitch clip (#136) has `vod_id = "clip:<slug>"`, a finished
 //! video that only got subtitles (#230) `vod_id = "file:<id>"`.
 
+use std::path::{Path, PathBuf};
+
 use rusqlite::params;
 use serde::Serialize;
 
@@ -88,6 +90,23 @@ impl Clip {
             music_file,
             created_at: now,
         })
+    }
+
+    /// Where the AI's edit of the clip lies, if there is one (`ai_cut.FOLDER` in the core):
+    /// `<VOD folder>\ki_schnitt\<clip name>.mp4`.
+    #[must_use]
+    pub fn ai_file(&self) -> Option<PathBuf> {
+        let file = Path::new(self.clean_file.as_ref().or(self.music_file.as_ref())?);
+        let folder = file.parent()?.parent()?.join("ki_schnitt");
+        Some(folder.join(file.file_name()?))
+    }
+
+    /// Every file the clip may have been posted from.
+    #[must_use]
+    pub fn files(&self) -> Vec<String> {
+        let ai = self.ai_file().map(|f| f.to_string_lossy().into_owned());
+        let own = [self.clean_file.clone(), self.music_file.clone(), ai];
+        own.into_iter().flatten().collect()
     }
 
     /// The two files of a `clip_done` event, told apart by their folder.

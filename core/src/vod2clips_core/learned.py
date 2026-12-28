@@ -5,7 +5,11 @@ first. The newest of each kind go into the prompt as examples, once there are en
 reason for discarding one and the times the user changed (#475).
 """
 
+import statistics
+
 MIN_DECISIONS = 10
+MIN_POSTS = 10
+PER_END = 5
 PER_KIND = 10
 
 PROMPT_TEXT = {
@@ -85,4 +89,46 @@ def prompt_lines(cfg: dict, lang: str) -> list[str]:
         lines += [_item(d, t) for d in newest]
         if any(d.get("moved") for d in newest):
             lines.append(t["times"])
+    return lines
+
+
+POSTED_TEXT = {
+    "de": {
+        "head": "\n## Ergebnisse auf TikTok\n"
+        "So liefen fruehere Clips dieses Kanals auf TikTok (Median {median} Aufrufe). Achte darauf, was die "
+        "erfolgreichen von den schwachen unterscheidet: Thema, Art des Moments, Hook und Laenge. Das ist ein "
+        "Hinweis, kein Gesetz. Uebernimm keine Titel daraus.",
+        "best": "Am erfolgreichsten:",
+        "worst": "Am schwaechsten:",
+        "item": '- "{title}" / Overlay "{hook}", {seconds} s: {views} Aufrufe, {likes} Likes',
+    },
+    "en": {
+        "head": "\n## Results on TikTok\n"
+        "This is how earlier clips of this channel did on TikTok (median {median} views). Look at what "
+        "sets the successful ones apart from the weak ones: topic, kind of moment, hook and length. It is a "
+        "hint, not a law. Do not reuse their titles.",
+        "best": "Most successful:",
+        "worst": "Weakest:",
+        "item": '- "{title}" / overlay "{hook}", {seconds} s: {views} views, {likes} likes',
+    },
+}
+
+
+def posted_lines(cfg: dict, lang: str) -> list[str]:
+    """The prompt section for ``posted``, clips with their TikTok numbers (#476).
+
+    Empty below MIN_POSTS, when learning is switched off, or when all did about the same.
+    """
+    posts = sorted(cfg.get("posted") or [], key=lambda p: p["views"], reverse=True)
+    if not cfg.get("prompt", {}).get("learn_from_review", True) or len(posts) < MIN_POSTS:
+        return []
+    n = min(PER_END, len(posts) // 3)
+    best, worst = posts[:n], posts[-n:]
+    if best[-1]["views"] < 2 * worst[0]["views"]:
+        return []  # nothing to tell apart
+    t = POSTED_TEXT[lang]
+    lines = [t["head"].format(median=round(statistics.median(p["views"] for p in posts)))]
+    for group, label in ((best, "best"), (worst, "worst")):
+        lines.append(t[label])
+        lines += [t["item"].format(**{**p, "seconds": round(p["seconds"])}) for p in group]
     return lines

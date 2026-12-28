@@ -9,8 +9,8 @@ use tokio::sync::watch;
 
 use super::setup::{self, Settings};
 use super::{DbState, TwitchState};
-use crate::config::{self, CorePaths};
-use crate::db::{Clip, TwitchClip, UsageRow, VodStatus};
+use crate::config::{self, CorePaths, SelectionHints};
+use crate::db::{Clip, PostedClip, TwitchClip, UsageRow, VodStatus};
 use crate::jobs::{BoxFuture, Jobs, Runner, Snapshot, Store};
 use crate::platform;
 use crate::queue::{self, Change, Job, Outcome, OutcomeTracker};
@@ -266,8 +266,11 @@ async fn run_core(
         core_exe: layout.core_exe(),
         env: layout.core_env(),
     };
-    let clips = viewer_clips(app, &dirs.local, &settings, job).await;
-    let cmd = prepare_run(&dirs, &settings, job, claude::find_installed(), &clips)?;
+    let hints = SelectionHints {
+        viewer_clips: viewer_clips(app, &dirs.local, &settings, job).await,
+        posted: posted_clips(app, &settings),
+    };
+    let cmd = prepare_run(&dirs, &settings, job, claude::find_installed(), &hints)?;
 
     let db = app.state::<DbState>();
     let run_id = db.with_app(|db| db.start_run(now()).map_err(|e| e.to_string()))?;
@@ -388,6 +391,20 @@ async fn viewer_clips(
     }
 }
 
+/// How earlier clips did on TikTok (#476), from the numbers the gallery fetched; nothing is asked
+/// for here. Under the same setting as the review decisions.
+fn posted_clips(app: &tauri::AppHandle, settings: &Settings) -> Vec<PostedClip> {
+    if !settings.config.pipeline.prompt.learn_from_review {
+        return Vec::new();
+    }
+    app.state::<DbState>()
+        .with_app(|db| db.posted_clips().map_err(|e| e.to_string()))
+        .unwrap_or_else(|e| {
+            tracing::warn!("selecting without the TikTok numbers: {e}");
+            Vec::new()
+        })
+}
+
 /// Where a run reads and writes.
 struct RunDirs {
     /// `%LOCALAPPDATA%\VOD2Clips`
@@ -421,8 +438,15 @@ pub(super) fn reference_config(platform: &dyn platform::Platform) -> Result<Path
     let settings = setup::load(&setup::store(platform)?)?;
     let paths = core_paths(&local, local.join("data"), None);
     let file = local.join("run").join("reference.json");
-    config::write_core_config(&settings.config.pipeline, &paths, &[], &[], &[], &file)
-        .map_err(|e| e.to_string())?;
+    config::write_core_config(
+        &settings.config.pipeline,
+        &paths,
+        &[],
+        &[],
+        &SelectionHints::default(),
+        &file,
+    )
+    .map_err(|e| e.to_string())?;
     Ok(file)
 }
 
@@ -432,7 +456,7 @@ fn prepare_run(
     settings: &Settings,
     job: &Job,
     claude: Option<PathBuf>,
-    viewer_clips: &[ViewerClip],
+    hints: &SelectionHints,
 ) -> Result<CoreCommand, String> {
     if let Some(problem) = settings.problems.first() {
         return Err(format!("the settings need attention first: {problem}"));
@@ -469,7 +493,7 @@ fn prepare_run(
         &paths,
         &references,
         &learned,
-        viewer_clips,
+        hints,
         &config_file,
     )
     .map_err(|e| e.to_string())?;

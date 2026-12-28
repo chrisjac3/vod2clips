@@ -139,6 +139,7 @@ async fn an_unreachable_tiktok_keeps_the_stored_numbers() {
                 likes: 0,
                 comments: 0,
                 shares: 0,
+                posted_at: None,
             };
             db.set_tiktok_stats(&["1".into()], &[known], 0)
         })

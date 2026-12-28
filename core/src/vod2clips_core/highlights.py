@@ -141,6 +141,7 @@ def build_input(
         head,
         *references.prompt_lines(cfg, lang),
         *learned.prompt_lines(cfg, lang),
+        *learned.posted_lines(cfg, lang),
         text["music"],
         "\n".join(mus) or text["no_music"],
         text["sfx"],

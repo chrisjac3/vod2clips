@@ -15,7 +15,7 @@ use serde::Serialize;
 
 pub use clips::{Clip, ClipSource, OWN_VIDEO_PREFIX};
 pub use tiktok_drafts::{DraftState, TikTokDraft};
-pub use tiktok_posts::FileStats;
+pub use tiktok_posts::{FileStats, PostedClip};
 pub use twitch_clips::{
     TWITCH_CLIP_PREFIX, TwitchClip, TwitchClipInfo, TwitchMoment, twitch_clip_slug,
 };
@@ -138,10 +138,12 @@ const MIGRATIONS: &[&str] = &[
         checked_at INTEGER NOT NULL DEFAULT 0
     );
     CREATE INDEX tiktok_posts_publish_id ON tiktok_posts (publish_id);",
+    // 7 → 8: when a video was posted (#476), so that only numbers of old enough posts are compared.
+    "ALTER TABLE tiktok_posts ADD COLUMN posted_at INTEGER;",
 ];
 
 /// Current schema version.
-pub const SCHEMA_VERSION: u32 = 7;
+pub const SCHEMA_VERSION: u32 = 8;
 
 #[derive(Debug, thiserror::Error)]
 pub enum DbError {

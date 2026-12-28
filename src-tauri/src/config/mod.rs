@@ -294,15 +294,25 @@ pub fn write_core_config(
     paths: &CorePaths,
     references: &[Reference],
     learned: &[crate::learned::Decision],
-    viewer_clips: &[crate::twitch::ViewerClip],
+    hints: &SelectionHints,
     file: &Path,
 ) -> Result<(), ConfigError> {
     let mut value = serde_json::to_value(pipeline).expect("settings serialize");
     value["paths"] = serde_json::to_value(paths).expect("paths serialize");
     value["references"] = json!(references);
     value["learned"] = json!(learned);
-    value["viewer_clips"] = json!(viewer_clips);
+    value["viewer_clips"] = json!(hints.viewer_clips);
+    value["posted"] = json!(hints.posted);
     write_json_atomic(file, &value)
+}
+
+/// What the selection of a run may look at besides the VOD itself.
+#[derive(Debug, Default)]
+pub struct SelectionHints {
+    /// The viewers' Twitch clips of the VOD (#370).
+    pub viewer_clips: Vec<crate::twitch::ViewerClip>,
+    /// How earlier clips did on TikTok (#476).
+    pub posted: Vec<crate::db::PostedClip>,
 }
 
 /// JSON Schema of the settings file, for the settings UI.

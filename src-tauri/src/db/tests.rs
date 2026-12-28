@@ -744,6 +744,52 @@ mod tiktok_drafts {
     use crate::db::{DraftState, TikTokDraft};
 
     #[test]
+    fn only_old_enough_posts_of_chosen_clips_are_examples() {
+        const DAY: i64 = 24 * 60 * 60 * 1000;
+        let db = Db::open_in_memory().unwrap();
+        let clip = |vod: &str, index: u32| Clip {
+            vod_id: vod.into(),
+            index,
+            title: format!("{vod}-{index}"),
+            hook: "H".into(),
+            caption: String::new(),
+            start: 10.0,
+            end: 40.04,
+            clean_file: Some(format!("out/{vod}/ohne_musik/{index}.mp4")),
+            music_file: Some(format!("out/{vod}/mit_musik/{index}.mp4")),
+            created_at: 0,
+        };
+        let ai = clip("1", 1).ai_file().unwrap();
+        let post = |file: &str, posted_at: Option<i64>, views: i64| {
+            let id = format!("id {file}");
+            db.tiktok_draft_sent(file, &id, 1).unwrap();
+            db.tiktok_draft_posts(&id, DraftState::Posted, std::slice::from_ref(&id))
+                .unwrap();
+            let stats = crate::tiktok::VideoStats {
+                video_id: id.clone(),
+                views,
+                likes: 1,
+                comments: 0,
+                shares: 0,
+                posted_at,
+            };
+            db.set_tiktok_stats(&[id], &[stats], 10 * DAY).unwrap();
+        };
+        for c in [clip("1", 1), clip("1", 2), clip("1", 3), clip("file:a", 1)] {
+            db.upsert_clip(&c).unwrap();
+        }
+        post("out/1/mit_musik/1.mp4", Some(DAY), 50);
+        post(&ai.to_string_lossy(), Some(7 * DAY), 900);
+        post("out/1/mit_musik/2.mp4", Some(8 * DAY), 700); // too new
+        post("out/1/mit_musik/3.mp4", None, 700); // age unknown
+        post("out/file:a/mit_musik/1.mp4", Some(DAY), 700); // not chosen by the selection
+        let found = db.posted_clips().unwrap();
+        assert_eq!(found.len(), 1);
+        assert_eq!((found[0].title.as_str(), found[0].views), ("1-1", 900));
+        assert!((found[0].seconds - 30.0).abs() < 1e-9);
+    }
+
+    #[test]
     fn version_4_databases_get_the_drafts_table_and_keep_their_clips() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("state.db");
