@@ -52,6 +52,8 @@
   /** Pillow's line spacing and outline width in `make_title_png`. */
   const SPACING = 8;
   const STROKE = 6;
+  const EMOJI =
+    /(?:(?![©®™])\p{Extended_Pictographic}|\p{Emoji_Modifier}|\p{Regional_Indicator}|\u200d|\ufe0f|\u20e3)+/gu;
 
   let canvas: HTMLCanvasElement | null = null;
   function canvasWidth(line: string, size: number, font: string): number | null {
@@ -71,7 +73,9 @@
 
   /** Shrink a long hook down to 62 %, else break it into two lines at 80 %, like the core. */
   const fitted = $derived.by(() => {
-    const upper = text.toUpperCase();
+    // The core leaves out what the font cannot draw, such as the emojis in a Twitch clip's title
+    const plain = text.replace(EMOJI, ' ');
+    const upper = (plain === text ? text : plain.trim().replace(/\s+/g, ' ')).toUpperCase();
     const base = title.size ?? 80;
     const maxW = W - 80 - 2 * padX;
     let size = base;

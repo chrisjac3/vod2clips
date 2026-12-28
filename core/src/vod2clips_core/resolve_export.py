@@ -128,7 +128,7 @@ def _rgb(ass_color: str) -> list[float]:
 
 
 def _hook_items(clip: dict, segments: list[dict], cfg: dict) -> list[dict]:
-    text = render._clean(clip.get("overlay") or clip.get("hook") or "", False).upper()
+    text = render.title_text(clip, cfg)
     if not text:
         return []
     tcfg = cfg.get("title_overlay", {})

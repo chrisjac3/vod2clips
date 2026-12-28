@@ -75,6 +75,11 @@ describe('hook preview (#165)', () => {
     expect(lines).toEqual(['DER STREAM LIEF KOMPLETT AUS DEM', 'RUDER UND KEINER HAT ES GEMERKT']);
   });
 
+  it('leaves out emojis like the core', () => {
+    render(HookPreview, { ...props, title: base, text: '🎄Was gabs???🎅🏽Jeder❤️' });
+    expect(hook()).toHaveTextContent(/^WAS GABS\?\?\? JEDER$/);
+  });
+
   it('says when the hook is off', () => {
     render(HookPreview, { ...props, title: { ...base, enabled: false } });
     expect(screen.getByRole('img', { name: 'Hook preview: The hook is off' })).toHaveTextContent(
