@@ -38,12 +38,15 @@ def run(tmp_path, cfg, monkeypatch, capsys):
     )
     monkeypatch.setattr(ai_cut, "ask", ask)
 
-    def call(size: str, seconds: int = 8):
+    def call(size: str, seconds: int = 8, *options: str):
         src = tmp_path / "my raid.mp4"
+        asked.clear()
         cmd = ["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", f"testsrc2=s={size}:r=30:d={seconds}"]
         cmd += ["-f", "lavfi", "-i", f"sine=f=440:d={seconds}", "-c:v", "libx264", "-preset", "ultrafast"]
         subprocess.run([*cmd, "-pix_fmt", "yuv420p", "-c:a", "aac", str(src)], check=True)
-        code = cli(["run", "--config", str(config), "--cut-file", str(src), "--file-id", "c1", "--json"])
+        code = cli(
+            ["run", "--config", str(config), "--cut-file", str(src), "--file-id", "c1", "--json", *options]
+        )
         return code, [json.loads(line) for line in capsys.readouterr().out.splitlines()], asked
 
     return call
@@ -64,6 +67,22 @@ def test_a_short_video_becomes_one_vertical_clip(run, size):
     assert "at most 6 seconds" in asked["prompt"] or "hoechstens 6 Sekunden" in asked["prompt"]
     assert ("hochkant" in asked["prompt"] or "upright" in asked["prompt"]) == (size == "360x640")
     assert len(asked["images"]) == 1
+
+
+@needs_ffmpeg
+def test_the_clip_can_be_changed_by_hand(run, tmp_path):
+    _, evs, _ = run("640x360")
+    clean = Path(next(e for e in evs if e["type"] == "clip_done")["files"][0])
+    kept = clean.parent.parent / "ki_schnitt" / "my_raid.json"
+    plan = json.loads(kept.read_text(encoding="utf-8"))["plan"]
+    plan["hook"], plan["segments"] = "NEU", plan["segments"][:1]
+    changed = tmp_path / "plan.json"
+    changed.write_text(json.dumps(plan), encoding="utf-8")
+    code, evs, asked = run("640x360", 8, "--ai-plan", str(changed))
+    done = next(e for e in evs if e["type"] == "clip_done")
+    assert (code, done["hook"], done["caption"], asked) == (0, "NEU", "Kurz #fail", {})
+    assert done["files"] == [str(clean)] and done["end"] == pytest.approx(3)
+    assert json.loads(kept.read_text(encoding="utf-8"))["plan"]["hook"] == "NEU"
 
 
 def test_a_long_video_first_gets_a_passage(cfg, monkeypatch):

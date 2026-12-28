@@ -13,7 +13,7 @@ from pathlib import Path
 
 from . import analyze, assets, highlights, references, render
 from .geometry import H
-from .util import ffmpeg, log, run
+from .util import ffmpeg, log, read_json, run, write_json
 
 FOLDER = "ki_schnitt"
 """Output folder next to ``ohne_musik`` and ``mit_musik``; the app looks for the file there."""
@@ -23,8 +23,10 @@ EFFECTS = ("none", "bw", "shake")
 MAX_SEGMENTS = 40
 MIN_SEGMENT = 0.3
 MIN_LENGTH = 3.0
+SLACK = 0.06  # seconds of a word that may be missing
 LOWEST_Y, HIGHEST_Y = 0.1, 0.8  # centre of hook and subtitles; TikTok's own texts sit below
 MAX_CHAT = 60
+MAX_WISH = 1000  # characters
 MAX_FRAMES = 60
 FRAMES_PER_SHEET = 20
 
@@ -52,6 +54,9 @@ TEXT = {
         "none": "(keine)\n",
         "ref_image": "Bilder aus Stil-Referenz {}: nur der Stil zaehlt, nicht der Inhalt.",
         "clip_image": "Bilder des Clips, Teil {}:",
+        "wish": "\n## Dein letzter Plan\n{}\n\n## Wunsch des Streamers dazu\n{}\n\nAendere am letzten Plan "
+        "nur, was der Wunsch verlangt, und lass alles andere, wie es ist. Der Wunsch geht vor die Regeln "
+        "zum Stil. Antworte mit dem ganzen geaenderten Plan.\n",
     },
     "en": {
         "frame": '\n## The vertical frame\nHeights go from 0 (top) to 1 (bottom). In "split" the camera '
@@ -71,6 +76,9 @@ TEXT = {
         "none": "(none)\n",
         "ref_image": "Pictures of style reference {}: only the style matters, not the content.",
         "clip_image": "Pictures of the clip, part {}:",
+        "wish": "\n## Your last plan\n{}\n\n## What the streamer wants changed\n{}\n\nChange only what this "
+        "asks for in the last plan and leave everything else as it is. The wish comes before the rules on "
+        "style. Answer with the whole changed plan.\n",
     },
 }
 
@@ -189,11 +197,15 @@ def _line(value, limit: int) -> str:
 
 
 def _snap(start: float, end: float, words: Sequence[dict], length: float) -> tuple[float, float]:
-    """The range without a word cut in half at either end."""
+    """The range without a word cut in half at either end.
+
+    The margin of 0.05 s may reach into the next word: that is no cut, or a plan that is checked again
+    (#474) would grow by a word each time.
+    """
     for w in words:
-        if w["start"] < start < w["end"]:
+        if w["start"] + SLACK < start < w["end"] - SLACK:
             start = w["start"] - 0.05
-        if w["start"] < end < w["end"]:
+        if w["start"] + SLACK < end < w["end"] - SLACK:
             end = w["end"] + 0.05
     return max(0.0, start), min(length, end)
 
@@ -274,6 +286,47 @@ def ask(cfg: dict, prompt: str, images: list[tuple[str, Path]], vod_id: str) -> 
     return highlights.ask(cfg, prompt, vod_id, instruction=instruction)
 
 
+def plan_file(out: Path) -> Path:
+    """Where the plan of the finished edit ``out`` is kept (#474): ``ki_schnitt/<name>.json``."""
+    return out.parent.parent / FOLDER / f"{out.stem}.json"
+
+
+def save_plan(file: Path, plan: dict, source: Path, clip: dict) -> None:
+    """Keep the plan of a finished edit, so it can be changed (#474)."""
+    file.parent.mkdir(parents=True, exist_ok=True)
+    kept = {k: plan[k] for k in ("hook", "caption", "bleep", "segments")}
+    times = {"source": str(source), "start": clip["start"], "end": clip["end"]}
+    write_json(file, {**times, "words": plan["words"], "plan": kept})
+
+
+def saved_plan(file: Path, length: float, words: Sequence[dict]) -> dict:
+    """The kept plan, if it still belongs to this clip of ``length`` seconds with ``words``."""
+    kept = read_json(file)
+    if not kept:
+        raise ValueError("this AI edit has no plan to change; let the AI edit the clip again")
+    old = kept["words"]
+    if (
+        abs(kept["end"] - kept["start"] - length) > 0.05
+        or len(old) != len(words)
+        or any(abs(a["start"] - b["start"]) > 0.05 for a, b in zip(old, words, strict=True))
+    ):
+        raise ValueError("the clip was changed after the AI edit; let the AI edit it again")
+    return kept["plan"]
+
+
+def _brief(plan: dict) -> str:
+    """A kept plan as the AI writes one: without the fields that say nothing."""
+
+    def short(value):
+        if isinstance(value, dict):
+            return {k: short(v) for k, v in value.items() if v not in (None, "")}
+        return round(value, 2) if isinstance(value, float) else value
+
+    segments = ",\n  ".join(json.dumps(short(s), ensure_ascii=False) for s in plan["segments"])
+    rest = json.dumps({k: v for k, v in plan.items() if k != "segments" and v != ""}, ensure_ascii=False)
+    return f'[{rest[:-1]}, "segments": [\n  {segments}\n]}}]'
+
+
 def make_plan(
     video: Path,
     clip: dict,
@@ -284,10 +337,13 @@ def make_plan(
     vod_id: str,
     notes: Sequence[str] = (),
     longest: float | None = None,
+    kept: Path | None = None,
 ) -> dict:
     """Show the clip to the AI and return its checked plan; times count from the clip's start.
 
     The edit is at most ``longest`` seconds, by default the clip's length or ``clip_max_seconds``.
+    With ``ai_change`` in the settings of the run (#474), the plan in the file ``kept`` is changed: by the
+    AI after the user's ``wish``, or to ``plan``, which the user edited; that one needs no AI.
     """
     from . import providers
     from .facecam import probe_size
@@ -295,6 +351,12 @@ def make_plan(
     work.mkdir(parents=True, exist_ok=True)
     start, length = clip["start"], clip["end"] - clip["start"]
     own = [w for w in words if clip["start"] <= w["start"] < clip["end"] and w["word"].strip()]
+    shifted = [{**w, "start": w["start"] - start, "end": w["end"] - start} for w in own]
+    change = cfg.get("ai_change") or {}
+    if change:
+        old = saved_plan(kept, length, shifted)
+        if change.get("plan"):
+            return {**parse([change["plan"]], length, shifted, assets.sfx(), math.inf), "words": shifted}
     images, step = [], 0.0
     if providers.name(cfg) == "claude":
         t = TEXT[highlights.template_language(cfg)]
@@ -307,8 +369,10 @@ def make_plan(
         found = sheets(video, start, length, step, work / "ai_frames.jpg", size=size, cols=cols)
         images += [(t["clip_image"].format(n), f) for n, f in enumerate(found, 1)]
     prompt = build_prompt(cfg, clip, own, chat, _loudness(video, start, clip["end"], work), step, notes)
+    if change:
+        wish = TEXT[highlights.template_language(cfg)]["wish"]
+        prompt += wish.format(_brief(old), _line(change["wish"], MAX_WISH))
     raw = ask(cfg, prompt, images, vod_id)
     (work / "ai_plan.json").write_text(json.dumps(raw, ensure_ascii=False, indent=1), encoding="utf-8")
-    shifted = [{**w, "start": w["start"] - start, "end": w["end"] - start} for w in own]
     longest = longest or max(length, float(cfg["clip_max_seconds"]))
     return {**parse(raw, length, shifted, assets.sfx(), longest), "words": shifted}

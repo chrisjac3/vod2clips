@@ -308,3 +308,49 @@ fn viewers_clips_reach_the_core_only_when_it_selects() {
     settings.config.pipeline.prompt.viewer_clips = false;
     assert!(!selects(&dirs.local, &settings, &job(true)), "switched off");
 }
+
+#[test]
+fn a_changed_ai_edit_passes_the_wish_or_the_plan() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dirs = dirs(tmp.path());
+    let settings = settings(tmp.path(), "examplechannel");
+    let args = |job: &Job| -> Vec<String> {
+        let cmd = prepare_run(&dirs, &settings, job, None, &[]).unwrap();
+        let args = cmd.args.iter().skip(4);
+        args.map(|a| a.to_string_lossy().into_owned()).collect()
+    };
+    let none = serde_json::json!({});
+    let wish = AiChange::Wish("-no zoom".into());
+    let job = ai_change_job("123".into(), 2, wish, &none).unwrap();
+    assert_eq!(
+        args(&job),
+        [
+            "--vod",
+            "123",
+            "--clips",
+            "2",
+            "--ai-cut",
+            "--ai-wish=-no zoom"
+        ]
+    );
+
+    let video = tmp.path().join("raid.mp4");
+    let kept = serde_json::json!({ "source": video });
+    let plan = AiChange::Plan(serde_json::json!({ "hook": "A", "segments": [] }));
+    assert!(ai_change_job("file:ab".into(), 1, plan.clone(), &kept).is_err());
+    std::fs::write(&video, b"x").unwrap();
+    let job = ai_change_job("file:ab".into(), 1, plan, &kept).unwrap();
+    let args = args(&job);
+    assert_eq!(
+        args[..5],
+        [
+            "--cut-file",
+            &video.to_string_lossy(),
+            "--file-id",
+            "ab",
+            "--ai-plan"
+        ]
+    );
+    let written = std::fs::read_to_string(&args[5]).unwrap();
+    assert_eq!(written, r#"{"hook":"A","segments":[]}"#);
+}

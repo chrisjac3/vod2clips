@@ -42,10 +42,22 @@ pub struct Job {
     /// The AI edits `clips`, or the Twitch clip, as an extra version (`--ai-cut`, ADR 0013). With
     /// a `source_file`: the AI makes one clip from that video (`--cut-file`, #473).
     pub ai_cut: bool,
+    /// Changes the last AI edit instead of making a new one (#474).
+    #[serde(skip)]
+    pub ai_change: Option<AiChange>,
     /// A Twitch clip's title, used as its hook and caption (`--title`).
     pub title: Option<String>,
     /// The user's own video that gets subtitles (`--subtitle-file`, #230) or is cut by the AI.
     pub source_file: Option<PathBuf>,
+}
+
+/// How to change the last AI edit of a clip (#474).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AiChange {
+    /// The AI changes its plan after this wish (`--ai-wish`).
+    Wish(String),
+    /// The plan the user edited is rendered without the AI (`--ai-plan`).
+    Plan(serde_json::Value),
 }
 
 impl Job {
@@ -268,7 +280,13 @@ impl Queue {
         {
             return None;
         }
-        let same = |j: &&mut Job| j.vod_id == job.vod_id && j.ai_cut == job.ai_cut;
+        // A change is about one clip and its own wish: it never becomes part of another job
+        let same = |j: &&mut Job| {
+            j.vod_id == job.vod_id
+                && j.ai_cut == job.ai_cut
+                && j.ai_change.is_none()
+                && job.ai_change.is_none()
+        };
         if let Some(waiting) = self.pending.iter_mut().find(same) {
             waiting.merge(job);
             return None;

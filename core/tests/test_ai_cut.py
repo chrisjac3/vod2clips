@@ -283,3 +283,45 @@ def test_the_option_needs_clips(tmp_path, capsys):
     with pytest.raises(SystemExit):
         main.main(["--config", str(tmp_path / "c.json"), "--vod", "1", "--ai-cut"])
     assert "--ai-cut needs" in capsys.readouterr().err
+
+
+def test_a_checked_plan_stays_the_same_when_checked_again():
+    words = [{"start": 1.0, "end": 1.4, "word": "a"}, {"start": 1.42, "end": 2.0, "word": "b"}]
+    raw = {"hook": "H", "segments": [{"start": 0, "end": 1.2, "hook_y": 0.3}, {"start": 1.5, "end": 8}]}
+    first = ai_cut.parse([raw], 8.0, words, (), 60)
+    assert ai_cut.parse([first], 8.0, words, (), 60) == first
+    assert first["segments"][0]["end"] == pytest.approx(1.45)
+
+
+def test_the_last_plan_can_be_changed_by_a_wish_or_by_hand(cfg, tmp_path, monkeypatch):
+    prompts = []
+
+    def ask(cfg, prompt, images, vod_id):
+        prompts.append(prompt)
+        return [{"hook": "NEU", "segments": [{"start": 0, "end": 5}]}]
+
+    monkeypatch.setattr(ai_cut, "ask", ask)
+    monkeypatch.setattr(ai_cut, "_loudness", lambda *a: "")
+    cfg = {**cfg, "ai": {**cfg.get("ai", {}), "provider": "codex"}}
+    clip, video, kept = {"start": 100.0, "end": 108.0}, tmp_path / "v.mp4", tmp_path / "ki_schnitt/a.json"
+    words = [{**w, "start": w["start"] + 100, "end": w["end"] + 100} for w in WORDS]
+
+    def make(change=None, clip=clip):
+        run = {**cfg, "ai_change": change} if change else cfg
+        return ai_cut.make_plan(video, clip, words, [], tmp_path / "w", run, "1", kept=kept)
+
+    with pytest.raises(ValueError, match="no plan"):
+        make({"wish": "kein Zoom"})
+    old = parse({"start": 0, "end": 4, "view": "cam", "hook_y": 0.25}, hook="ALT {x}")
+    shifted = [{**w, "start": w["start"] - 100, "end": w["end"] - 100} for w in words]
+    ai_cut.save_plan(kept, {**old, "words": shifted}, video, clip)
+
+    assert make({"wish": "kein\nZoom {bitte}"})["hook"] == "NEU"
+    assert "kein Zoom {bitte}" in prompts[0] and '"hook_y": 0.25' in prompts[0] and "ALT {x}" in prompts[0]
+    assert "subtitles_y" not in prompts[0].split("ALT {x}")[1]
+
+    by_hand = {**old, "segments": [{**old["segments"][0], "view": "game", "speed": 0.25}]}
+    plan = make({"wish": "", "plan": by_hand})
+    assert plan["segments"][0]["view"] == "game" and len(prompts) == 1  # no AI
+    with pytest.raises(ValueError, match="was changed"):
+        make({"plan": by_hand}, clip={"start": 100.0, "end": 107.0})

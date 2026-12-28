@@ -13,7 +13,7 @@ use crate::config::{self, CorePaths};
 use crate::db::{Clip, TwitchClip, UsageRow, VodStatus};
 use crate::jobs::{BoxFuture, Jobs, Runner, Snapshot, Store};
 use crate::platform;
-use crate::queue::{self, Change, Job, Outcome, OutcomeTracker};
+use crate::queue::{self, AiChange, Change, Job, Outcome, OutcomeTracker};
 use crate::sidecar::{self, CoreCommand};
 use crate::twitch::{self, ViewerClip};
 use crate::{assets, claude, codex, references, tools};
@@ -101,6 +101,52 @@ fn ai_cut_job(vod_id: String, clips: Vec<u32>) -> Result<Job, String> {
         ai_cut: true,
         ..Job::new(vod_id)
     })
+}
+
+/// Change the last AI edit of a clip (#474): after a `wish` to the AI, or to the edited `plan`.
+#[tauri::command]
+pub async fn jobs_ai_change(
+    db: tauri::State<'_, DbState>,
+    jobs: tauri::State<'_, Arc<Jobs>>,
+    vod_id: String,
+    index: u32,
+    wish: Option<String>,
+    plan: Option<serde_json::Value>,
+) -> Result<Snapshot, String> {
+    let change = match (wish.map(|w| w.trim().to_owned()), plan) {
+        (Some(wish), None) if !wish.is_empty() => AiChange::Wish(wish),
+        (None, Some(plan)) if plan.is_object() => AiChange::Plan(plan),
+        _ => return Err("say what to change".into()),
+    };
+    let kept = super::clips::saved_plan(&db, &vod_id, index)?;
+    jobs.enqueue([ai_change_job(vod_id, index, change, &kept)?]);
+    Ok(jobs.snapshot())
+}
+
+/// `kept` is the file the core saved with the edit; it names the source of an own video.
+fn ai_change_job(
+    vod_id: String,
+    index: u32,
+    change: AiChange,
+    kept: &serde_json::Value,
+) -> Result<Job, String> {
+    let mut job = if vod_id.starts_with(crate::db::OWN_VIDEO_PREFIX) {
+        let source = kept["source"]
+            .as_str()
+            .ok_or("the plan names no source video")?;
+        if !Path::new(source).is_file() {
+            return Err(format!("the source video is gone: {source}"));
+        }
+        Job {
+            ai_cut: true,
+            source_file: Some(source.into()),
+            ..Job::new(vod_id)
+        }
+    } else {
+        ai_cut_job(vod_id, vec![index])?
+    };
+    job.ai_change = Some(change);
+    Ok(job)
 }
 
 /// The jobs for these VODs. With the review before rendering on, a VOD first only gets its
@@ -505,6 +551,17 @@ fn prepare_run(
     }
     if job.ai_cut && own_video.is_none() {
         args.push("--ai-cut".into());
+    }
+    match &job.ai_change {
+        // One argument: a wish that starts with `-` would be taken for an option
+        Some(AiChange::Wish(wish)) => args.push(format!("--ai-wish={wish}").into()),
+        Some(AiChange::Plan(plan)) => {
+            let file = dirs.local.join("run").join("ai_plan.json");
+            std::fs::write(&file, plan.to_string())
+                .map_err(|e| format!("could not save the edited plan: {e}"))?;
+            args.extend(["--ai-plan".into(), file.into_os_string()]);
+        }
+        None => {}
     }
     Ok(CoreCommand {
         program: dirs.core_exe.clone(),

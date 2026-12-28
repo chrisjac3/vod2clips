@@ -322,6 +322,9 @@ def make(
 
     Returns the plan, with the ``seconds`` of the result.
     """
-    plan = ai_cut.make_plan(source, clip, words, chat, work, cfg, vod_id, notes, longest)
+    kept = ai_cut.plan_file(out)
+    plan = ai_cut.make_plan(source, clip, words, chat, work, cfg, vod_id, notes, longest, kept)
     log.info("The AI's edit has %d segments, hook: %s", len(plan["segments"]), plan["hook"] or "-")
-    return {**plan, "seconds": _render(source, clip, plan, out, work, cfg, progress, clean_out)}
+    seconds = _render(source, clip, plan, out, work, cfg, progress, clean_out)
+    ai_cut.save_plan(kept, plan, source, clip)
+    return {**plan, "seconds": seconds}

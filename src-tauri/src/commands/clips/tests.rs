@@ -206,7 +206,8 @@ fn deleting_a_clip_removes_its_videos_and_package_only_inside_the_output() {
     let music = vod.join("mit_musik/01_a.mp4");
     let other = vod.join("mit_musik/02_b.mp4");
     let edit = vod.join("ki_schnitt/01_a.mp4");
-    for f in [&clean, &music, &other, &edit] {
+    let plan = vod.join("ki_schnitt/01_a.json");
+    for f in [&clean, &music, &other, &edit, &plan] {
         std::fs::write(f, b"x").unwrap();
     }
     std::fs::write(vod.join("resolve/01_a/clip.xml"), b"x").unwrap();
@@ -216,6 +217,7 @@ fn deleting_a_clip_removes_its_videos_and_package_only_inside_the_output() {
     assert_eq!(ai_file(&clip_with(None, Some(other.clone()))), None);
     assert!(delete_files(&clip, &out).unwrap());
     assert!(!edit.exists(), "the AI's edit goes with the clip");
+    assert!(!plan.exists(), "and so does its plan (#474)");
     assert!(!clean.exists() && !music.exists());
     assert!(!vod.join("resolve/01_a").exists());
     assert!(other.exists(), "other clips stay");

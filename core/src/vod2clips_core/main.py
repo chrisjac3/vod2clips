@@ -777,6 +777,15 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="let the AI edit the clips of --clips, or the --twitch-clip, as an extra version (ADR 0013)",
     )
+    ap.add_argument(
+        "--ai-wish",
+        default="",
+        metavar="TEXT",
+        help="change the last AI edit of that one clip or --cut-file after this wish (#474)",
+    )
+    ap.add_argument(
+        "--ai-plan", type=Path, metavar="JSON", help="render that AI edit again with this changed plan, no AI"
+    )
     ap.add_argument("--twitch-clip", metavar="SLUG", help="render this Twitch clip instead of VODs (#136)")
     ap.add_argument("--title", default="", help="the Twitch clip's title, used as hook and caption")
     ap.add_argument(
@@ -817,7 +826,14 @@ def main(argv: list[str] | None = None) -> int:
     if bool(file) != bool(args.file_id):
         ap.error(f"{option} and --file-id go together")
 
+    change = bool(args.ai_wish.strip()) or args.ai_plan is not None
+    if change and not (args.cut_file or (args.ai_cut and (args.twitch_clip or len(args.clips) == 1))):
+        ap.error("--ai-wish and --ai-plan need --cut-file, or --ai-cut with one clip")
+
     cfg = load_config(args.config)
+    if change:
+        plan = json.loads(args.ai_plan.read_text(encoding="utf-8")) if args.ai_plan else None
+        cfg["ai_change"] = {"wish": args.ai_wish.strip(), "plan": plan}
     if not args.json:
         setup_logging()
         return _run(args, cfg)[0]

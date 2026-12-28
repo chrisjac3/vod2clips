@@ -436,10 +436,32 @@ export type ClipItem = {
   music_exists: boolean;
   /** The version the AI edited (ADR 0013); null without one. */
   ai_file: string | null;
+  /** The AI's edit can be changed (#474). */
+  ai_plan: boolean;
   resolve_dir: string | null;
   /** The Resolve package also holds a timeline for Premiere. */
   premiere: boolean;
 };
+
+/** One part of the AI's edit; the core checks every value again (`ai_cut.parse`). */
+export type AiSegment = {
+  /** Seconds in the clip. */
+  start: number;
+  end: number;
+  view: 'auto' | 'split' | 'cam' | 'game';
+  speed: number;
+  hold: number;
+  effect: 'none' | 'bw' | 'shake';
+  subtitles: boolean;
+  /** Heights from 0 (top) to 1; null: the usual place. */
+  subtitles_y: number | null;
+  hook: boolean;
+  hook_y: number | null;
+  text: string;
+  sound: string;
+  zoom: { part: 'cam' | 'game'; x: number; y: number; factor: number } | null;
+};
+export type AiPlan = { hook: string; caption: string; bleep: number[]; segments: AiSegment[] };
 
 /** A video editor a clip can be opened in (#129). */
 export type Editor = 'resolve' | 'premiere';
@@ -452,6 +474,11 @@ export const clipsApi = {
   thumbnail: (path: string, width?: number) =>
     invoke<string>('clip_thumbnail', { path, width: width ?? null }),
   reveal: (path: string) => invoke('clip_reveal', { path }),
+  /** The plan of the AI's last edit of a clip (#474). */
+  aiPlan: (vodId: string, index: number) => invoke<AiPlan>('clip_ai_plan', { vodId, index }),
+  /** Change that edit: by a wish to the AI, or render the edited plan without it. */
+  changeAiEdit: (vodId: string, index: number, change: { wish: string } | { plan: AiPlan }) =>
+    invoke<JobsSnapshot>('jobs_ai_change', { vodId, index, ...change }),
   /** Delete clips for good: videos, Resolve package and gallery row (#329); returns how many. */
   delete: (clips: { vod_id: string; index: number }[]) => invoke<number>('clips_delete', { clips }),
   /** The editors installed on this computer. */

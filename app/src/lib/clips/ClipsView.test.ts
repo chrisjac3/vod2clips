@@ -136,6 +136,55 @@ describe('clips gallery', () => {
     expect(calls).toHaveLength(1);
   });
 
+  it('changes the AI edit by a wish or by hand (#474)', async () => {
+    const part = { start: 0, end: 4, view: 'split', speed: 1, hold: 0, effect: 'none', text: '' };
+    const rest = { subtitles: true, subtitles_y: null, hook: true, hook_y: null, sound: '' };
+    const first = { ...part, ...rest, zoom: { part: 'game', x: 0.2, y: 0.5, factor: 2 } };
+    const second = { ...part, ...rest, start: 4, end: 8, zoom: null };
+    const plan = { hook: 'ALT', caption: '', bleep: [], segments: [first, second] };
+    const calls: unknown[] = [];
+    commands.set('clips_list', () => [
+      clip(1, { ai_file: 'D:/out/7/ki_schnitt/01_a.mp4', ai_plan: true }),
+    ]);
+    commands.set('clip_ai_plan', () => structuredClone(plan));
+    commands.set('jobs_ai_change', (args) => {
+      calls.push(args);
+      return { state: { state: 'idle' }, pending: [] };
+    });
+    const user = userEvent.setup();
+    render(App);
+    await user.click(await screen.findByRole('button', { name: 'Edit “Clip title 1”' }));
+    const send = screen.getByRole('button', { name: 'Send to the AI' });
+    expect(send).toBeDisabled();
+    await user.type(screen.getByLabelText('Change the AI edit'), ' no zoom ');
+    await user.click(send);
+    expect(calls).toEqual([{ vodId: '7', index: 1, wish: 'no zoom' }]);
+
+    await user.click(screen.getByText(/Change it by hand/));
+    const one = within(await screen.findByRole('group', { name: 'Part 1' }));
+    const renderButton = screen.getByRole('button', { name: 'Render without AI' });
+    expect(renderButton).toBeDisabled();
+    await user.selectOptions(one.getByLabelText('Effect'), 'bw');
+    await user.click(one.getByLabelText('Show subtitles'));
+    await user.type(one.getByLabelText('Hook height (%)'), '25');
+    await user.clear(one.getByLabelText('Zoom'));
+    await user.tab();
+    await user.click(screen.getByRole('button', { name: 'Remove part 2' }));
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    await user.click(screen.getByRole('button', { name: 'Keep editing' }));
+    await user.click(renderButton);
+    const changed = { ...first, effect: 'bw', subtitles: false, hook_y: 0.25, zoom: null };
+    expect(calls[1]).toEqual({ vodId: '7', index: 1, plan: { ...plan, segments: [changed] } });
+    expect(await screen.findByText(/^Queued. The new version/)).toBeInTheDocument();
+    expect(renderButton).toBeDisabled();
+
+    // A wish that is done changed the plan: the old one must not be left to render
+    plan.hook = 'NEU';
+    emit('jobs://events', [{ type: 'clip_done', index: 1, title: 'Clip title 1' }]);
+    await waitFor(() => expect(screen.getByDisplayValue('NEU')).toBeInTheDocument());
+    expect(screen.getByRole('button', { name: 'Remove part 2' })).toBeInTheDocument();
+  });
+
   it('shows TikTok numbers of posted clips and sorts by views (#325)', async () => {
     const numbers = (file: string, views: number) => ({
       file: `D:/out/7/${file}_a.mp4`,
