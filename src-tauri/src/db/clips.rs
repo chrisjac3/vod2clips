@@ -174,6 +174,18 @@ impl Db {
         Ok(())
     }
 
+    /// Change a clip's caption (#478).
+    ///
+    /// # Errors
+    /// SQLite errors.
+    pub fn set_clip_caption(&self, vod_id: &str, index: u32, caption: &str) -> Result<()> {
+        self.conn.execute(
+            "UPDATE clips SET caption = ?3 WHERE vod_id = ?1 AND idx = ?2",
+            params![vod_id, index, caption],
+        )?;
+        Ok(())
+    }
+
     /// Mark a clip as posted or not posted by hand (#477).
     ///
     /// # Errors

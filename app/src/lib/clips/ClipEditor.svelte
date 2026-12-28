@@ -3,7 +3,7 @@
   // window (#297) and stays modal, so leaving with edits that were not rendered asks first.
   import { convertFileSrc } from '@tauri-apps/api/core';
   import { Sparkles, X } from '@lucide/svelte';
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
 
   import { clipsApi, errorText, vodsApi, type ClipItem, type Editor } from '../api';
   import { t } from '../i18n/index.svelte';
@@ -17,12 +17,15 @@
     clip,
     editors,
     onclose,
+    oncaption,
   }: {
     /** Replaced by the gallery when the clip was rendered again. */
     clip: ClipItem;
     /** Installed video editors (#129); the others get no button. */
     editors: Editor[];
     onclose: () => void;
+    /** The caption was changed and saved (#478). */
+    oncaption: (caption: string) => void;
   } = $props();
 
   type Version = 'music' | 'clean' | 'ai';
@@ -69,7 +72,10 @@
   const clock = (s: number) =>
     `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
-  function requestClose() {
+  async function requestClose() {
+    // Esc leaves the field without its `change` event
+    saving = saveCaption();
+    if (!(await saving)) return;
     if (!dirty && !aiDirty) {
       dialog.close();
     } else if (!asking) {
@@ -88,7 +94,7 @@
     // Handled here: the browser would close the dialog on a second Esc without asking.
     event.preventDefault();
     if (asking) keepEditing();
-    else requestClose();
+    else void requestClose();
   }
 
   async function attempt(action: () => Promise<unknown>, done = '') {
@@ -121,8 +127,31 @@
       }
     }, t('clips.ai.queued'));
 
+  // A caption is no part of the video: it is saved on its own, without rendering (#478)
+  let caption = $state(untrack(() => clip.caption));
+  /** The last save, for whoever must not overtake it. */
+  let saving: Promise<boolean> = Promise.resolve(true);
+  /** What was saved last. */
+  let savedCaption = untrack(() => clip.caption);
+  $effect(() => {
+    // Rendered again meanwhile, e.g. an AI edit with a caption of its own
+    if (clip.caption !== savedCaption) caption = savedCaption = clip.caption;
+  });
+  async function saveCaption(): Promise<boolean> {
+    const text = caption.trim();
+    if (text === savedCaption) return true;
+    let saved = false;
+    await attempt(async () => {
+      await clipsApi.setCaption(clip.vod_id, clip.index, text);
+      saved = true;
+      savedCaption = text;
+      oncaption(text);
+    }, t('clips.caption_saved'));
+    return saved;
+  }
+
   const copyCaption = () =>
-    attempt(() => navigator.clipboard.writeText(clip.caption), t('clips.copied'));
+    attempt(() => navigator.clipboard.writeText(caption), t('clips.copied'));
   const reveal = (path: string) => attempt(() => clipsApi.reveal(path));
   const openIn = (editor: Editor, dir: string) =>
     attempt(() => clipsApi.openIn(editor, dir, clip.vod_id), t(`clips.opened.${editor}`));
@@ -211,8 +240,16 @@
           <dl class="text-sm">
             <dt class="text-fg-muted text-xs">{t('clips.hook')}</dt>
             <dd class="text-fg mb-2">{clip.hook || '—'}</dd>
-            <dt class="text-fg-muted text-xs">{t('clips.caption')}</dt>
-            <dd class="text-fg mb-2 whitespace-pre-wrap">{clip.caption || '—'}</dd>
+            <dt id="clip-caption" class="text-fg-muted text-xs">{t('clips.caption')}</dt>
+            <dd class="mb-2">
+              <textarea
+                class="input mt-1 w-full"
+                rows="3"
+                maxlength="2200"
+                aria-labelledby="clip-caption"
+                bind:value={caption}
+                onchange={() => (saving = saveCaption())}></textarea>
+            </dd>
             {#if clip.source !== 'vod'}
               <dt class="text-fg-muted text-xs">{t('clips.length')}</dt>
               <dd class="text-fg tabular-nums">{seconds} s</dd>
@@ -225,7 +262,7 @@
             <button type="button" class="btn-secondary" onclick={copyCaption}>
               {t('clips.copy_caption')}
             </button>
-            <TikTokSend file={playing} caption={clip.caption} />
+            <TikTokSend file={playing} {caption} />
             {#if playing}
               <button type="button" class="btn-secondary" onclick={() => reveal(playing)}>
                 {t('clips.reveal')}
@@ -278,7 +315,7 @@
     <div class="min-h-0 flex-1">
       {#if clip.source === 'vod' || clip.source === 'twitch_clip'}
         {#key clip.created_at}
-          <EditorWorkspace {clip} bind:dirty {details} />
+          <EditorWorkspace {clip} bind:dirty {details} captionSaved={() => saving} />
         {/key}
       {:else}
         <div class="mx-auto h-full max-w-5xl overflow-y-auto p-5">

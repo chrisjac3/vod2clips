@@ -485,6 +485,9 @@ export const clipsApi = {
     invoke<JobsSnapshot>('jobs_ai_change', { vodId, index, ...change }),
   /** Delete clips for good: videos, Resolve package and gallery row (#329); returns how many. */
   delete: (clips: { vod_id: string; index: number }[]) => invoke<number>('clips_delete', { clips }),
+  /** Change a clip's caption without rendering it again (#478). */
+  setCaption: (vodId: string, index: number, caption: string) =>
+    invoke('clip_set_caption', { vodId, index, caption }),
   /** Mark clips as posted or not posted by hand (#477). */
   setPosted: (clips: { vod_id: string; index: number }[], posted: boolean) =>
     invoke('clips_set_posted', { clips, posted }),

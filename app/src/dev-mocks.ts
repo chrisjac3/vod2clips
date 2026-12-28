@@ -692,6 +692,12 @@ export function installDevMocks() {
         return null;
       case 'clips_delete':
         return (args as { clips: unknown[] }).clips.length;
+      case 'clip_set_caption': {
+        const { vodId, index, caption } = args as { vodId: string; index: number; caption: string };
+        const clip = clips.find((c) => c.vod_id === vodId && c.index === index);
+        if (clip) clip.caption = caption;
+        return null;
+      }
       case 'clips_set_posted': {
         const { clips: set, posted } = args as {
           clips: { vod_id: string; index: number }[];

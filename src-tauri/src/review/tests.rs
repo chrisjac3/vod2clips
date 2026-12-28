@@ -140,6 +140,23 @@ fn invalid_edits_are_refused_and_nothing_is_written() {
 }
 
 #[test]
+fn a_caption_from_the_gallery_changes_nothing_else() {
+    let dir = vod_dir();
+    let before = stored(dir.path());
+    let time = |k: &str| before[0][k].as_f64().unwrap();
+    let range = [time("start"), time("end")];
+    set_caption(dir.path(), 1, range, "Neu #clip").unwrap();
+    let mut expected = before.clone();
+    expected[0]["caption"] = json!("Neu #clip");
+    assert_eq!(stored(dir.path()), expected);
+    // Selected again: another passage has this number now
+    set_caption(dir.path(), 1, [range[1] + 1.0, range[1] + 9.0], "x").unwrap();
+    set_caption(dir.path(), 99, range, "x").unwrap();
+    assert_eq!(stored(dir.path()), expected);
+    set_caption(&dir.path().join("none"), 1, range, "x").unwrap();
+}
+
+#[test]
 fn a_vod_without_selection_or_transcript() {
     let dir = tempfile::tempdir().unwrap();
     assert!(load(dir.path()).unwrap_err().contains("selection.json"));

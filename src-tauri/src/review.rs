@@ -245,7 +245,38 @@ pub fn save(dir: &Path, clips: &[ReviewClip]) -> Result<(), String> {
         };
         apply(obj, c, &words);
     }
-    let text = serde_json::to_string_pretty(&stored).map_err(|e| e.to_string())?;
+    write_selection(dir, &stored)
+}
+
+/// Change only the caption of clip `number` (from 1), so that rendering it again keeps the one from
+/// the gallery (#478). Nothing happens without a selection, or when that number now holds another
+/// passage than `start` to `end`.
+///
+/// # Errors
+/// If the selection cannot be read or written.
+pub fn set_caption(
+    dir: &Path,
+    number: usize,
+    [start, end]: [f64; 2],
+    caption: &str,
+) -> Result<(), String> {
+    if !dir.join("selection.json").is_file() {
+        return Ok(());
+    }
+    let mut stored = selection(dir)?;
+    let Some(Value::Object(clip)) = number.checked_sub(1).and_then(|i| stored.get_mut(i)) else {
+        return Ok(());
+    };
+    let time = |k: &str| clip.get(k).and_then(Value::as_f64).unwrap_or_default();
+    if time("end") <= start || time("start") >= end {
+        return Ok(());
+    }
+    clip.insert("caption".into(), json!(caption));
+    write_selection(dir, &stored)
+}
+
+fn write_selection(dir: &Path, stored: &[Value]) -> Result<(), String> {
+    let text = serde_json::to_string_pretty(stored).map_err(|e| e.to_string())?;
     let file = dir.join("selection.json");
     let tmp = dir.join("selection.json.tmp");
     std::fs::write(&tmp, text).map_err(|e| format!("{}: {e}", tmp.display()))?;

@@ -175,6 +175,31 @@ pub struct ClipRef {
     index: u32,
 }
 
+/// Change a clip's caption without rendering it (#478): in the gallery and in the selection, which
+/// the next render of the clip takes it from.
+#[tauri::command]
+pub async fn clip_set_caption(
+    state: tauri::State<'_, DbState>,
+    vod_id: String,
+    index: u32,
+    caption: String,
+) -> Result<(), String> {
+    let caption = caption.trim();
+    let clips = state.with_app(|db| db.clips().map_err(|e| format!("database: {e}")))?;
+    let clip = clips
+        .iter()
+        .find(|c| c.vod_id == vod_id && c.index == index)
+        .ok_or("this clip is no longer in the gallery")?;
+    if clip.source() != ClipSource::OwnVideo {
+        let dir = super::review::vod_dir(&vod_id)?;
+        crate::review::set_caption(&dir, index as usize, [clip.start, clip.end], caption)?;
+    }
+    state.with_app(|db| {
+        db.set_clip_caption(&vod_id, index, caption)
+            .map_err(|e| format!("database: {e}"))
+    })
+}
+
 /// Mark clips as posted or not posted by hand (#477).
 #[tauri::command]
 pub async fn clips_set_posted(
