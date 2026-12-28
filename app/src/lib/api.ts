@@ -533,6 +533,16 @@ export type StillRequest = {
   words: ReviewWord[];
 };
 
+export const DISCARD_REASONS = [
+  'boring',
+  'no_context',
+  'no_payoff',
+  'too_long',
+  'too_short',
+  'unwanted',
+] as const;
+export type DiscardReason = (typeof DISCARD_REASONS)[number];
+
 /** One selected clip in the review before rendering (#33); times in seconds of the VOD. */
 export type ReviewClip = {
   start: number;
@@ -560,6 +570,8 @@ export type ReviewClip = {
   source_seconds?: number | null;
   /** Discarded in the review (#169): kept in the selection, not rendered. */
   discarded?: boolean;
+  /** Why, if the user said so (#475). */
+  discard_reason?: DiscardReason | null;
   /** The app discarded it: the moment was already made from a Twitch clip (#328). False once taken
    * back; missing or null: not looked at. */
   duplicate?: boolean | null;

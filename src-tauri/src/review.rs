@@ -102,6 +102,19 @@ pub struct PlanSegment {
     pub params: PlanParams,
 }
 
+/// Why the user discarded a suggestion (#475); the core puts it into words (`learned.py`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DiscardReason {
+    Boring,
+    NoContext,
+    NoPayoff,
+    TooLong,
+    TooShort,
+    /// The moment itself is fine, but the user does not want to post it.
+    Unwanted,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[allow(clippy::struct_excessive_bools)] // independent fields of the stored clip
 pub struct ReviewClip {
@@ -141,6 +154,12 @@ pub struct ReviewClip {
     /// Not rendered (#169): kept in the selection so it can be taken back.
     #[serde(default)]
     pub discarded: bool,
+    /// Why, if the user said so (#475).
+    #[serde(default)]
+    pub discard_reason: Option<DiscardReason>,
+    /// Start and end as they were suggested, once the user changed them (#475); read only.
+    #[serde(default)]
+    pub suggested: Option<[f64; 2]>,
     /// The app discarded it because the user already made the moment from a Twitch clip (#328);
     /// `false` once the user took it back, so it is not discarded again. `None`: not looked at.
     #[serde(default)]
@@ -356,6 +375,13 @@ fn apply(obj: &mut Map<String, Value>, c: &ReviewClip, transcript: &[Word]) {
         // Planned for the old range
         obj.remove("cut_seconds");
         obj.remove("pause_cuts");
+        // The first change shows what the suggestion got wrong (#475)
+        if obj.get("times_by_user").is_none()
+            && let (Some(start), Some(end)) = (obj.get("start"), obj.get("end"))
+        {
+            let suggested = json!([start, end]);
+            obj.insert("suggested".into(), suggested);
+        }
         // Set by hand: the core keeps the length, even above clip_max_seconds (#227)
         obj.insert("times_by_user".into(), Value::Bool(true));
     }
@@ -420,6 +446,10 @@ fn apply(obj: &mut Map<String, Value>, c: &ReviewClip, transcript: &[Word]) {
     } else {
         obj.remove("discarded");
     }
+    match c.discard_reason {
+        Some(why) if c.discarded => obj.insert("discard_reason".into(), json!(why)),
+        _ => obj.remove("discard_reason"),
+    };
     if let Some(duplicate) = c.duplicate {
         obj.insert("duplicate".into(), Value::Bool(duplicate));
     } else {
@@ -485,6 +515,12 @@ fn from_json(c: &Value, transcript: &[Word]) -> Result<ReviewClip, String> {
         words: own.unwrap_or_else(|| words_in(transcript, start, end)),
         cut_seconds: num("cut_seconds"),
         discarded: c.get("discarded").and_then(Value::as_bool) == Some(true),
+        discard_reason: c
+            .get("discard_reason")
+            .and_then(|r| serde_json::from_value(r.clone()).ok()),
+        suggested: c
+            .get("suggested")
+            .and_then(|r| serde_json::from_value(r.clone()).ok()),
         duplicate: c.get("duplicate").and_then(Value::as_bool),
         hook_y: int("hook_y"),
         hook_start: num("hook_start"),

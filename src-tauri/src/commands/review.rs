@@ -41,7 +41,11 @@ pub async fn review_save(vod_id: String, clips: Vec<ReviewClip>) -> Result<(), S
         // Only highlights of a VOD teach the selection; Twitch clips were picked by hand.
         if twitch_clip_slug(&vod_id).is_none() {
             let now = chrono::Utc::now().timestamp_millis();
-            if let Err(e) = learned::record(&root, &vod_id, &clips, now) {
+            // As they were stored: with the suggested times (#475)
+            let kept = review::load(&dir).and_then(|clips| {
+                learned::record(&root, &vod_id, &clips, now).map_err(|e| e.to_string())
+            });
+            if let Err(e) = kept {
                 tracing::warn!("could not keep the review decisions: {e}");
             }
         }

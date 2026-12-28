@@ -1,7 +1,8 @@
 """Earlier review decisions in the selection prompt (#324).
 
 The app passes ``learned``: suggestions the user kept or discarded in earlier reviews, oldest
-first. The newest of each kind go into the prompt as examples, once there are enough of them.
+first. The newest of each kind go into the prompt as examples, once there are enough of them, with the
+reason for discarding one and the times the user changed (#475).
 """
 
 MIN_DECISIONS = 10
@@ -16,6 +17,20 @@ PROMPT_TEXT = {
         "kept": "Behalten (im Schnitt {avg} s):",
         "dropped": "Verworfen (im Schnitt {avg} s):",
         "item": '- "{title}" / Overlay "{hook}", {seconds} s',
+        "why": ", Grund: {}",
+        "moved": ", Nutzer hat {} verschoben",
+        "start": "den Start um {:+.0f} s",
+        "end": "das Ende um {:+.0f} s",
+        "and": " und ",
+        "times": "Wo der Nutzer die Zeiten geaendert hat, waehle Start und Ende gleich so.",
+        "reasons": {
+            "boring": "langweilig",
+            "no_context": "ohne Vorwissen nicht verstaendlich",
+            "no_payoff": "keine Pointe",
+            "too_long": "zu lang",
+            "too_short": "zu kurz",
+            "unwanted": "will der Nutzer nicht posten",
+        },
     },
     "en": {
         "head": "\n## Earlier decisions\n"
@@ -25,8 +40,32 @@ PROMPT_TEXT = {
         "kept": "Kept (on average {avg} s):",
         "dropped": "Discarded (on average {avg} s):",
         "item": '- "{title}" / overlay "{hook}", {seconds} s',
+        "why": ", reason: {}",
+        "moved": ", the user moved {}",
+        "start": "the start by {:+.0f} s",
+        "end": "the end by {:+.0f} s",
+        "and": " and ",
+        "times": "Where the user changed the times, choose start and end like that right away.",
+        "reasons": {
+            "boring": "boring",
+            "no_context": "not clear without knowing what came before",
+            "no_payoff": "no punchline",
+            "too_long": "too long",
+            "too_short": "too short",
+            "unwanted": "the user does not want to post it",
+        },
     },
 }
+
+
+def _item(d: dict, t: dict) -> str:
+    line = t["item"].format(title=d["title"], hook=d["hook"], seconds=round(d["seconds"]))
+    if d.get("reason") in t["reasons"]:
+        line += t["why"].format(t["reasons"][d["reason"]])
+    moves = zip(("start", "end"), d.get("moved") or (), strict=False)
+    if moved := [t[side].format(by) for side, by in moves if abs(by) >= 1]:
+        line += t["moved"].format(t["and"].join(moved))
+    return line
 
 
 def prompt_lines(cfg: dict, lang: str) -> list[str]:
@@ -42,6 +81,8 @@ def prompt_lines(cfg: dict, lang: str) -> list[str]:
             continue
         avg = round(sum(d["seconds"] for d in group) / len(group))
         lines.append(t[label].format(avg=avg))
-        for d in group[-PER_KIND:]:
-            lines.append(t["item"].format(title=d["title"], hook=d["hook"], seconds=round(d["seconds"])))
+        newest = group[-PER_KIND:]
+        lines += [_item(d, t) for d in newest]
+        if any(d.get("moved") for d in newest):
+            lines.append(t["times"])
     return lines

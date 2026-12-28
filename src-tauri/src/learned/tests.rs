@@ -75,3 +75,32 @@ fn a_damaged_file_counts_as_no_decisions() {
     std::fs::write(dir.path().join(FILE), "not json").unwrap();
     assert_eq!(load(dir.path()), []);
 }
+
+#[test]
+fn reasons_and_moved_times_are_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut clips = [
+        clip("moved", 104.0, 150.0, false),
+        clip("tuned", 200.4, 230.0, false),
+        clip("dropped", 304.0, 330.0, true),
+        clip("back", 400.0, 430.0, false),
+    ];
+    clips[0].suggested = Some([100.0, 150.2]);
+    clips[1].suggested = Some([200.0, 230.0]);
+    clips[2].suggested = Some([300.0, 330.0]);
+    clips[2].discard_reason = Some(DiscardReason::NoContext);
+    clips[3].discard_reason = Some(DiscardReason::Boring); // taken back
+    record(dir.path(), "1", &clips, 1).unwrap();
+    let all = load(dir.path());
+    let seen: Vec<_> = all.iter().map(|d| (d.moved, d.reason)).collect();
+    let no_context = Some(DiscardReason::NoContext);
+    let expected = [
+        (Some([4.0, -0.2]), None),
+        (None, None),
+        (None, no_context),
+        (None, None),
+    ];
+    assert_eq!(seen, expected);
+    let raw = std::fs::read_to_string(dir.path().join(FILE)).unwrap();
+    assert!(raw.contains(r#""reason": "no_context""#));
+}
