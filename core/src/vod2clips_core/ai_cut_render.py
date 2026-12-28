@@ -15,6 +15,8 @@ from .util import ffmpeg, log, run
 
 FPS = 60
 WORKERS = 2
+APART = 190  # pixels between the centres of hook, subtitles and extra text once the AI moved one
+TEXT_PLACES = (render.TEXT_Y, 1150, 1400, 500, 250)
 SHARE_OF_SHOTS = 60  # percent of the progress; the last pass takes the rest
 
 
@@ -102,14 +104,45 @@ def shots(plan: dict, auto: Sequence[dict], cfg: dict, size: tuple[int, int]) ->
     return out
 
 
-def timeline(plan: dict, shot_list: Sequence[dict]) -> tuple[list[dict], list[dict], list[dict]]:
-    """Subtitle words, texts and sound effects in seconds of the output."""
-    words, texts, sounds = [], [], []
+def places(seg: dict, layouts: Sequence[str], clip: dict, cfg: dict) -> tuple[int | None, int | None, int]:
+    """Centres of hook, subtitles and extra text in one segment, in pixels; ``None``: the usual place.
+
+    What the AI moved must not land on something else: then the subtitles give way, then the text.
+    """
+    hook = round(seg["hook_y"] * H) if seg["hook_y"] is not None else None
+    subs = round(seg["subtitles_y"] * H) if seg["subtitles_y"] is not None else None
+    if hook is None and subs is None:
+        return None, None, render.TEXT_Y
+    fixed = hook or render.hook_y(clip)
+    hooks = [fixed] if fixed else [render.seam_y(name, cfg) for name in layouts]
+    if not seg["hook"]:
+        hooks = []
+    at = subs or render.subtitle_y(clip, cfg)
+    if seg["subtitles"] and any(abs(at - y) < APART for y in hooks):
+        below, above = max(hooks) + APART, min(hooks) - APART
+        at = subs = below if below <= ai_cut.HIGHEST_Y * H else above
+    taken = [*hooks, *([at] if seg["subtitles"] else [])]
+    free = [y for y in TEXT_PLACES if all(abs(y - other) >= APART for other in taken)]
+    return hook, subs, free[0] if free else render.TEXT_Y
+
+
+def timeline(
+    plan: dict, shot_list: Sequence[dict], clip: dict, cfg: dict
+) -> tuple[list[dict], list[dict], list[dict], list[dict]]:
+    """Subtitle words, texts, sound effects and the times of the hook in seconds of the output."""
+    words, texts, sounds, hooks = [], [], [], []
     for n, seg in enumerate(plan["segments"]):
         own = [s for s in shot_list if s["segment"] == n]
         start, end = own[0]["at"] / FPS, (own[-1]["at"] + own[-1]["frames"]) / FPS
+        hook_y, subtitles_y, text_y = places(seg, [s["layout"] for s in own], clip, cfg)
+        if seg["hook"]:
+            # Half a frame short: two places would both show in the frame at the cut
+            if hooks and hooks[-1]["y"] == hook_y and start - hooks[-1]["end"] < 1 / FPS:
+                hooks[-1]["end"] = end - 0.5 / FPS
+            else:
+                hooks.append({"start": start, "end": end - 0.5 / FPS, "y": hook_y})
         if seg["text"]:
-            texts.append({"start": start, "end": end, "text": seg["text"]})
+            texts.append({"start": start, "end": end, "text": seg["text"], "y": text_y})
         if seg["sound"]:
             sounds.append({"file": seg["sound"], "at": round(start, 2)})
         if not seg["subtitles"]:
@@ -122,8 +155,9 @@ def timeline(plan: dict, shot_list: Sequence[dict]) -> tuple[list[dict], list[di
             text = w["word"].strip()
             if k in plan["bleep"]:
                 text = text[:1] + "***"
-            words.append({"start": round(a, 3), "end": round(b, 3), "word": text})
-    return words, texts, sounds
+            place = {} if subtitles_y is None else {"y": subtitles_y}
+            words.append({"start": round(a, 3), "end": round(b, 3), "word": text, **place})
+    return words, texts, sounds, hooks
 
 
 EFFECT = {
@@ -214,7 +248,7 @@ def _render(
     base = work / "ai_base.mkv"
     _join(files, base)
 
-    words, texts, sounds = timeline(plan, shot_list)
+    words, texts, sounds, hooks = timeline(plan, shot_list, clip, cfg)
     last = shot_list[-1]
     paths = assets.sfx()
     own = {k: v for k, v in clip.items() if k not in ("segments", "removed", "hook_start", "hook_end")}
@@ -223,6 +257,7 @@ def _render(
         "start": 0.0,
         "end": (last["at"] + last["frames"]) / FPS,
         "overlay": plan["hook"] or clip.get("overlay", ""),
+        "hook_spans": hooks,
         "texts": texts,
         "sfx_paths": [{**s, "path": str(paths[s["file"]])} for s in sounds],
     }

@@ -11,7 +11,8 @@ import tempfile
 from collections.abc import Sequence
 from pathlib import Path
 
-from . import analyze, assets, highlights, references
+from . import analyze, assets, highlights, references, render
+from .geometry import H
 from .util import ffmpeg, log, run
 
 FOLDER = "ki_schnitt"
@@ -22,6 +23,7 @@ EFFECTS = ("none", "bw", "shake")
 MAX_SEGMENTS = 40
 MIN_SEGMENT = 0.3
 MIN_LENGTH = 3.0
+LOWEST_Y, HIGHEST_Y = 0.1, 0.8  # centre of hook and subtitles; TikTok's own texts sit below
 MAX_CHAT = 60
 MAX_FRAMES = 60
 FRAMES_PER_SHEET = 20
@@ -34,6 +36,11 @@ INSTRUCTION = {
 }
 TEXT = {
     "de": {
+        "frame": '\n## Das Hochformat\nHoehen von 0 (oben) bis 1 (unten). In "split" fuellt die Facecam 0 '
+        "bis {seam:.2f} und die Mitte des Spielbilds den Rest: Hoehe h im Spielbild liegt bei "
+        '{seam:.2f} + {rest:.2f} * h. In "game" sind die Hoehen dieselben wie im Spielbild. In "cam" '
+        "fuellt das Gesicht etwa 0.25 bis 0.65.\n"
+        "Ohne eigene Angabe steht der Hook bei etwa {hook:.2f} und die Mitte der Untertitel bei {sub:.2f}.\n",
         "clip": "\n## Der Clip\nLaenge: {:.1f} s. Bisheriger Hook: {}\n",
         "frames": "Bilder: {} Stueck, zeilenweise von links nach rechts, alle {:g} s eines. Die Zeit in "
         "Sekunden steht oben links in jedem Bild.\n",
@@ -47,6 +54,12 @@ TEXT = {
         "clip_image": "Bilder des Clips, Teil {}:",
     },
     "en": {
+        "frame": '\n## The vertical frame\nHeights go from 0 (top) to 1 (bottom). In "split" the camera '
+        "fills 0 to {seam:.2f} and the middle of the game picture the rest: height h in the game picture is "
+        'at {seam:.2f} + {rest:.2f} * h. In "game" the heights are the same as in the game picture. In '
+        '"cam" the face fills about 0.25 to 0.65.\n'
+        "Without a height of your own, the hook sits at about {hook:.2f} and the middle of the subtitles "
+        "at {sub:.2f}.\n",
         "clip": "\n## The clip\nLength: {:.1f} s. Hook so far: {}\n",
         "frames": "Pictures: {} of them, row by row from left to right, one every {:g} s. The time in "
         "seconds is at the top left of each picture.\n",
@@ -132,6 +145,9 @@ def build_prompt(
     length = clip["end"] - clip["start"]
     template = (highlights.PROMPTS / f"ai_cut.{lang}.md").read_text(encoding="utf-8")
     parts = [template, *(line + "\n" for line in references.prompt_lines(cfg, lang))]
+    seam = render.seam_y("split", cfg) / H
+    places = {"hook": (render.hook_y(clip) or seam * H) / H, "sub": render.subtitle_y(clip, cfg) / H}
+    parts.append(t["frame"].format(seam=seam, rest=1 - seam, **places))
     parts.append(t["clip"].format(length, clip.get("overlay") or "-"))
     parts.append(t["frames"].format(math.ceil(length / step), step) if step else t["no_frames"])
     lines = [
@@ -151,6 +167,12 @@ def _number(value, low: float, high: float, default: float) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
         return default
     return min(max(float(value), low), high)
+
+
+def _height(value) -> float | None:
+    """A height in the frame the AI chose; ``None`` keeps the usual place."""
+    y = _number(value, LOWEST_Y, HIGHEST_Y, -1)
+    return None if y < 0 else y
 
 
 def _line(value, limit: int) -> str:
@@ -209,6 +231,9 @@ def parse(raw: list, length: float, words: Sequence[dict], sounds: Sequence[str]
                 "hold": hold,
                 "effect": s["effect"] if s.get("effect") in EFFECTS else "none",
                 "subtitles": s.get("subtitles") is not False,
+                "subtitles_y": _height(s.get("subtitles_y")),
+                "hook": s.get("hook") is not False,
+                "hook_y": _height(s.get("hook_y")),
                 "text": _line(s.get("text"), 40),
                 "sound": s["sound"] if s.get("sound") in sounds else "",
                 "zoom": {

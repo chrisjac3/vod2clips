@@ -116,13 +116,57 @@ def test_words_texts_and_sounds_follow_the_edit(cfg):
     plan["words"] = WORDS
     shots = ai_cut_render.shots(plan, SPLIT, cfg, SIZE)
     assert [(s["at"], s["frames"]) for s in shots] == [(0, 120), (120, 180)]
-    words, texts, sounds = ai_cut_render.timeline(plan, shots)
+    words, texts, sounds, hooks = ai_cut_render.timeline(plan, shots, {}, cfg)
     assert words == [
         {"start": 2.5, "end": 2.7, "word": "Hallo"},
         {"start": 3.0, "end": 3.25, "word": "M***"},
     ]
-    assert texts == [{"start": 2.0, "end": 5.0, "text": "Oh nein"}]
+    assert texts == [{"start": 2.0, "end": 5.0, "text": "Oh nein", "y": render.TEXT_Y}]
+    assert [(h["start"], h["y"]) for h in hooks] == [(0.0, None)]
     assert sounds == [{"file": "boom.mp3", "at": 2.0}]
+
+
+def test_the_ai_moves_and_hides_hook_and_subtitles(cfg, tmp_paths):
+    plan = parse(
+        {"start": 0, "end": 1.8, "hook_y": 0.2, "subtitles_y": 0.7},
+        {"start": 1.8, "end": 4, "hook": False, "subtitles_y": 7},
+        {"start": 4, "end": 8, "hook_y": "x"},
+    )
+    plan["words"] = WORDS
+    shots = ai_cut_render.shots(plan, SPLIT, cfg, SIZE)
+    words, _, _, hooks = ai_cut_render.timeline(plan, shots, {}, cfg)
+    assert [w.get("y") for w in words] == [1344, 1536, None]
+    assert [(round(h["start"], 2), round(h["end"], 2), h["y"]) for h in hooks] == [
+        (0.0, 1.79, 384),
+        (4.0, 7.99, None),
+    ]
+    whole = [{"start": 0.0, "end": 8.0, "layout": "split", "params": {"ready": True}}]
+    clip = {"start": 0.0, "end": 8.0, "overlay": "Hi", "hook_spans": hooks}
+    ass = render.build_ass(words, clip, whole, cfg)
+    seam = render.seam_y("split", cfg)
+    assert [y for y in (384, 1344, 1536, seam) if f"\\pos(540,{y})" not in ass] == []
+    graph = render.build_video_filter(whole, cfg, 1, hook_segs=render.hook_segments(clip, whole))
+    assert "y=384-h/2:enable='between(t,0.000,1.792)'" in graph and graph.count("overlay=") == 2
+
+
+def test_moved_texts_do_not_land_on_each_other(cfg):
+    def place(**seg):
+        return ai_cut_render.places(parse({"start": 0, "end": 8, **seg})["segments"][0], ["split"], {}, cfg)
+
+    assert place() == (None, None, render.TEXT_Y)
+    for seg in ({"hook_y": 0.6}, {"hook_y": 0.8, "subtitles_y": 0.78}, {"subtitles_y": 0.45}):
+        hook, subs, text = place(**seg)
+        hook = hook or render.seam_y("split", cfg)
+        subs = subs or cfg["subtitles"]["y"]
+        spots = sorted([hook, subs, text])
+        assert min(b - a for a, b in zip(spots, spots[1:], strict=False)) >= ai_cut_render.APART, seg
+        assert 0.1 * 1920 <= subs <= 0.8 * 1920
+
+
+def test_a_hook_hidden_everywhere_is_not_drawn(cfg):
+    whole = [{"start": 0.0, "end": 8.0, "layout": "split", "params": {"ready": True}}]
+    hidden = render.hook_segments({"hook_spans": []}, whole)
+    assert "overlay=" not in render.build_video_filter(whole, cfg, 1, hook_segs=hidden)
 
 
 def test_extra_texts_cannot_hold_subtitle_commands(cfg, tmp_paths):
