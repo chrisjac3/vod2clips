@@ -20,7 +20,7 @@ def script(tmp_paths) -> Path:
     return tmp_paths.resolve_scripts / "VOD2Clips Import.lua"
 
 
-def _package(tmp_paths, name: str, words: list[dict] | None = None) -> Path:
+def _package(tmp_paths, name: str, words: list[dict] | None = None, **fields) -> Path:
     pkg = tmp_paths.output / "2026-12-10_1" / "resolve" / name
     pkg.mkdir(parents=True)
     data = {
@@ -36,6 +36,7 @@ def _package(tmp_paths, name: str, words: list[dict] | None = None) -> Path:
         "style": {"subs": {"font": "Impact", "size": 0.1, "y": 0.4}, "hook": {"font": "Impact"}},
         "subs": [{"start": 1.0, "end": 2.0, "text": "ÄH ]==] JA"}],
     }
+    data.update(fields)
     if words:
         data["subs"][0]["words"] = words
         data["style"]["highlight"] = [1.0, 0.5, 0.0]
@@ -77,6 +78,17 @@ def test_the_spoken_word_gets_a_keyframe_with_its_colour(tmp_paths, script, sand
     assert sorted(keys) == [0, 30]  # half a second at 60 fps
     colours = [(c[1], c[2], c[3], c.Value) for c in keys[30].Value.Array.values()]
     assert colours == [(2401, 8, 9, 1.0), (2402, 8, 9, 0.5), (2403, 8, 9, 0.0)]
+
+
+def test_cuts_leave_no_gap_on_the_timeline(tmp_paths, script):
+    """Resolve does not count ``endFrame`` itself: one frame less was a black frame at every cut."""
+    pkg = _package(tmp_paths, "01_a", pieces=[[0.0, 2.0], [3.0, 5.5], [6.0, 8.0]])
+    resolve_export.write_index(pkg.parent, "1", [pkg])
+    calls = _run(script)
+    video = [i for i in calls["items"].values() if i.trackIndex == 1]
+    assert [(i.startFrame, i.endFrame) for i in video] == [(0, 120), (180, 330), (360, 480)]
+    ends = [i.recordFrame + i.endFrame - i.startFrame for i in video]
+    assert [i.recordFrame for i in video] == [0, *ends[:-1]]
 
 
 def test_a_failing_highlight_keeps_the_subtitle(tmp_paths, script):

@@ -77,6 +77,8 @@ def test_titles_get_the_look_of_the_rendered_clip(tmp_paths, cfg):
 def test_piece_offsets_are_relative_and_keep_the_endcard():
     pieces = [(100.0, 104.5), (107.0, 112.0)]
     assert resolve_export.piece_offsets(pieces, 12.0) == [[0.0, 4.5], [7.0, 12.0]]
+    # The container's rounded length is no endcard
+    assert resolve_export.piece_offsets(pieces, 12.1) == [[0.0, 4.5], [7.0, 12.0]]
     assert resolve_export.piece_offsets(pieces, 15.0) == [[0.0, 4.5], [7.0, 12.0], [12.0, 15.0]]
 
 
