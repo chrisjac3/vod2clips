@@ -93,6 +93,13 @@ const whisper = (recommended: string): FieldType => ({
   about: 'settings.whisper',
 });
 
+const claudeModel: FieldType = {
+  type: 'select',
+  options: ['sonnet', 'opus', 'haiku'],
+  recommended: 'sonnet',
+  about: 'settings.claude',
+};
+
 // Every field names its key with the `p` helper: a Rust test reads them to check every key.
 const subtitlesOn = on('subtitles.enabled');
 const hookOn = on('title_overlay.enabled');
@@ -266,7 +273,7 @@ export const CATEGORIES: Category[] = [
         id: 'claude',
         fields: [
           p('ai.provider', select('claude', 'codex', 'local')),
-          when(p('claude_model', select('sonnet', 'opus', 'haiku')), oneOf(provider, 'claude')),
+          when(p('claude_model', claudeModel), oneOf(provider, 'claude')),
           when(p('ai.codex_model', text), oneOf(provider, 'codex')),
           when(p('ai.local_url', text), oneOf(provider, 'local')),
           when(p('ai.local_model', text), oneOf(provider, 'local')),

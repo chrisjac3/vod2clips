@@ -363,7 +363,7 @@ export const en = {
   'clips.ai.button': 'Edit with AI',
   'clips.ai.again': 'Edit with AI again',
   'clips.ai.hint':
-    'Makes an extra version in the style of your references; the clip stays as it is. For this, stills of the clip and of the references, the spoken words and the chat go to the AI chosen in the settings (stills only to Claude Code). This uses your quota there.',
+    'Makes an extra version in the style of your references; the clip stays as it is. For this, stills of the clip and of the references, the spoken words and the chat go to the AI chosen in the settings (stills only to Claude Code). This uses extra tokens of your quota there: about 25,000 per clip, on top of the clip selection.',
   'clips.ai.dirty': 'Render or discard your changes first.',
   'clips.ai.waiting': 'Available once the job for this clip is done.',
   'clips.ai.failed': 'The AI edit failed: {error}',
@@ -894,7 +894,15 @@ export const en = {
   'settings.pipeline.ai.local_model.help':
     'The name as the server lists it. It needs a context length of 32k tokens or more.',
   'settings.pipeline.claude_model': 'Claude model',
-  'settings.pipeline.claude_model.help': 'The model Claude Code uses to pick the clips.',
+  'settings.pipeline.claude_model.help':
+    'The model Claude Code uses to pick the clips and for the AI edit.',
+  'settings.claude.sonnet':
+    'sonnet: understands jokes and context well and goes easy on your quota. The right choice for most channels.',
+  'settings.claude.opus':
+    'opus: the most thorough, but slower, and it uses up your quota much faster. Worth a try if the selection often misses the point.',
+  'settings.claude.haiku':
+    'haiku: the fastest and the easiest on your quota, but it misses good moments more often.',
+  'settings.claude.custom': 'A model set by hand in the settings file. It is used as it is.',
   'settings.pipeline.claude_timeout_seconds': 'Time limit',
   'settings.pipeline.claude_timeout_seconds.help':
     'How long the selection may take before it is stopped.',
@@ -1473,7 +1481,7 @@ export const de: Messages = {
   'clips.ai.button': 'Von der KI schneiden lassen',
   'clips.ai.again': 'Noch einmal von der KI schneiden lassen',
   'clips.ai.hint':
-    'Erstellt eine zusätzliche Fassung im Stil deiner Referenzen, der Clip selbst bleibt unverändert. Dafür gehen Standbilder des Clips und der Referenzen, das Gesprochene und der Chat an die KI aus den Einstellungen (Standbilder nur an Claude Code). Das verbraucht dein Kontingent dort.',
+    'Erstellt eine zusätzliche Fassung im Stil deiner Referenzen, der Clip selbst bleibt unverändert. Dafür gehen Standbilder des Clips und der Referenzen, das Gesprochene und der Chat an die KI aus den Einstellungen (Standbilder nur an Claude Code). Das verbraucht zusätzliche Tokens deines Kontingents dort: etwa 25.000 je Clip, zusätzlich zur Clip-Auswahl.',
   'clips.ai.dirty': 'Rendere oder verwirf zuerst deine Änderungen.',
   'clips.ai.waiting': 'Möglich, sobald der Job für diesen Clip fertig ist.',
   'clips.ai.failed': 'Der KI-Schnitt ist fehlgeschlagen: {error}',
@@ -2019,7 +2027,16 @@ export const de: Messages = {
   'settings.pipeline.ai.local_model.help':
     'Der Name, wie ihn der Server nennt. Es braucht eine Kontextlänge von mindestens 32k Tokens.',
   'settings.pipeline.claude_model': 'Claude-Modell',
-  'settings.pipeline.claude_model.help': 'Das Modell, mit dem Claude Code die Clips auswählt.',
+  'settings.pipeline.claude_model.help':
+    'Das Modell, mit dem Claude Code die Clips auswählt und den KI-Schnitt macht.',
+  'settings.claude.sonnet':
+    'sonnet: versteht Witz und Zusammenhang gut und schont dein Kontingent. Für die meisten Kanäle die richtige Wahl.',
+  'settings.claude.opus':
+    'opus: am gründlichsten, aber langsamer, und es verbraucht dein Kontingent deutlich schneller. Einen Versuch wert, wenn die Auswahl oft danebenliegt.',
+  'settings.claude.haiku':
+    'haiku: am schnellsten und am sparsamsten, übersieht aber öfter gute Momente.',
+  'settings.claude.custom':
+    'Ein von Hand in der Einstellungsdatei gesetztes Modell. Es wird so verwendet.',
   'settings.pipeline.claude_timeout_seconds': 'Zeitlimit',
   'settings.pipeline.claude_timeout_seconds.help':
     'Wie lange die Auswahl dauern darf, bevor sie abgebrochen wird.',
