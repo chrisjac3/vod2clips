@@ -1222,7 +1222,11 @@ describe('clips gallery', () => {
     const user = userEvent.setup();
     const word = (t: number, w: string) => ({ start: t, end: t + 0.5, word: ` ${w}` });
     commands.set('settings_load', () => ({
-      config: { pipeline: { subtitles: { enabled: true, words_per_chunk: 2 } } },
+      config: {
+        pipeline: {
+          subtitles: { enabled: true, words_per_chunk: 2, highlight_color: '&H00D84FFF' },
+        },
+      },
     }));
     commands.set('review_load', () => [
       {
@@ -1237,9 +1241,18 @@ describe('clips gallery', () => {
     await user.click(await screen.findByRole('button', { name: 'Edit “Clip title 1”' }));
     const edit = screen.getByRole('region', { name: 'Edit and render again' });
     await within(edit).findByRole('tab', { name: 'Audio' });
-    expect(within(edit).getByRole('group', { name: 'Subtitle preview' })).toHaveTextContent(
-      /^HELLO CHAT$/,
-    );
+    const shown = within(edit).getByRole('group', { name: 'Subtitle preview' });
+    expect(shown).toHaveTextContent(/^HELLO CHAT$/);
+
+    // The word spoken at the playhead is highlighted, as in the render
+    const highlighted = () =>
+      [...shown.querySelectorAll<HTMLElement>('span > span')]
+        .filter((w) => w.style.color === 'rgb(255, 79, 216)')
+        .map((w) => w.textContent.trim());
+    expect(highlighted()).toEqual(['HELLO']);
+    within(edit).getByRole('slider', { name: 'Playhead' }).focus();
+    await user.keyboard('{Shift>}{ArrowRight}{/Shift}');
+    expect(highlighted()).toEqual(['CHAT']);
   });
 
   it('moves the time of a single word and renders the clip again (#131)', async () => {

@@ -19,6 +19,7 @@
     splitHeight,
     family,
     sample,
+    spoken = 1,
     label,
     offLabel,
     background = null,
@@ -30,8 +31,10 @@
     splitHeight: number;
     /** CSS family of the loaded font file, or null for the browser's fallback. */
     family: string | null;
-    /** Example words; as many as `words_per_chunk` are shown, the second highlighted. */
+    /** Example words; as many as `words_per_chunk` are shown. */
     sample: string;
+    /** Index of the highlighted word. */
+    spoken?: number | undefined;
     label: string;
     /** Shown on the preview while subtitles are off. */
     offLabel: string;
@@ -59,7 +62,7 @@
     const n = Math.max(1, Math.min(subtitles.words_per_chunk ?? 2, all.length));
     return all.slice(0, n).map((w) => (subtitles.uppercase === false ? w : w.toUpperCase()));
   });
-  const highlighted = $derived(Math.min(1, words.length - 1));
+  const highlighted = $derived(Math.min(spoken, words.length - 1));
   // libass sizes fonts by their full line height, CSS by the em box: about 0.8 of it.
   const fontPx = $derived((subtitles.size ?? 140) * scale * 0.8);
   const outlinePx = $derived((subtitles.outline ?? 0) * scale * 2);

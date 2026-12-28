@@ -9,6 +9,7 @@
     pipeline,
     hook,
     subtitle,
+    spoken,
     faded = false,
     hookY = $bindable(),
     subtitleY = $bindable(),
@@ -18,6 +19,8 @@
     hook: string;
     /** The words shown now; empty draws none. */
     subtitle: string;
+    /** Index of the word spoken now, which is highlighted. */
+    spoken?: number | undefined;
     /** The words are not spoken at the playhead, only shown to place them. */
     faded?: boolean;
     /** Centres moved by hand; null takes the settings. */
@@ -59,6 +62,7 @@
       {splitHeight}
       family={previewFonts.css(subtitleFont)}
       sample={subtitle}
+      {spoken}
       label={t('clips.edit.subtitle_preview')}
       offLabel=""
       background="transparent"

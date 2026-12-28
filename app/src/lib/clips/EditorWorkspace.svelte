@@ -389,6 +389,12 @@
       (c) => at >= (c[0]?.start ?? 0) && at < (c.at(-1)?.end ?? 0) + 0.15,
     );
   });
+  /** The word of that part the render highlights: until the next one starts. */
+  const spokenWord = $derived.by(() => {
+    if (!liveChunk) return undefined;
+    const at = toOutput(kept, playhead);
+    return liveChunk.reduce((n, w, i) => (w.start <= at ? i : n), 0);
+  });
   /** The length as rendered: the core cuts the pauses still open, too. */
   const cutLength = $derived(round1(duration(kept)));
   /** When someone speaks, for the ducking (#314). */
@@ -619,6 +625,7 @@
         {pipeline}
         hook={hookNow ? hook.trim() : ''}
         subtitle={wordsText(liveChunk ?? placedChunk)}
+        spoken={spokenWord}
         faded={!liveChunk}
         bind:hookY
         bind:subtitleY
