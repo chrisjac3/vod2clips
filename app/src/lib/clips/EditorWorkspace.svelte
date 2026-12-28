@@ -385,9 +385,10 @@
   const liveChunk = $derived.by(() => {
     if (playhead < start || playhead > end) return undefined;
     const at = toOutput(kept, playhead);
-    return subtitleChunks(inOutput, perChunk).find(
-      (c) => at >= (c[0]?.start ?? 0) && at < (c.at(-1)?.end ?? 0) + 0.15,
-    );
+    // A part stays a little after its last word, but only until the next one starts
+    return subtitleChunks(inOutput, perChunk)
+      .filter((c) => at >= (c[0]?.start ?? 0) && at < (c.at(-1)?.end ?? 0) + 0.15)
+      .at(-1);
   });
   /** The word of that part the render highlights: until the next one starts. */
   const spokenWord = $derived.by(() => {

@@ -1233,7 +1233,12 @@ describe('clips gallery', () => {
         start: 3725,
         end: 3755,
         hook: 'Hook 1',
-        words: [word(3725, 'hello'), word(3725.5, 'there'), word(3726, 'chat')],
+        words: [
+          word(3725, 'hello'),
+          word(3725.5, 'there'),
+          { ...word(3726, 'chat'), end: 3726.95 },
+          word(3726.95, 'now'),
+        ],
         removed: [[3725.5, 3726]],
       },
     ]);
@@ -1253,6 +1258,11 @@ describe('clips gallery', () => {
     within(edit).getByRole('slider', { name: 'Playhead' }).focus();
     await user.keyboard('{Shift>}{ArrowRight}{/Shift}');
     expect(highlighted()).toEqual(['CHAT']);
+
+    // The next part takes over as soon as it starts, though a part stays a little after its end
+    await user.keyboard('{Shift>}{ArrowRight}{/Shift}');
+    expect(shown).toHaveTextContent(/^NOW$/);
+    expect(highlighted()).toEqual(['NOW']);
   });
 
   it('moves the time of a single word and renders the clip again (#131)', async () => {
