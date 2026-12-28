@@ -472,6 +472,30 @@ def test_replacements_fix_the_cached_transcript(tmp_path, cfg, fake_pipeline):
     assert " five" in words and " w5" not in words and " w50" in words
 
 
+def _stored(tmp_path):
+    return json.loads((tmp_path / "data" / VOD / "transcript.json").read_text(encoding="utf-8"))
+
+
+def _shown(tmp_path):
+    return [w["word"] for s in _stored(tmp_path)["segments"] for w in s["words"]]
+
+
+def test_a_rule_that_contains_its_wrong_word_is_applied_once(tmp_path, config, fake_pipeline):
+    def run(*rules):
+        cfg = json.loads(config.read_text(encoding="utf-8"))
+        cfg["transcribe"] = {"replacements": list(rules)}
+        config.write_text(json.dumps(cfg), encoding="utf-8")
+        assert cli(["run", "--config", str(config), "--vod", VOD, "--json"]) == 0
+        return _shown(tmp_path)
+
+    assert " w5 Meier" in run("w5 = w5 Meier")
+    assert " w5 Meier" in run("w5 = w5 Meier"), "run 2 must not add another word (#497)"
+    # A rule changed or removed later starts from what was heard
+    words = run("w5 = five")
+    assert " five" in words and " w5 Meier" not in words
+    assert " w5" in run()
+
+
 def test_second_pass_transcribes_the_chosen_clips_once(tmp_path, cfg, fake_pipeline, monkeypatch):
     cfg = dict(
         cfg,
@@ -521,6 +545,11 @@ def test_second_pass_transcribes_the_chosen_clips_once(tmp_path, cfg, fake_pipel
     # The full render afterwards does not transcribe again
     assert cli(["run", "--config", str(f), "--vod", VOD, "--json"]) == 0
     assert loaded == [cfg["whisper_model"]]
+    # What was heard stays with the corrected words
+    assert [w["heard"] for s in _stored(tmp_path)["segments"] for w in s["words"] if "heard" in w] == [
+        " better",
+        " better",
+    ]
 
 
 def test_a_deleted_vod_is_rendered_again_from_a_section(config, fake_pipeline, capsys, monkeypatch):

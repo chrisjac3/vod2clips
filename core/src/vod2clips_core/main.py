@@ -94,9 +94,9 @@ def _second_pass(
     model = transcribe.load_model(cfg, cpu_model=big)[0]
     new = transcribe.transcribe_spans(model, samples, windows, cfg["language"], transcribe.hotwords(cfg))
     del model
-    new = transcribe.apply_replacements(new, transcribe.replacements(cfg))
-    segments = transcribe.merge_windows(tr["segments"], new, windows)
-    tr.update(segments=segments, refined=[list(w) for w in done + windows])
+    segments = transcribe.merge_windows(transcribe.heard(tr["segments"]), new, windows)
+    segments = transcribe.correct(segments, cfg)
+    tr.update(segments=segments, refined=[list(w) for w in done + windows], keeps_heard=True)
     write_json(tr_file, tr)
     em.stage("transcribe", "end")
     return segments
@@ -206,14 +206,15 @@ def process_vod(
         segments = transcribe.transcribe_spans(
             model, samples, spans, cfg["language"], transcribe.hotwords(cfg)
         )
-        tr = {"full": full, "spans": spans, "segments": segments, "model": model_name}
+        tr = {"full": full, "spans": spans, "segments": segments, "model": model_name, "keeps_heard": True}
         write_json(tr_file, tr)
         del model
         em.stage("transcribe", "end")
-    fixed = transcribe.apply_replacements(tr["segments"], transcribe.replacements(cfg))
+    stored = tr["segments"] if tr.get("keeps_heard") else transcribe.undo_repeated(tr["segments"], cfg)
+    fixed = transcribe.correct(stored, cfg)
     if fixed != tr["segments"]:
         # Stored, so the app's review shows the same words as Claude and the subtitles
-        tr = {**tr, "segments": fixed}
+        tr = {**tr, "segments": fixed, "keeps_heard": True}
         write_json(tr_file, tr)
     full, spans, segments = tr["full"], [tuple(s) for s in tr["spans"]], tr["segments"]
     words = [w for s in segments for w in s["words"]]
