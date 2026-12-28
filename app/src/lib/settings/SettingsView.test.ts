@@ -314,6 +314,57 @@ describe('settings view', () => {
     ).toBeInTheDocument();
   });
 
+  it('shakes a refused value once it is confirmed, not while typing (#525)', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    const shake = vi.spyOn(Element.prototype, 'animate');
+    const user = userEvent.setup();
+    validateProblems = (config) =>
+      (config as { pipeline: { clip_max_seconds: number } }).pipeline.clip_max_seconds <= 15
+        ? [{ path: 'pipeline.clip_max_seconds', message: 'too short' }]
+        : [];
+    try {
+      render(App);
+      await openCategory(user, 'Clips');
+      const longest = await screen.findByLabelText('Longest clip');
+      const shakes = () => shake.mock.contexts.filter((el) => el === longest).length;
+      await user.clear(longest);
+      await user.type(longest, '4.5'); // refused here
+      expect(shakes()).toBe(0);
+      await user.tab();
+      expect(shakes()).toBe(1);
+
+      await user.clear(longest);
+      await user.type(longest, '10'); // refused by the backend, after the field was left
+      await user.tab();
+      expect(shakes()).toBe(1);
+      await screen.findByText('too short');
+      await waitFor(() => expect(shakes()).toBe(2));
+
+      await user.clear(longest);
+      await user.type(longest, '50');
+      await user.tab();
+      await waitFor(() => expect(screen.queryByText('too short')).toBeNull());
+      expect(shakes()).toBe(2);
+    } finally {
+      shake.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('brings a refused field from another category on screen (#525)', async () => {
+    const user = userEvent.setup();
+    commands.set('settings_save', () => {
+      throw {
+        kind: 'invalid',
+        problems: [{ path: 'pipeline.clip_max_seconds', message: 'too short' }],
+      };
+    });
+    render(App);
+    await user.type(await screen.findByLabelText('Twitch channel'), 'x');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByLabelText('Longest clip')).toHaveAttribute('aria-invalid', 'true');
+  });
+
   it('resets one group to the defaults', async () => {
     const user = userEvent.setup();
     render(App);

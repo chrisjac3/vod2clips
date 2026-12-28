@@ -86,6 +86,9 @@ body,
 
 @utility input {
   @apply border-line bg-surface text-fg rounded-lg border px-3 py-2 text-sm;
+  &[aria-invalid='true'] {
+    @apply border-danger;
+  }
 }
 
 /* No dead gaps in navigation (#518): an item also covers the gap before it, so the pointer is
