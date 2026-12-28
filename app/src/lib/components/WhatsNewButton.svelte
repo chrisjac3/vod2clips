@@ -27,7 +27,7 @@
   <button
     type="button"
     onclick={open}
-    class="border-accent bg-surface-2 text-fg hover:bg-surface flex w-full items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors"
+    class="border-accent bg-surface-2 text-fg hover:bg-popup flex w-full items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors"
   >
     <Gift aria-hidden="true" size={16} class="text-accent-text shrink-0" />
     {t('whats_new.button')}
@@ -38,7 +38,7 @@
   <dialog
     bind:this={dialog}
     aria-labelledby="whats-new-title"
-    class="border-line bg-surface-2 text-fg rounded-card m-auto max-h-[85vh] w-[min(36rem,92vw)] overflow-hidden border p-0 backdrop:bg-black/60"
+    class="popup rounded-card m-auto max-h-[85vh] w-[min(36rem,92vw)] overflow-hidden border p-0 backdrop:bg-black/60"
     onclose={() => (shown = [])}
   >
     <div class="flex max-h-[85vh] flex-col">

@@ -55,7 +55,7 @@
     disabled={installing || queue.runningId !== null}
     title={queue.runningId !== null ? t('update.busy') : t('update.hint')}
     onclick={install}
-    class="border-line bg-surface-2 text-fg hover:border-accent flex w-full items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors disabled:opacity-50"
+    class="border-line bg-surface-2 text-fg hover:border-accent hover:bg-popup flex w-full items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors disabled:opacity-50"
   >
     <Download aria-hidden="true" size={16} class="shrink-0" />
     {installing ? t('update.installing') : t('update.install', { version })}
@@ -68,7 +68,7 @@
     type="button"
     disabled={checking}
     onclick={check}
-    class="text-fg-muted hover:bg-surface-2 hover:text-fg flex w-full items-center justify-center gap-2 rounded-lg px-2 py-2 text-xs transition-colors disabled:opacity-50"
+    class="text-fg-muted hover:bg-hover hover:text-fg flex w-full items-center justify-center gap-2 rounded-lg px-2 py-2 text-xs transition-colors disabled:opacity-50"
   >
     <RefreshCw aria-hidden="true" size={14} class={['shrink-0', checking && 'animate-spin']} />
     {checking ? t('update.checking') : t('update.check')}

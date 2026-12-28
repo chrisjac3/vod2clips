@@ -1906,6 +1906,7 @@ describe('clips gallery', () => {
     commands.set('jobs_pick_own_videos', () => ({
       snapshot: {
         state: { state: 'running', vod_id: 'file:aaaa', select_only: false },
+        running: picked[0],
         pending: [picked[1]],
       },
       added: picked,
@@ -1922,11 +1923,8 @@ describe('clips gallery', () => {
     ]);
     render(App);
     await user.click(await screen.findByRole('button', { name: 'Add subtitles to a video' }));
-    expect(
-      await screen.findByText(
-        'Queued for subtitles: 2. The videos appear here when they are done.',
-      ),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('“My edit.mp4” is getting subtitles')).toBeInTheDocument();
+    expect(screen.getByText('Waiting for subtitles: b.mov')).toBeInTheDocument();
     expect(queue.titles['file:aaaa']).toBe('My edit.mp4');
     expect(queue.titles['file:bbbb']).toBe('b.mov');
     expect(queue.jobs.pending).toHaveLength(1);
@@ -1953,7 +1951,7 @@ describe('clips gallery', () => {
     expect(button).toHaveAccessibleDescription(/25,000 tokens/);
     await user.click(button);
     expect(seen).toEqual([{ cut: true }]);
-    expect(await screen.findByText(/Queued for the AI: 1/)).toBeInTheDocument();
+    await waitFor(() => expect(queue.titles['file:dddd']).toBe('raid.mp4'));
     const change = {
       vod_id: 'file:dddd',
       status: 'error',
@@ -1973,7 +1971,69 @@ describe('clips gallery', () => {
     render(App);
     expect(await screen.findByText('No clips yet')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Add subtitles to a video' }));
-    expect(screen.queryByText(/Queued for subtitles/)).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Own videos in progress' })).toBeNull();
+  });
+
+  it('shows that the AI is cutting an own video until it is done (#515)', async () => {
+    const own = (id: string, name: string) => ({
+      vod_id: `file:${id}`,
+      ai_cut: true,
+      clips: [],
+      source_file: `D:\\a\\${name}`,
+    });
+    const run = (state: string) => ({
+      state: { state, vod_id: 'file:dddd', select_only: false },
+      running: own('dddd', 'raid.mp4'),
+      pending: state === 'running' ? [own('eeee', 'boss.mp4')] : [],
+    });
+    const stage = (name: string) =>
+      emit('jobs://events', [{ type: 'stage', vod: 'file:dddd', name, state: 'start' }]);
+    // As after a restart of the window: nothing but the queue's state names the videos
+    commands.set('jobs_state', () => run('running'));
+    commands.set('jobs_stop', () => run('stopping'));
+    const user = userEvent.setup();
+    render(App);
+    const jobs = within(await screen.findByRole('region', { name: 'Own videos in progress' }));
+    expect(jobs.getByRole('status')).toHaveTextContent('The AI is cutting “raid.mp4”');
+    expect(jobs.getByText('Waiting for the AI: boss.mp4')).toBeInTheDocument();
+    expect(jobs.getByText('Choose clips')).toBeInTheDocument();
+
+    stage('select');
+    expect(await jobs.findByText('The AI is choosing the best passage')).toBeInTheDocument();
+    stage('render');
+    expect(await jobs.findByText('The AI is planning the edit')).toBeInTheDocument();
+    emit('jobs://events', [{ type: 'progress', vod: 'file:dddd', stage: 'render', pct: 40 }]);
+    expect(await jobs.findByText('40 %')).toBeInTheDocument();
+    expect(jobs.getByText('Rendering')).toBeInTheDocument();
+
+    await user.click(jobs.getByRole('button', { name: 'Stop' }));
+    expect(await jobs.findByText('Stopping after the current step…')).toBeInTheDocument();
+    emit('jobs://state', { state: { state: 'idle' }, running: null, pending: [] });
+    await waitFor(() =>
+      expect(screen.queryByRole('region', { name: 'Own videos in progress' })).toBeNull(),
+    );
+  });
+
+  it('says why a waiting own video does not run yet (#515)', async () => {
+    const waiting = { vod_id: 'file:eeee', ai_cut: true, clips: [], source_file: 'D:/boss.mp4' };
+    commands.set('jobs_state', () => ({
+      state: { state: 'running', vod_id: '7', select_only: false },
+      running: { vod_id: '7', ai_cut: false, clips: [], source_file: null },
+      pending: [waiting],
+    }));
+    commands.set('vods_list', () => ({
+      channel: 'c',
+      vods: [vod('7', 'running', 'Stream 7')],
+      live: [],
+      source: 'db',
+    }));
+    render(App);
+    const jobs = within(await screen.findByRole('region', { name: 'Own videos in progress' }));
+    expect(await jobs.findByText('Processing: Stream 7')).toBeInTheDocument();
+    expect(jobs.getByText('Waiting for the AI: boss.mp4')).toBeInTheDocument();
+
+    emit('jobs://state', { state: { state: 'paused', reason: 'no login' }, pending: [] });
+    expect(await jobs.findByText(/not reachable \(no login\)/)).toBeInTheDocument();
   });
 
   it('shows an empty state without clips', async () => {

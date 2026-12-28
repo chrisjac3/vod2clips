@@ -56,7 +56,7 @@
   <div
     role="alertdialog"
     aria-labelledby="unsaved-title"
-    class="border-line bg-surface sticky top-0 z-20 flex flex-wrap items-center gap-3 rounded-lg border px-4 py-3"
+    class="popup sticky top-0 z-20 flex flex-wrap items-center gap-3 rounded-lg border px-4 py-3"
   >
     <p id="unsaved-title" class="text-warning min-w-0 flex-1 text-sm">{t('unsaved.title')}</p>
     <button

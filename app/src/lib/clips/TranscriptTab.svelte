@@ -148,7 +148,7 @@
           ? 'bg-accent/50'
           : asking && found.includes(i)
             ? 'bg-warning/40'
-            : 'hover:bg-surface-2'} {i === current ? 'ring-accent ring-1' : ''}"
+            : 'hover:bg-hover'} {i === current ? 'ring-accent ring-1' : ''}"
         onclick={(e) => pick(i, e.shiftKey)}
       >
         {w.word.trim()}

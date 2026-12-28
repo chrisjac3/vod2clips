@@ -207,10 +207,15 @@ export type Job = {
   ai_cut: boolean;
   /** A Twitch clip's title (hook and caption). */
   title: string | null;
-  /** The finished video that only gets subtitles (#230). */
+  /** The user's own video: it gets subtitles (#230) or, with `ai_cut`, is cut by the AI (#473). */
   source_file: string | null;
 };
-export type JobsSnapshot = { state: QueueState; pending: Job[] };
+export type JobsSnapshot = {
+  state: QueueState;
+  /** The job being processed, also while it stops. */
+  running?: Job | null;
+  pending: Job[];
+};
 export type VodChange = {
   vod_id: string;
   status: VodStatus;
