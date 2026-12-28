@@ -74,3 +74,34 @@ body,
 @utility input {
   @apply border-line bg-surface text-fg rounded-lg border px-3 py-2 text-sm;
 }
+
+/* No dead gaps in navigation (#518): an item also covers the gap before it, so the pointer is
+   always over one. The number is the gap of the list. `hit-above-*` is for a button in an `li`,
+   `hit-left-*` for a tab; the first one has no gap before it. */
+@utility hit-above-* {
+  position: relative;
+  &::before {
+    content: '';
+    position: absolute;
+    inset-inline: 0;
+    bottom: 100%;
+    height: --spacing(--value(number));
+  }
+  li:first-child > &::before {
+    content: none;
+  }
+}
+
+@utility hit-left-* {
+  position: relative;
+  &::before {
+    content: '';
+    position: absolute;
+    inset-block: 0;
+    right: 100%;
+    width: --spacing(--value(number));
+  }
+  &:first-child::before {
+    content: none;
+  }
+}

@@ -787,7 +787,7 @@
             aria-selected={tab === name}
             aria-controls="edit-panel"
             tabindex={tab === name ? 0 : -1}
-            class="-mb-px border-b-2 px-3 py-1.5 text-sm {tab === name
+            class="hit-left-1 -mb-px border-b-2 px-3 py-1.5 text-sm {tab === name
               ? 'border-accent text-fg'
               : 'text-fg-muted hover:text-fg border-transparent'}"
             onclick={() => (tab = name)}

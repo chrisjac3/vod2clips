@@ -604,7 +604,7 @@
           <li>
             <button
               type="button"
-              class="hover:text-fg hover:bg-surface-2 flex w-full justify-between rounded px-2 py-1 text-left {c.id ===
+              class="hit-above-0.5 hover:text-fg hover:bg-surface-2 flex w-full justify-between rounded px-2 py-1 text-left {c.id ===
                 category && !needle
                 ? 'bg-surface-2 text-fg font-medium'
                 : 'text-fg-muted'}"

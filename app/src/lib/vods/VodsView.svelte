@@ -153,7 +153,7 @@
         id={`tab-${id}`}
         aria-selected={tab === id}
         aria-controls={`panel-${id}`}
-        class="-mb-px border-b-2 px-3 py-2 text-sm {tab === id
+        class="hit-left-1 -mb-px border-b-2 px-3 py-2 text-sm {tab === id
           ? 'border-accent text-fg'
           : 'text-fg-muted hover:text-fg border-transparent'}"
         onclick={() => (tab = id)}
