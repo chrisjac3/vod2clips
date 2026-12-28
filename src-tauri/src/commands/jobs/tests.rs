@@ -393,3 +393,40 @@ fn a_changed_ai_edit_passes_the_wish_or_the_plan() {
     let written = std::fs::read_to_string(&args[5]).unwrap();
     assert_eq!(written, r#"{"hook":"A","segments":[]}"#);
 }
+
+#[test]
+fn an_own_video_is_rendered_again_from_its_source() {
+    let tmp = tempfile::tempdir().unwrap();
+    let video = tmp.path().join("raid.mp4");
+    let subtitled = Job::own_video(video.clone());
+    let cut = Job::own_cut(video.clone());
+    let again = |job: &Job, kept| own_video_again(job.vod_id.clone(), kept, tmp.path());
+    assert!(
+        again(&subtitled, None).unwrap_err().contains("not known"),
+        "no transcript"
+    );
+    for job in [&subtitled, &cut] {
+        let dir = tmp.path().join("files").join(job.own_video_id().unwrap());
+        std::fs::create_dir_all(&dir).unwrap();
+        let transcript = serde_json::json!({ "source": { "path": video }, "segments": [] });
+        std::fs::write(dir.join("transcript.json"), transcript.to_string()).unwrap();
+    }
+    assert!(again(&subtitled, None).unwrap_err().contains("gone"));
+    std::fs::write(&video, b"x").unwrap();
+    assert_eq!(again(&subtitled, None).unwrap(), subtitled);
+
+    // The AI's clip comes from its kept plan; without one it must not ask the AI again
+    let kept = serde_json::json!({ "source": video, "plan": { "hook": "A" } });
+    let job = again(&cut, Some(kept)).unwrap();
+    assert_eq!(
+        job,
+        Job {
+            ai_change: Some(AiChange::Plan(serde_json::json!({ "hook": "A" }))),
+            ..cut.clone()
+        }
+    );
+    assert!(again(&cut, None).unwrap_err().contains("not kept"));
+
+    let outside = Job::new("file:../x");
+    assert!(again(&outside, None).unwrap_err().contains("not an own"));
+}
