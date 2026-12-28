@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { ReviewWord } from '../../api';
 import { looksOf, segments, setLook, type SegmentEdit } from './segments';
-import { cutWords, fillers, isCut, restoreWords, runs, wordRange } from './words';
+import { cutWords, fillers, isCut, outputWords, restoreWords, runs, wordRange } from './words';
 
 /** One word every half second, without pauses. */
 const words = (text: string, from = 10, step = 0.5): ReviewWord[] =>
@@ -10,6 +10,47 @@ const words = (text: string, from = 10, step = 0.5): ReviewWord[] =>
     .split(' ')
     .map((w, i) => ({ start: from + i * step, end: from + (i + 1) * step, word: ` ${w}` }));
 const edit: SegmentEdit = { start: 8, end: 20, removed: [], splits: [] };
+
+describe('the words in the output', () => {
+  const list = words('a b c d'); // 10, 10.5, 11, 11.5
+  const at = (kept: [number, number][]) =>
+    outputWords(list, kept).map((w) => [w.word.trim(), w.start, w.end]);
+
+  it('leaves out words cut away and moves the ones after them', () => {
+    expect(
+      at([
+        [10, 10.5],
+        [11, 12],
+      ]),
+    ).toEqual([
+      ['a', 0, 0.5],
+      ['c', 0.5, 1],
+      ['d', 1, 1.5],
+    ]);
+  });
+
+  it('drops a word that starts in a cut and ends one with its piece', () => {
+    expect(
+      at([
+        [10, 10.7],
+        [11.2, 12],
+      ]),
+    ).toEqual(
+      [
+        ['a', 0, 0.5],
+        ['b', 0.5, 0.7],
+        ['d', 1, 1.5],
+      ].map(([w, a, b]) => [w, expect.closeTo(Number(a)), expect.closeTo(Number(b))]),
+    );
+  });
+
+  it('keeps a word running into a clip without cuts', () => {
+    expect(at([[10.2, 11]])).toEqual([
+      ['a', 0, expect.closeTo(0.3)],
+      ['b', expect.closeTo(0.3), expect.closeTo(0.8)],
+    ]);
+  });
+});
 
 describe('the range of words', () => {
   it('is exactly theirs between other words', () => {

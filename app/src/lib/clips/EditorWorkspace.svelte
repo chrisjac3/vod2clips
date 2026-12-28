@@ -43,6 +43,7 @@
   import { PLATFORMS, storedPlatform, type PlatformId } from './edit/platforms';
   import { fromStored, toStored, type LookStep } from './edit/segments';
   import { duration, pieces, toOutput } from './edit/time';
+  import { outputWords } from './edit/words';
   import LayoutTab from './LayoutTab.svelte';
   import PlatformSelect from './PlatformSelect.svelte';
   import SafeZone from './SafeZone.svelte';
@@ -323,16 +324,11 @@
   const subtitles = $derived((pipeline['subtitles'] ?? {}) as Record<string, unknown>);
   const title = $derived((pipeline['title_overlay'] ?? {}) as Record<string, unknown>);
   const words = $derived(text === wordsText(timed) ? timed : retext(timed, text, start, end));
-  const chunks = $derived(
-    subtitleChunks(words, Math.max(1, Number(subtitles['words_per_chunk'] ?? 2))),
-  );
+  const perChunk = $derived(Math.max(1, Number(subtitles['words_per_chunk'] ?? 2)));
+  const chunks = $derived(subtitleChunks(words, perChunk));
   /** The part of the subtitles at the playhead, else the last one before it. */
   const shownChunk = $derived(
     chunks.reduce((n, c, i) => ((c[0]?.start ?? 0) <= playhead ? i : n), 0),
-  );
-  /** The part shown in the live preview: none between parts. */
-  const liveChunk = $derived(
-    chunks.find((c) => playhead >= (c[0]?.start ?? 0) && playhead < (c.at(-1)?.end ?? 0) + 0.15),
   );
   /** Between parts, the Text tab still shows the last one while paused, to place it (#305). */
   const placedChunk = $derived(tab === 'text' && !playing ? (chunks[shownChunk] ?? []) : []);
@@ -377,6 +373,16 @@
   });
   /** What the output plays, and how far into it the playhead is. */
   const kept = $derived(pieces(start, end, [...cutsInside, ...pauseCuts]));
+  /** The words as the output has them: the render puts them together after the cuts. */
+  const inOutput = $derived(outputWords(words, kept));
+  /** The part shown in the live preview: none between parts. */
+  const liveChunk = $derived.by(() => {
+    if (playhead < start || playhead > end) return undefined;
+    const at = toOutput(kept, playhead);
+    return subtitleChunks(inOutput, perChunk).find(
+      (c) => at >= (c[0]?.start ?? 0) && at < (c.at(-1)?.end ?? 0) + 0.15,
+    );
+  });
   /** The length as rendered: the core cuts the pauses still open, too. */
   const cutLength = $derived(round1(duration(kept)));
   /** When someone speaks, for the ducking (#314). */
@@ -476,9 +482,6 @@
   /** The frame at the playhead as the render makes it, with the edits as they are (#316). */
   const still = $derived.by(() => {
     if (!stored) return undefined;
-    const inOutput = words
-      .map((w) => ({ ...w, start: toOutput(kept, w.start), end: toOutput(kept, w.end) }))
-      .filter((w) => w.end - w.start > 0.01);
     const request = {
       out: toOutput(kept, playhead),
       duration: duration(kept),
