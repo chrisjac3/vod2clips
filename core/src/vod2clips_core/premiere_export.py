@@ -56,7 +56,7 @@ def hook_pictures(clip: dict, segments: list[dict], cfg: dict, pkg: Path) -> lis
 
     One file per position (the seam moves with the layout); each item says when it shows.
     """
-    text = render._clean(clip.get("overlay") or clip.get("hook") or "", False).upper()
+    text = render.title_text(clip, cfg)
     tcfg = cfg.get("title_overlay", {})
     if not text or not tcfg.get("enabled", True) or not segments:
         return []

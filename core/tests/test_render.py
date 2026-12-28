@@ -89,6 +89,16 @@ def test_title_png_falls_back_to_the_system_font(cfg, tmp_paths, tmp_path, monke
         assert (tmp_path / "t.png").stat().st_size > 0
 
 
+@pytest.mark.skipif(render.platform.fallback_font() is None, reason="needs a system font")
+def test_the_hook_leaves_out_what_the_font_cannot_draw(cfg, tmp_paths):
+    def drawn(text):
+        return render.title_text({"hook": text}, cfg)
+
+    assert drawn("\U0001f384Was gabs???\U0001f385\U0001f3fdJeder\u2764\ufe0f") == "WAS GABS??? JEDER"
+    assert drawn("Größe  50 % – „é“!") == "GRÖSSE  50 % – „É“!", "the rest stays as it is"
+    assert drawn("\U0001f602") == ""
+
+
 LONG_WORD = [{"start": 10.0, "end": 11.0, "word": " Donaudampfschifffahrtsgesellschaft"}]
 SHORT_CHUNK = [
     {"start": 10.0 + i * 0.3, "end": 10.2 + i * 0.3, "word": f" {w}"}

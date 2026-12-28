@@ -160,6 +160,30 @@ def fit_size(words: list[str], font: Path | None, size: int, outline: int) -> in
     return max(1, int(size * room / widest))
 
 
+def title_text(clip: dict, cfg: dict) -> str:
+    """The hook as it is drawn, without characters the title font lacks.
+
+    The title of a Twitch clip often has emojis, and Pillow draws a box for each of them.
+    """
+    text = _clean(clip.get("overlay") or clip.get("hook") or "", False).upper()
+    font = title_font_file(cfg.get("title_overlay", {}))
+    if not font:
+        return text
+    try:
+        drawn = "".join(c if c.isspace() or _has_glyph(str(font), c) else " " for c in text)
+    except (ImportError, OSError):
+        return text
+    return text if drawn == text else " ".join(drawn.split())
+
+
+@lru_cache(maxsize=1024)
+def _has_glyph(font: str, char: str) -> bool:
+    """Whether the font draws ``char`` as something else than its box for missing characters."""
+    measure, _ = _measuring_font(font)
+    glyph, box = measure.getmask(char), measure.getmask("\U0010ffff")
+    return (glyph.size, bytes(glyph)) != (box.size, bytes(box))
+
+
 def make_title_png(text: str, cfg: dict, path: Path) -> bool:
     """Title as a PNG with a rounded box. False if Pillow is missing (then an ASS title without rounding)."""
     try:
@@ -341,7 +365,7 @@ Style: Sub,{font},{size},{sub["color"]},&H000000FF,&H00000000,&H64000000,0,0,0,0
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
     lines = []
-    title = _clean(clip.get("overlay") or clip.get("hook") or "", False).upper()
+    title = title_text(clip, cfg)
     if title and tcfg.get("enabled", True) and ass_title:
         # At the seam between camera and game, for the whole clip unless it has times (#313)
         moved = hook_y(clip)
@@ -590,7 +614,7 @@ def picture(
 
     Writes the hook image, the subtitles and their fonts to ``workdir``, where ffmpeg must run.
     """
-    title = _clean(clip.get("overlay") or clip.get("hook") or "", False).upper()
+    title = title_text(clip, cfg)
     png = workdir / "title.png"
     use_png = (
         bool(title) and cfg.get("title_overlay", {}).get("enabled", True) and make_title_png(title, cfg, png)
