@@ -140,8 +140,7 @@ def process_clip(slug: str, cfg: dict, title: str = "", ai: bool = False) -> Pat
         clip = selection(slug, title, length, cfg)
         if music_detect.keep_own_music(clip, samples, words, cfg):
             log.info("Twitch clip %s has music of its own: no track added", slug)
-        # Nothing is left of a title that is only emojis: the hook's font has none (#502)
-        if not render.title_text(clip, cfg).strip() and any(s["text"].strip() for s in segments):
+        if not render.has_hook(clip, cfg) and any(s["text"].strip() for s in segments):
             with em.stage_span("select"):
                 add_hook(clip, segments, cfg, slug)
         else:

@@ -53,7 +53,7 @@ def add_missing(clips: list[dict], words: list[dict], cfg: dict, vod_id: str) ->
     todo = {
         n: (c, said)
         for n, c in enumerate(clips, 1)
-        if not render.title_text(c, cfg).strip() and (said := _said(c, words))
+        if not render.has_hook(c, cfg) and (said := _said(c, words))
     }
     if not todo:
         return

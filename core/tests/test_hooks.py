@@ -2,7 +2,7 @@
 
 import pytest
 
-from vod2clips_core import highlights, hooks, triggers
+from vod2clips_core import highlights, hooks, render, triggers
 
 pytestmark = pytest.mark.usefixtures("tmp_paths")  # the hook's font
 
@@ -50,6 +50,13 @@ def test_all_clips_without_a_hook_are_asked_for_at_once(cfg, ask):
         ("LACHT", "t", "mine"),
         ("", "t", "c"),
     ]
+
+
+def test_only_emojis_are_no_hook_even_when_the_font_has_them(cfg, monkeypatch):
+    monkeypatch.setattr(render, "_has_glyph", lambda font, char: True)
+    assert not render.has_hook({"overlay": "\U0001f602 \u2764\ufe0f\U0001f44d\U0001f3fd"}, cfg)
+    assert not render.has_hook({"overlay": ""}, cfg)
+    assert render.has_hook({"overlay": "NEIN \U0001f602"}, cfg) and render.has_hook({"overlay": "?!"}, cfg)
 
 
 def test_nothing_is_asked_when_every_clip_has_a_hook(cfg, ask):
