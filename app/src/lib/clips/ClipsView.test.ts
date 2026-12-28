@@ -333,13 +333,30 @@ describe('clips gallery', () => {
     await user.type(field, '2');
     fails = true;
     await user.keyboard('{Escape}');
-    expect(await screen.findByText(/disk gone/)).toBeInTheDocument();
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent('disk gone');
     fails = false;
+    await user.keyboard('{Escape}'); // keep editing
+    expect(field).toHaveValue('Neu #clip 2');
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(calls).toHaveLength(2);
     await user.type(screen.getByRole('searchbox', { name: 'Search clips' }), 'neu');
     expect(screen.getAllByText(/^Clip title \d$/)).toHaveLength(1);
+  });
+
+  it('can be closed when the caption cannot be saved (#503)', async () => {
+    commands.set('clip_set_caption', () => {
+      throw new Error('disk gone');
+    });
+    const user = userEvent.setup();
+    render(App);
+    await user.click(await screen.findByRole('button', { name: 'Edit “Clip title 1”' }));
+    await user.type(screen.getByRole('textbox', { name: 'Caption' }), ' neu');
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    const question = await screen.findByRole('alertdialog');
+    expect(question).toHaveTextContent('The caption could not be saved: disk gone. Close anyway?');
+    await user.click(within(question).getByRole('button', { name: 'Discard changes' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
   it('opens the editor with a double click or Enter, a click only marks the clip (#226)', async () => {
