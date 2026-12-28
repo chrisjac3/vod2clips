@@ -113,6 +113,8 @@ const clips: ClipItem[] = clipTitles.map((title, i) => {
   return {
     vod_id: vod?.id ?? '',
     source: 'vod',
+    vod_title: vod?.title ?? null,
+    posted: i === 1 || i === 2,
     index: (i % 4) + 1,
     title,
     hook: 'Das hat niemand kommen sehen',
@@ -136,6 +138,8 @@ if (fromTwitch) {
   clips.unshift({
     vod_id: `clip:${fromTwitch.slug}`,
     source: 'twitch_clip',
+    vod_title: null,
+    posted: false,
     index: 1,
     title: fromTwitch.title,
     hook: fromTwitch.title,
@@ -157,6 +161,8 @@ if (fromTwitch) {
 clips.unshift({
   vod_id: 'file:0123456789abcdef',
   source: 'own_video',
+  vod_title: null,
+  posted: false,
   index: 1,
   title: 'My edit',
   hook: '',
@@ -686,6 +692,15 @@ export function installDevMocks() {
         return null;
       case 'clips_delete':
         return (args as { clips: unknown[] }).clips.length;
+      case 'clips_set_posted': {
+        const { clips: set, posted } = args as {
+          clips: { vod_id: string; index: number }[];
+          posted: boolean;
+        };
+        for (const c of clips)
+          if (set.some((r) => r.vod_id === c.vod_id && r.index === c.index)) c.posted = posted;
+        return null;
+      }
       case 'clip_editors':
         return ['resolve', 'premiere'];
       case 'logs_search': {

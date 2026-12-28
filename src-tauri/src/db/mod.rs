@@ -140,10 +140,18 @@ const MIGRATIONS: &[&str] = &[
     CREATE INDEX tiktok_posts_publish_id ON tiktok_posts (publish_id);",
     // 7 → 8: when a video was posted (#476), so that only numbers of old enough posts are compared.
     "ALTER TABLE tiktok_posts ADD COLUMN posted_at INTEGER;",
+    // 8 → 9: clips the user marked as posted or not posted by hand (#477); this wins over what
+    // TikTok reported. A table of its own, as rendering a clip again replaces its row.
+    "CREATE TABLE clip_posted (
+        vod_id TEXT NOT NULL,
+        idx    INTEGER NOT NULL,
+        posted INTEGER NOT NULL,
+        PRIMARY KEY (vod_id, idx)
+    );",
 ];
 
 /// Current schema version.
-pub const SCHEMA_VERSION: u32 = 8;
+pub const SCHEMA_VERSION: u32 = 9;
 
 #[derive(Debug, thiserror::Error)]
 pub enum DbError {

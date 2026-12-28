@@ -744,6 +744,32 @@ mod tiktok_drafts {
     use crate::db::{DraftState, TikTokDraft};
 
     #[test]
+    fn a_clip_is_posted_on_tiktok_or_by_hand() {
+        let db = Db::open_in_memory().unwrap();
+        for i in 1..=3 {
+            db.upsert_clip(&clip("1", i, 0)).unwrap();
+        }
+        let marks = || db.posted_marks(&db.clips().unwrap()).unwrap();
+        let first = &db.clips().unwrap()[0];
+        let file = first.files()[0].clone();
+        db.tiktok_draft_sent(&file, "p", 1).unwrap();
+        assert_eq!(marks(), [false, false, false]); // only a draft so far
+        db.tiktok_draft_posts("p", DraftState::Posted, &["9".into()])
+            .unwrap();
+        db.set_clip_posted("1", 2, true).unwrap();
+        assert_eq!(marks(), [true, true, false]);
+        db.set_clip_posted("1", 1, false).unwrap(); // the user's word wins
+        assert_eq!(marks(), [false, true, false]);
+
+        let mut second = clip("1", 2, 0); // rendered again: still the posted clip
+        db.upsert_clip(&second).unwrap();
+        assert!(marks()[1]);
+        (second.start, second.end) = (second.end + 100.0, second.end + 130.0);
+        db.upsert_clip(&second).unwrap(); // selected again: another clip
+        assert!(!marks()[1]);
+    }
+
+    #[test]
     fn only_old_enough_posts_of_chosen_clips_are_examples() {
         const DAY: i64 = 24 * 60 * 60 * 1000;
         let db = Db::open_in_memory().unwrap();

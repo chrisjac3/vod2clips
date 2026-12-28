@@ -19,6 +19,8 @@ const clip = (vod: string, index: number, created: number, resolve: string | nul
   music_exists: false,
   resolve_dir: resolve,
   premiere: false,
+  vod_title: null,
+  posted: false,
   ai_file: null,
   ai_plan: false,
 });

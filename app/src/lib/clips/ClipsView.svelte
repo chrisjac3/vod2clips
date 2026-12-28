@@ -1,5 +1,15 @@
 <script lang="ts">
-  import { Captions, Clapperboard, Eye, Heart, ListChecks, Pencil, Sparkles } from '@lucide/svelte';
+  import {
+    Captions,
+    Check,
+    Circle,
+    Clapperboard,
+    Eye,
+    Heart,
+    ListChecks,
+    Pencil,
+    Sparkles,
+  } from '@lucide/svelte';
   import { onMount, tick } from 'svelte';
 
   import {
@@ -54,14 +64,21 @@
         stats = Object.fromEntries(now.stats.map((s) => [s.file, s]));
         reconnect = now.reconnect;
       }
+      // TikTok may just have reported new posts (#477)
+      const now = await clipsApi.list();
+      const posted = new Set(now.filter((c) => c.posted).map(key));
+      if (clips?.some((c) => c.posted !== posted.has(key(c))))
+        clips = clips.map((c) => ({ ...c, posted: posted.has(key(c)) }));
     } catch {
       // Only extra: the gallery works without it
     }
   }
 
-  /** The numbers of a clip: its versions with and without music together. */
+  /** The numbers of a clip: all its versions together. */
   function clipStats(c: ClipItem) {
-    const found = [c.music_file, c.clean_file].flatMap((f) => (f && stats[f] ? [stats[f]] : []));
+    const found = [c.music_file, c.clean_file, c.ai_file].flatMap((f) =>
+      f && stats[f] ? [stats[f]] : [],
+    );
     if (!found.length) return null;
     const sum = (k: 'views' | 'likes' | 'comments' | 'shares') =>
       found.reduce((n, s) => n + s[k], 0);
@@ -74,11 +91,46 @@
   }
 
   const hasStats = $derived((clips ?? []).some((c) => clipStats(c)));
+
+  // Search and filters (#477)
+  let search = $state('');
+  /** Empty, `source:<source>` or `vod:<id>`. */
+  let from = $state('');
+  let status = $state<'' | 'posted' | 'open'>('');
+  const SOURCES = ['vod', 'twitch_clip', 'own_video'] as const;
+  const sources = $derived(SOURCES.filter((s) => clips?.some((c) => c.source === s)));
+  /** The VODs that have clips, in the gallery's order. */
+  const vods = $derived(
+    Object.entries(
+      Object.fromEntries(
+        (clips ?? [])
+          .filter((c) => c.source === 'vod')
+          .map((c) => [`vod:${c.vod_id}`, c.vod_title || c.vod_id]),
+      ),
+    ),
+  );
+  const filtered = $derived.by(() => {
+    const words = search.toLocaleLowerCase().split(/\s+/).filter(Boolean);
+    return (clips ?? []).filter((c) => {
+      const text = `${c.title}\n${c.hook}\n${c.caption}`.toLocaleLowerCase();
+      return (
+        words.every((w) => text.includes(w)) &&
+        (!from || from === `source:${c.source}` || from === `vod:${c.vod_id}`) &&
+        (!status || c.posted === (status === 'posted'))
+      );
+    });
+  });
+  function resetFilters() {
+    search = '';
+    from = '';
+    status = '';
+  }
+
   /** The clips in the order on screen; clips without numbers come last. */
   const sorted = $derived.by(() => {
-    if (sort === 'date' || !hasStats) return clips ?? [];
+    if (sort === 'date' || !hasStats) return filtered;
     const views = (c: ClipItem) => clipStats(c)?.views ?? -1;
-    return [...(clips ?? [])].sort((a, b) => views(b) - views(a));
+    return [...filtered].sort((a, b) => views(b) - views(a));
   });
   const short = $derived(new Intl.NumberFormat(i18n.locale, { notation: 'compact' }));
   const full = $derived(new Intl.NumberFormat(i18n.locale));
@@ -155,7 +207,26 @@
     }));
   }
 
-  const markedClips = $derived((clips ?? []).filter((c) => marked.has(key(c))));
+  /** Only what is on screen: a filter must not let a batch action reach hidden clips. */
+  const markedClips = $derived(filtered.filter((c) => marked.has(key(c))));
+  const allPosted = $derived(markedClips.every((c) => c.posted));
+
+  async function setPosted(list: ClipItem[], posted: boolean) {
+    const refs = list.map((c) => ({ vod_id: c.vod_id, index: c.index }));
+    await clipsApi.setPosted(refs, posted);
+    const keys = new Set(list.map(key));
+    clips = (clips ?? []).map((c) => (keys.has(key(c)) ? { ...c, posted } : c));
+    return '';
+  }
+
+  async function togglePosted(clip: ClipItem) {
+    error = '';
+    try {
+      await setPosted([clip], !clip.posted);
+    } catch (e) {
+      error = errorText(e);
+    }
+  }
 
   /** Run a batch action on the marked clips; errors show above the gallery. */
   async function batch(run: (list: ClipItem[]) => Promise<string>) {
@@ -239,7 +310,7 @@
   async function closed() {
     editing = null;
     await tick();
-    list?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus();
+    list?.querySelector<HTMLElement>('[data-clip][aria-pressed="true"]')?.focus();
   }
 
   /** The user's own videos: subtitles (#230) or one clip each by the AI (#473), queued as jobs. */
@@ -305,7 +376,7 @@
       {t('clips.edit.hint')}
     {/if}
   </p>
-  {#if hasStats}
+  {#if hasStats && clips?.length}
     <label class="text-fg-muted flex items-center gap-2 text-sm">
       {t('clips.sort')}
       <select class="input" bind:value={sort}>
@@ -373,6 +444,51 @@
       <button type="button" class="btn-secondary shrink-0" onclick={review}>{reviewLabel}</button>
     </div>
   {/if}
+  <div role="search" class="mb-4 flex flex-wrap items-center gap-3">
+    <input
+      type="search"
+      class="input min-w-48 flex-1"
+      aria-label={t('clips.search')}
+      placeholder={t('clips.search.hint')}
+      bind:value={search}
+    />
+    {#if sources.length > 1 || vods.length > 1}
+      <label class="text-fg-muted flex items-center gap-2 text-sm">
+        {t('clips.filter.from')}
+        <select class="input max-w-56" bind:value={from}>
+          <option value="">{t('clips.filter.all')}</option>
+          {#if sources.length > 1}
+            {#each sources as source (source)}
+              <option value={`source:${source}`}>{t(`clips.filter.source.${source}`)}</option>
+            {/each}
+          {/if}
+          {#if vods.length}
+            <optgroup label={t('clips.filter.vods')}>
+              {#each vods as [id, title] (id)}
+                <option value={id}>{title}</option>
+              {/each}
+            </optgroup>
+          {/if}
+        </select>
+      </label>
+    {/if}
+    <label class="text-fg-muted flex items-center gap-2 text-sm">
+      {t('clips.filter.status')}
+      <select class="input" bind:value={status}>
+        <option value="">{t('clips.filter.all')}</option>
+        <option value="open">{t('clips.not_posted')}</option>
+        <option value="posted">{t('clips.posted')}</option>
+      </select>
+    </label>
+  </div>
+  {#if !filtered.length}
+    <p role="status" class="text-fg-muted text-sm">
+      {t('clips.filter.none')}
+      <button type="button" class="text-accent-text underline" onclick={resetFilters}>
+        {t('clips.filter.reset')}
+      </button>
+    </p>
+  {/if}
   {#if markedClips.length > 1}
     <div
       role="toolbar"
@@ -392,6 +508,14 @@
       </button>
       <button type="button" class="btn-secondary" disabled={busy} onclick={() => batch(sendDrafts)}>
         {t('clips.batch.tiktok')}
+      </button>
+      <button
+        type="button"
+        class="btn-secondary"
+        disabled={busy}
+        onclick={() => batch((list) => setPosted(list, !allPosted))}
+      >
+        {allPosted ? t('clips.batch.not_posted') : t('clips.batch.posted')}
       </button>
       <button type="button" class="btn-secondary" disabled={busy} onclick={() => batch(reveal)}>
         {t('clips.batch.reveal')}
@@ -433,6 +557,7 @@
           )
             ? 'ring-accent ring-2'
             : ''}"
+          data-clip
           aria-pressed={marked.has(key(clip))}
           onclick={(e) => mark(clip, e)}
           ondblclick={() => edit(clip)}
@@ -491,6 +616,24 @@
               </p>
             {/if}
           </div>
+        </button>
+        <button
+          type="button"
+          class="absolute top-1.5 left-1.5 inline-flex items-center gap-1 rounded p-1.5 text-xs text-white {clip.posted
+            ? 'bg-green-700 hover:bg-green-800'
+            : 'bg-black/70 hover:bg-black'}"
+          aria-label={t(clip.posted ? 'clips.posted.unmark' : 'clips.posted.mark', {
+            title: clip.title,
+          })}
+          title={t(clip.posted ? 'clips.batch.not_posted' : 'clips.batch.posted')}
+          onclick={() => togglePosted(clip)}
+        >
+          {#if clip.posted}
+            <Check size={14} aria-hidden="true" />
+            {t('clips.posted')}
+          {:else}
+            <Circle size={14} aria-hidden="true" />
+          {/if}
         </button>
         <button
           type="button"
