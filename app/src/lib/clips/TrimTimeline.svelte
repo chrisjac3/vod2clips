@@ -536,7 +536,7 @@
           ></div>
           {#each removed as [a, b], i (i)}
             <div
-              class="bg-bg/70 border-danger absolute inset-y-1 border-y-2 border-dashed"
+              class="bg-canvas/70 border-danger absolute inset-y-1 border-y-2 border-dashed"
               style:left="{pct(Math.max(a, start))}%"
               style:width="{pct(Math.min(b, end)) - pct(Math.max(a, start))}%"
               style:background-image={HATCH}
@@ -565,7 +565,7 @@
               <!-- The layout band (#309) -->
               {#if layout}
                 <span
-                  class="bg-bg/80 text-fg absolute inset-x-0 bottom-0 truncate px-1 text-left text-[9px] leading-3"
+                  class="bg-canvas/80 text-fg absolute inset-x-0 bottom-0 truncate px-1 text-left text-[9px] leading-3"
                 >
                   {t(`clips.layout.${layout}`)}
                 </span>

@@ -88,7 +88,7 @@
     aria-selected={norm(family) === norm(value)}
     class={[
       'cursor-pointer truncate rounded px-2 py-1 text-sm',
-      { 'bg-line': i === active, 'text-accent-text': norm(family) === norm(value) },
+      { 'bg-hover': i === active, 'text-accent-text': norm(family) === norm(value) },
     ]}
     tabindex="-1"
     onmousedown={(e) => e.preventDefault()}
@@ -128,7 +128,7 @@
     <div
       id="{id}-list"
       role="listbox"
-      class="bg-surface-2 border-line absolute z-20 mt-1 max-h-72 w-full overflow-auto rounded-md border p-1 shadow-lg"
+      class="popup absolute z-20 mt-1 max-h-72 w-full overflow-auto rounded-md border p-1 shadow-lg"
     >
       {#if withAuto}
         {@render option('')}

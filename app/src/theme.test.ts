@@ -22,7 +22,7 @@ function contrast(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-const surfaces = ['canvas', 'surface', 'surface-2'];
+const surfaces = ['canvas', 'surface', 'surface-2', 'popup']; // from back to front
 const textOnSurfaces = ['fg', 'fg-muted', 'accent-text', 'success', 'warning', 'danger'];
 const pairs: [string, string][] = [
   ...textOnSurfaces.flatMap((fg) => surfaces.map((bg): [string, string] => [fg, bg])),
@@ -39,6 +39,12 @@ describe('design tokens', () => {
     expect(tokens[fg], fg).toBeDefined();
     expect(tokens[bg], bg).toBeDefined();
     expect(contrast(tokens[fg] ?? '', tokens[bg] ?? '')).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('gets lighter from back to front', () => {
+    const steps = surfaces.map((name) => luminance(tokens[name] ?? ''));
+    expect(steps).toEqual([...steps].sort((a, b) => a - b));
+    expect(new Set(steps).size).toBe(surfaces.length);
   });
 
   it('keeps exactly one accent hue', () => {

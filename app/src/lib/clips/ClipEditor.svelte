@@ -167,7 +167,7 @@
 <dialog
   bind:this={dialog}
   aria-labelledby="clip-title"
-  class="bg-surface-2 text-fg m-0 h-dvh max-h-none w-dvw max-w-none overflow-hidden p-0"
+  class="bg-canvas text-fg m-0 h-dvh max-h-none w-dvw max-w-none overflow-hidden p-0"
   {onclose}
   oncancel={(e) => {
     e.preventDefault();
@@ -194,7 +194,7 @@
       <div
         role="alertdialog"
         aria-labelledby="clip-unsaved"
-        class="border-line bg-surface flex flex-wrap items-center gap-3 border-b px-5 py-3"
+        class="popup flex flex-wrap items-center gap-3 border-b px-5 py-3"
       >
         <p id="clip-unsaved" class="text-warning min-w-0 flex-1 text-sm">
           {#if captionError}

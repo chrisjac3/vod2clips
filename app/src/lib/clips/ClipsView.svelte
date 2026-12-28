@@ -451,7 +451,7 @@
   {#if waiting.length}
     <div
       role="status"
-      class="border-line bg-surface mb-4 flex items-center gap-3 rounded-lg border px-4 py-3"
+      class="border-line bg-surface-2 mb-4 flex items-center gap-3 rounded-lg border px-4 py-3"
     >
       <ListChecks size={18} class="text-accent-text shrink-0" aria-hidden="true" />
       <div class="min-w-0 flex-1">

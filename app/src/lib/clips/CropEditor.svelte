@@ -122,7 +122,7 @@
       onpointerdown={(e) => down(area, false, e)}
       onkeydown={(e) => key(area, e)}
     >
-      <span class="bg-bg/80 text-fg absolute top-0 left-0 px-1 text-[10px]">
+      <span class="bg-canvas/80 text-fg absolute top-0 left-0 px-1 text-[10px]">
         {t(`clips.crop.${area.part}_short`)}
       </span>
       <span

@@ -7,11 +7,18 @@
   font-display: swap;
 }
 
-/* Design tokens (BRIEF §5). Text pairs are checked for WCAG AA in theme.test.ts. */
+/* Design tokens (BRIEF §5). Text pairs are checked for WCAG AA in theme.test.ts.
+   What is in front is lighter (#519):
+     canvas     the page, also the full-window clip editor
+     surface    the frame around it (sidebar, status bar, footer) and recessed fields and tracks
+     surface-2  cards, panels, banners
+     popup      whatever covers other content: dialogs, lists, warning bars (use `popup`) */
 @theme {
   --color-canvas: #0e0f13;
   --color-surface: #16181d;
   --color-surface-2: #1d2026;
+  --color-popup: #282c34;
+  --color-hover: rgb(255 255 255 / 8%); /* laid over any surface, so hover is always lighter */
   --color-line: #2a2e36;
   --color-fg: #e6e8ec;
   --color-fg-muted: #9aa1ad;
@@ -60,15 +67,21 @@ body,
 }
 
 @utility btn-primary {
-  @apply bg-accent text-accent-fg rounded-lg px-4 py-2 text-sm font-medium transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40;
+  @apply bg-accent text-accent-fg rounded-lg px-4 py-2 text-sm font-medium transition-[filter] hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40;
 }
 
 @utility btn-secondary {
-  @apply border-line text-fg hover:bg-surface-2 rounded-lg border px-4 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40;
+  @apply border-line text-fg hover:bg-hover rounded-lg border px-4 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40;
 }
 
 @utility btn-danger {
-  @apply bg-danger rounded-lg px-4 py-2 text-sm font-medium text-black transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40;
+  @apply bg-danger rounded-lg px-4 py-2 text-sm font-medium text-black transition-[filter] hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40;
+}
+
+/* A layer in front of the page. Borders inside it are lighter too: `line` would not show on it. */
+@utility popup {
+  --color-line: #4a505c;
+  @apply border-line bg-popup text-fg;
 }
 
 @utility input {

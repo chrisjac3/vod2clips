@@ -294,7 +294,7 @@
               <div class="min-w-0 flex-1">
                 <button
                   type="button"
-                  class="hover:bg-surface flex w-full min-w-0 items-center gap-2 rounded text-left"
+                  class="hover:bg-hover flex w-full min-w-0 items-center gap-2 rounded text-left"
                   aria-expanded={!collapsed[key]}
                   aria-controls={listId}
                   onclick={() => (collapsed[key] = !collapsed[key])}
