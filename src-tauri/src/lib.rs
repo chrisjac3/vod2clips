@@ -146,6 +146,7 @@ pub fn run() {
             commands::settings_save,
             commands::settings_defaults,
             commands::settings_validate,
+            commands::setup_finish,
             commands::schedule_status,
             commands::pick_folder,
             commands::twitch_open_activation,

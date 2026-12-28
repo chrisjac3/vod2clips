@@ -84,6 +84,8 @@ export type Config = {
     daily_check_time?: string;
     /** `<vod id>/<number>` of the clip behind the previews; empty: the newest, `none`: no clip. */
     preview_clip?: string;
+    /** The first-run wizard was finished or closed (#504). */
+    setup_done?: boolean;
     [key: string]: unknown;
   };
   pipeline: { channel: string; [key: string]: unknown };
@@ -133,6 +135,8 @@ export const setupApi = {
   previewsDelete: () => invoke<number>('previews_delete'),
   settingsLoad: () => invoke<Settings>('settings_load'),
   settingsSave: (config: Config) => invoke<Settings>('settings_save', { config }),
+  /** Remember in the settings that the setup is done (#504). */
+  setupFinish: () => invoke<null>('setup_finish'),
   pickFolder: () => invoke<string | null>('pick_folder'),
   /** Every pipeline setting at its default value. */
   settingsDefaults: () => invoke<Config['pipeline']>('settings_defaults'),

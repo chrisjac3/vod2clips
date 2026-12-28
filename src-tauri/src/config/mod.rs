@@ -69,6 +69,8 @@ pub struct App {
     /// The clip whose frame the subtitle and hook previews show, as `<vod id>/<number>` (#165):
     /// empty is the newest clip, `none` the plain background.
     pub preview_clip: String,
+    /// The first-run wizard was finished or closed (#504): the app does not start in it again.
+    pub setup_done: bool,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
@@ -110,6 +112,7 @@ impl Default for App {
             review_before_render: false,
             show_usage: false,
             preview_clip: String::new(),
+            setup_done: false,
             extra: Map::new(),
         }
     }
