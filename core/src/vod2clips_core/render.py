@@ -303,8 +303,16 @@ def hook_y(clip: dict) -> int | None:
 def hook_segments(clip: dict, segments: list[dict]) -> list[dict]:
     """The parts of ``segments`` that show the hook (#313): all, or those in ``hook_start``–``hook_end``.
 
-    The times count from the start of the finished clip, like the segments.
+    The times count from the start of the finished clip, like the segments. ``hook_spans`` (only in
+    the AI's edit, #471) lists when the hook shows instead, each with its own centre ``y`` or None.
     """
+    if (spans := clip.get("hook_spans")) is not None:
+        parts = [
+            {**s, "start": max(s["start"], a["start"]), "end": min(s["end"], a["end"]), "hook_y": a["y"]}
+            for a in spans
+            for s in segments
+        ]
+        return [p for p in parts if p["end"] - p["start"] > 0.01]
     first, last = clip.get("hook_start"), clip.get("hook_end")
     if first is None and last is None:
         return segments
@@ -370,7 +378,8 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         # At the seam between camera and game, for the whole clip unless it has times (#313)
         moved = hook_y(clip)
         for seg in hook_segments(clip, segments):
-            y = moved if moved is not None else _title_y(seg["layout"], cfg)
+            own = seg.get("hook_y") or moved
+            y = own if own is not None else _title_y(seg["layout"], cfg)
             lines.append(
                 f"Dialogue: 1,{_ass_time(seg['start'])},{_ass_time(seg['end'])},Title,,0,0,0,,"
                 f"{{\\pos({W // 2},{y})}}{title}"
@@ -380,18 +389,23 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         ws = [w for w in words if w["end"] > clip_start and w["start"] < clip_end and w["word"].strip()]
         chunks, cur = [], []
         for w in ws:
-            if cur and (len(cur) >= sub["words_per_chunk"] or w["start"] - cur[-1]["end"] > 0.6):
+            if cur and (
+                len(cur) >= sub["words_per_chunk"]
+                or w["start"] - cur[-1]["end"] > 0.6
+                or w.get("y") != cur[-1].get("y")
+            ):
                 chunks.append(cur)
                 cur = []
             cur.append(w)
         if cur:
             chunks.append(cur)
-        hl, y = _bgr(sub["highlight_color"]), round(subtitle_y(clip, cfg) * height / H)
+        hl, usual_y = _bgr(sub["highlight_color"]), subtitle_y(clip, cfg)
         upper = sub.get("uppercase", True)
         font_file = _font_file(font)
         events = []
         for chunk in chunks:
             cleaned = [_clean(x["word"], upper) for x in chunk]
+            y = round((chunk[0].get("y") or usual_y) * height / H)  # a word's own: AI's edit (#471)
             fs = fit_size(cleaned, font_file, size, out)
             # \r goes back to the style, so a smaller chunk sets its size again after it.
             start_tag, reset = ("", "{\\r}") if fs == size else (f"{{\\fs{fs}}}", f"{{\\r\\fs{fs}}}")
@@ -401,11 +415,11 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 text = start_tag + " ".join(
                     (f"{{\\c{hl}}}{word}{reset}" if j == i else word) for j, word in enumerate(cleaned)
                 )
-                events.append([s, e, text])
+                events.append([s, e, text, y])
         # libass would stack overlapping events on top of each other
         for k in range(len(events) - 1):
             events[k][1] = min(events[k][1], events[k + 1][0])
-        for s, e, text in events:
+        for s, e, text, y in events:
             lines.append(
                 f"Dialogue: 0,{_ass_time(s)},{_ass_time(max(e, s + 0.05))},Sub,,0,0,0,,"
                 f"{{\\pos({W // 2},{y})}}{text}"
@@ -413,7 +427,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     for text in clip.get("texts") or []:  # only in the AI's edit (ai_cut_render.py)
         lines.append(
             f"Dialogue: 2,{_ass_time(text['start'])},{_ass_time(text['end'])},Sub,,0,0,0,,"
-            f"{{\\pos({W // 2},{TEXT_Y})}}{_clean(text['text'], True)}"
+            f"{{\\pos({W // 2},{text.get('y') or TEXT_Y})}}{_clean(text['text'], True)}"
         )
     return header + "\n".join(lines) + "\n"
 
@@ -513,10 +527,7 @@ def build_video_filter(
         )
     tin = f"{title_input}:v"
     titled = segments if hook_segs is None else hook_segs
-    if title_input is not None and hook_center is not None:
-        # Moved by hand (#225): the same height in every layout
-        overlay_per_segment(tin, "tt", lambda s: f"{hook_center}-h/2", of=titled)
-    elif title_input is not None:
+    if title_input is not None:
         tcfg = cfg.get("title_overlay", {})
         gap = tcfg.get("gap", 18)
         below = tcfg.get("position", "above") == "below"
@@ -524,10 +535,14 @@ def build_video_filter(
         def edge(s: dict) -> int:
             return logo.hook_edge(s["layout"], seam(s), gap, below) if with_logo else seam(s)
 
-        if below:
-            overlay_per_segment(tin, "tt", lambda s: edge(s) + gap, of=titled)
-        else:
-            overlay_per_segment(tin, "tt", lambda s: f"{edge(s) - gap}-h", of=titled)
+        def title_y(s: dict) -> str:
+            # Moved by the AI's edit for this part (#471), or by hand (#225) for every layout
+            centre = s.get("hook_y") or hook_center
+            if centre is not None:
+                return f"{centre}-h/2"
+            return str(edge(s) + gap) if below else f"{edge(s) - gap}-h"
+
+        overlay_per_segment(tin, "tt", title_y, of=titled)
     parts.append(f"[{cur}]subtitles=subs.ass[v]")
     return ";".join(parts)
 
