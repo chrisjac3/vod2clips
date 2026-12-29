@@ -32,9 +32,9 @@
   --font-sans: 'Segoe UI Variable Text', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
 
   /* Motion (#520). Animate only transform, scale, translate, opacity and filter (plus the height
-     of expandable sections, the width of a changing text and the mark of a checkbox), and never
-     make an action wait for it. Reduced motion is handled below for CSS; Svelte transitions and
-     element.animate() ask still() in motion.ts. */
+     of expandable sections, the width of a changing text, the mark of a checkbox and the shimmer),
+     and never make an action wait for it. Reduced motion is handled below for CSS; Svelte
+     transitions and element.animate() ask still() in motion.ts. */
   --default-transition-duration: 150ms; /* feedback: hover, press, icon swaps */
   --default-transition-timing-function: ease-out;
   --ease-enter: cubic-bezier(0.32, 0.72, 0, 1); /* pop-ups and toasts, in and out */
@@ -261,6 +261,78 @@ details[data-now]::details-content {
 
   &[data-instant] {
     transition: none;
+  }
+}
+
+/* A running step without a percentage (#531): a soft light passes over its text, between two colours
+   that both keep the contrast. Only for what runs now, and once per screen: it repaints the text.
+   Browsers stop it while the window is hidden. */
+.shimmer {
+  @media (prefers-reduced-motion: no-preference) {
+    color: transparent;
+    background: linear-gradient(
+        100deg,
+        var(--color-fg-muted) 35%,
+        var(--color-fg) 50%,
+        var(--color-fg-muted) 65%
+      )
+      0 0 / 300% 100%;
+    background-clip: text;
+    animation: shimmer 2.4s steps(48) infinite; /* 20 frames a second: a third of the load */
+  }
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
+/* Something the AI is making glows softly at its edges. Only the opacity moves. */
+.glow {
+  position: relative;
+  isolation: isolate;
+  &::before {
+    content: '';
+    position: absolute;
+    inset: -4px;
+    z-index: -1;
+    border-radius: inherit;
+    box-shadow:
+      0 0 14px 1px var(--color-accent),
+      inset 0 0 14px var(--color-accent);
+    opacity: 0.35;
+    animation: glow 1.8s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes glow {
+  to {
+    opacity: 0.8;
+  }
+}
+
+/* See Skeleton.svelte: hidden at first, but it already takes its room. */
+.skeleton-late {
+  animation: skeleton-late 0ms 150ms backwards;
+}
+
+@keyframes skeleton-late {
+  from {
+    visibility: hidden;
+  }
+}
+
+/* Content that takes the place of its skeleton. */
+@utility content-in {
+  transition: 200ms ease-out;
+  transition-property: opacity, filter;
+  @starting-style {
+    opacity: 0;
+    filter: blur(4px);
   }
 }
 

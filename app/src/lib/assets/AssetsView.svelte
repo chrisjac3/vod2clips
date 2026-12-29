@@ -13,10 +13,10 @@
   } from '../api';
   import { ChevronRight, FolderOpen } from '@lucide/svelte';
 
-  import Loading from '../components/Loading.svelte';
   import SwapText from '../components/SwapText.svelte';
   import { onFileDrop } from '../file-drop';
   import { unfold } from '../motion';
+  import Skeleton from '../components/Skeleton.svelte';
   import { t } from '../i18n/index.svelte';
   import { single } from '../pointer';
 
@@ -261,7 +261,7 @@
 
     {#if !view}
       {#if !error}
-        <Loading />
+        <Skeleton shape="rows" />
       {/if}
     {:else if files.length === 0}
       <p class="text-fg-muted py-8 text-center text-sm">{t(`assets.empty.${kind}`)}</p>
@@ -269,7 +269,7 @@
       {#if kind === 'overlay' && !view.active_overlay}
         <p role="status" class="text-warning text-sm">{t('assets.overlay_none')}</p>
       {/if}
-      <ul class="divide-line divide-y">
+      <ul class="content-in divide-line divide-y">
         {#each groups.loose as file (file.path)}
           {@render fileRow(file)}
         {/each}

@@ -12,8 +12,8 @@
   import { onMount } from 'svelte';
 
   import { errorText, referencesApi } from '../api';
-  import Loading from '../components/Loading.svelte';
   import SwapText from '../components/SwapText.svelte';
+  import Skeleton from '../components/Skeleton.svelte';
   import { i18n, t } from '../i18n/index.svelte';
   import { single } from '../pointer';
   import { queue } from '../vods/queue.svelte';
@@ -77,7 +77,7 @@
     </button>
     {#if analysing}
       <span role="status" class="text-fg-muted text-sm">
-        {t('references.analysing', { name: analysing })}
+        <span class="shimmer">{t('references.analysing', { name: analysing })}</span>
       </span>
     {:else if busy}
       <span class="text-fg-muted text-sm">{t('references.busy')}</span>
@@ -92,12 +92,12 @@
 
   {#if !references}
     {#if !error}
-      <Loading />
+      <Skeleton shape="rows" />
     {/if}
   {:else if references.length === 0}
     <p class="text-fg-muted py-8 text-center text-sm">{t('references.empty')}</p>
   {:else}
-    <ul class="flex flex-col gap-3">
+    <ul class="content-in flex flex-col gap-3">
       {#each references as ref (ref.name)}
         {const asking = $derived(confirming === ref.name)}
         <li class="border-line bg-surface-2 flex flex-col gap-3 rounded-lg border p-4">

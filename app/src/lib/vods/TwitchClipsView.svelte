@@ -17,6 +17,7 @@
 
   import { errorText, twitchClipId, twitchClipsApi, type TwitchClip } from '../api';
   import SwapText from '../components/SwapText.svelte';
+  import Skeleton from '../components/Skeleton.svelte';
   import { i18n, t } from '../i18n/index.svelte';
   import { nav } from '../nav.svelte';
   import { failureText } from './failure';
@@ -202,12 +203,12 @@
     </div>
   {/if}
 
-  {#if !list}
-    <p class="text-fg-muted text-sm">{loading ? t('tclips.loading') : ''}</p>
-  {:else if clips.length === 0}
-    <p class="text-fg-muted text-sm">{loading ? t('tclips.loading') : t('tclips.none')}</p>
-  {:else}
-    <table class="w-full table-fixed border-collapse text-sm">
+  {#if loading && !clips.length}
+    <Skeleton shape="rows" label={t('tclips.loading')} />
+  {:else if list && !clips.length}
+    <p class="text-fg-muted text-sm">{t('tclips.none')}</p>
+  {:else if list}
+    <table class="content-in w-full table-fixed border-collapse text-sm">
       <thead>
         <tr class="text-fg-muted border-line border-b text-left text-xs">
           <th class="w-10 py-2 pl-2">

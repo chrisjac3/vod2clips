@@ -11,6 +11,8 @@
   const jobs = $derived(queue.jobs);
   const progress = $derived(queue.progress);
   const runningId = $derived(queue.runningId);
+  // Not while it is stopping
+  const running = $derived(jobs.state.state === 'running');
 
   async function act(action: () => Promise<JobsSnapshot>) {
     try {
@@ -34,20 +36,24 @@
   <div class="bg-surface-2 flex items-center gap-3 rounded-lg px-4 py-3" aria-live="polite">
     <div class="min-w-0 flex-1">
       <p class="text-fg truncate text-sm">
-        {jobs.state.state === 'stopping'
-          ? t('vods.stopping')
-          : t('vods.processing', { title: queue.titles[runningId] || runningId })}
+        <span class={{ shimmer: running && progress?.vod !== runningId }}>
+          {jobs.state.state === 'stopping'
+            ? t('vods.stopping')
+            : t('vods.processing', { title: queue.titles[runningId] || runningId })}
+        </span>
       </p>
       {#if progress?.vod === runningId}
         <p class="text-fg-muted text-xs tabular-nums">
-          {[
-            t(`vods.stage.${progress.stage}`),
-            progress.pct == null ? null : `${Math.round(progress.pct)} %`,
-            progress.eta_s == null ? null : formatEta(progress.eta_s),
-            progress.speed == null ? null : formatSpeed(progress.speed, progress.unit),
-          ]
-            .filter(Boolean)
-            .join(' · ')}
+          <span class={{ shimmer: running && progress.pct == null }}>
+            {[
+              t(`vods.stage.${progress.stage}`),
+              progress.pct == null ? null : `${Math.round(progress.pct)} %`,
+              progress.eta_s == null ? null : formatEta(progress.eta_s),
+              progress.speed == null ? null : formatSpeed(progress.speed, progress.unit),
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </span>
         </p>
       {/if}
     </div>
