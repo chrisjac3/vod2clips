@@ -157,6 +157,40 @@ fn a_caption_from_the_gallery_changes_nothing_else() {
 }
 
 #[test]
+fn a_caption_from_the_gallery_reaches_the_captions_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("captions.md");
+    set_listed_caption(dir.path(), "01_a.mp4", "x").unwrap(); // no file
+    assert!(!file.exists());
+
+    let list = |first: &str, second: &str| {
+        let clip = |name: &str, caption: &str| {
+            format!(
+                "## {name}\n- Zeit im VOD: 00:00:05 bis 00:00:09\n- Titel: HOOK\n\
+                 - Caption: {caption}\n- Musik: -\n- Effekte: -\n- Warum: loud\n"
+            )
+        };
+        format!(
+            "# Clips aus VOD 1\n\n{}\n{}",
+            clip("01_a.mp4", first),
+            clip("02_b.mp4", second)
+        )
+    };
+    for ends in ["\n", "\r\n"] {
+        let on_disk = |text: String| text.replace('\n', ends);
+        std::fs::write(&file, on_disk(list("one", "two\n#tag"))).unwrap();
+        set_listed_caption(dir.path(), "02_b.mp4", "Neu ü\n\n#clip").unwrap();
+        set_listed_caption(dir.path(), "02_c.mp4", "x").unwrap(); // not listed
+        let expected = on_disk(list("one", "Neu ü\n\n#clip"));
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), expected);
+        // Empty and back again
+        set_listed_caption(dir.path(), "01_a.mp4", "").unwrap();
+        set_listed_caption(dir.path(), "01_a.mp4", "one").unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), expected);
+    }
+}
+
+#[test]
 fn a_vod_without_selection_or_transcript() {
     let dir = tempfile::tempdir().unwrap();
     assert!(load(dir.path()).unwrap_err().contains("selection.json"));

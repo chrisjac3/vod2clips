@@ -723,6 +723,7 @@ def _remix(c: dict, key: str, info_file: Path, clean: Path, out: Path, cfg: dict
 
 
 def _note(name: str, c: dict) -> str:
+    """A clip in captions.md. The app changes the caption in there (``set_listed_caption``)."""
     return (
         f"## {name}\n- Zeit im VOD: {hms(c['start'])} bis {hms(c['end'])}\n"
         f"- Titel: {c.get('overlay', '')}\n- Caption: {c.get('caption', '')}\n"

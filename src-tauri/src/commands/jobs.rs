@@ -434,7 +434,7 @@ async fn run_core(
     let run_id = db.with_app(|db| db.start_run(now()).map_err(|e| e.to_string()))?;
     let tracker = Arc::new(Mutex::new(OutcomeTracker::default()));
     let sink = {
-        let (app, tracker) = (app.clone(), Arc::clone(&tracker));
+        let (app, tracker, captions) = (app.clone(), Arc::clone(&tracker), captions.clone());
         let vod_id = job.vod_id.clone();
         Box::new(move |batch: Vec<crate::protocol::Envelope>| {
             let mut tracker = tracker
@@ -486,6 +486,15 @@ async fn run_core(
     });
     if let Err(e) = finished {
         tracing::error!("could not save the run: {e}");
+    }
+    // The core wrote the captions it read at its start: put back those edited since then (#492)
+    match db.with_app(|db| db.clips().map_err(|e| e.to_string())) {
+        Ok(clips) => clips
+            .iter()
+            .filter(|c| c.vod_id == job.vod_id)
+            .filter(|c| captions.get(&c.index).is_some_and(|old| *old != c.caption))
+            .for_each(|c| super::clips::caption_into_list(c, &c.caption)),
+        Err(e) => tracing::error!("could not read the captions: {e}"),
     }
     Ok(outcome)
 }
