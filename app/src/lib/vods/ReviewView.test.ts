@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReviewClip, Vod } from '../api';
 import { i18n } from '../i18n/index.svelte';
 import { nav } from '../nav.svelte';
+import { toasts } from '../toast.svelte';
 import { queue } from './queue.svelte';
 import ReviewView from './ReviewView.svelte';
 
@@ -225,7 +226,7 @@ describe('ReviewView', () => {
     await press(second, 'Boring');
     await press(second, 'Take back');
     await user.click(screen.getByRole('button', { name: 'Save' }));
-    await screen.findByText('Saved.');
+    await waitFor(() => expect(toasts.list.map((x) => x.text)).toContain('Saved.'));
     expect(saved[0]?.map((c) => c.discard_reason)).toEqual(['too_long', null]);
   });
 
@@ -249,7 +250,7 @@ describe('ReviewView', () => {
     await user.click(within(first).getByRole('button', { name: 'Take back' }));
     expect(screen.queryByRole('button', { name: 'Hide duplicates' })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Save' }));
-    await screen.findByText('Saved.');
+    await waitFor(() => expect(toasts.list.map((x) => x.text)).toContain('Saved.'));
     // The clips were loaded again: the user's decision stays
     expect(saved[1]?.[0]).toMatchObject({ discarded: false, duplicate: false });
     expect(screen.getByRole('button', { name: 'Render clips' })).toBeEnabled();
@@ -286,7 +287,7 @@ describe('ReviewView', () => {
 
     // Saving loads the clips again: the edited one still stays
     await user.click(screen.getByRole('button', { name: 'Save' }));
-    await screen.findByText('Saved.');
+    await waitFor(() => expect(toasts.list.map((x) => x.text)).toContain('Saved.'));
     expect(saved[0]?.map((c) => !!c.discarded)).toEqual([false, true]);
     expect(screen.getByRole('button', { name: 'Render kept clips (1)' })).toBeEnabled();
     expect(within(first).getByLabelText('Hook')).toHaveValue('HOOK 1!');
@@ -395,7 +396,7 @@ describe('ReviewView', () => {
     const user = userEvent.setup();
     await user.type(within(second).getByLabelText('Caption'), 'new caption');
     await user.click(screen.getByRole('button', { name: 'Save' }));
-    await screen.findByText('Saved.');
+    await waitFor(() => expect(toasts.list.map((x) => x.text)).toContain('Saved.'));
     await user.click(screen.getByRole('button', { name: 'Render changed clips (1)' }));
     await waitFor(() => expect(onclose).toHaveBeenCalled());
     expect(calls).toEqual([['jobs_render_clips', { vodId: '42', clips: [2] }]]);

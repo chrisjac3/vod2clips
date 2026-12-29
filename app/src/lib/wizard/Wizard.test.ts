@@ -464,7 +464,7 @@ describe('first-run wizard', () => {
     }));
     commands.set('tools_status', () => tools.answer);
     const { unmount } = render(App);
-    expect(await screen.findByRole('status')).toHaveTextContent('Checking…');
+    expect(await screen.findByText('Checking…')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Download/ })).not.toBeInTheDocument();
     tools.release();
     expect(await screen.findByRole('button', { name: 'Download (100 MB)' })).toBeInTheDocument();
@@ -476,7 +476,7 @@ describe('first-run wizard', () => {
     const load = later(settingsResult);
     commands.set('settings_load', () => load.answer);
     const twitch = render(App);
-    expect(await screen.findByRole('status')).toHaveTextContent('Checking…');
+    expect(await screen.findByText('Checking…')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Connect with Twitch' })).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Or only the channel name')).not.toBeInTheDocument();
     load.release();
@@ -494,7 +494,7 @@ describe('first-run wizard', () => {
     });
     commands.set('settings_load', () => saved.answer);
     render(App);
-    expect(await screen.findByRole('status')).toHaveTextContent('Loading…');
+    expect(await screen.findByText('Loading…')).toBeInTheDocument();
     expect(screen.queryByRole('radio')).not.toBeInTheDocument();
     saved.release();
     expect(await screen.findByRole('radio', { name: 'With a facecam' })).toBeChecked();

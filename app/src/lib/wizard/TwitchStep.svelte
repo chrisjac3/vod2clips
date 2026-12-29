@@ -3,6 +3,7 @@
 
   import { errorText, saveErrorText, setupApi, type TwitchPrompt, type TwitchUser } from '../api';
   import { t } from '../i18n/index.svelte';
+  import { toast } from '../toast.svelte';
   import Loading from '../components/Loading.svelte';
   import { shakeInvalid } from '../motion';
   import Check from './Check.svelte';
@@ -59,6 +60,15 @@
     }
   }
 
+  async function copyCode() {
+    try {
+      await navigator.clipboard.writeText(prompt?.user_code ?? '');
+      toast(t('wizard.twitch.copied'));
+    } catch {
+      // The code is on screen and can be typed
+    }
+  }
+
   async function submitChannel(event: SubmitEvent) {
     event.preventDefault();
     const form = event.currentTarget as HTMLFormElement;
@@ -105,11 +115,7 @@
       >
         {t('wizard.twitch.open')}
       </button>
-      <button
-        type="button"
-        class="btn-secondary"
-        onclick={() => navigator.clipboard?.writeText(prompt?.user_code ?? '')}
-      >
+      <button type="button" class="btn-secondary" onclick={copyCode}>
         {t('wizard.twitch.copy')}
       </button>
     </div>

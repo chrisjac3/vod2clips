@@ -7,6 +7,8 @@
 
   import { clipsApi, errorText, vodsApi, type ClipItem, type Editor } from '../api';
   import { t } from '../i18n/index.svelte';
+  import Toasts from '../components/Toasts.svelte';
+  import { toast } from '../toast.svelte';
   import { failureText } from '../vods/failure';
   import { queue } from '../vods/queue.svelte';
   import AiEditPanel from './AiEditPanel.svelte';
@@ -34,7 +36,6 @@
   // svelte-ignore state_referenced_locally (the gallery keys this dialog by clip)
   let chosen = $state<Version>(clip.music_exists ? 'music' : 'clean');
   let error = $state('');
-  let notice = $state('');
   let dirty = $state(false);
   /** The same for changes to the AI's edit (#474). */
   let aiDirty = $state(false);
@@ -49,7 +50,6 @@
     return queue.onChanges((changes) => {
       const failed = changes.find((c) => c.ai_cut && c.vod_id === clip.vod_id && c.error);
       if (!failed) return;
-      notice = '';
       error = t('clips.ai.failed', { error: failureText(failed.error ?? '') });
     });
   });
@@ -98,10 +98,9 @@
 
   async function attempt(action: () => Promise<unknown>, done = '') {
     error = '';
-    notice = '';
     try {
       await action();
-      notice = done;
+      if (done) toast(done);
     } catch (e) {
       error = errorText(e);
     }
@@ -319,9 +318,6 @@
           {#if error}
             <p role="alert" class="text-danger text-sm break-words">{error}</p>
           {/if}
-          {#if notice}
-            <p role="status" class="text-fg-muted text-xs">{notice}</p>
-          {/if}
         </div>
       </div>
     {/snippet}
@@ -338,4 +334,5 @@
       {/if}
     </div>
   </div>
+  <Toasts />
 </dialog>

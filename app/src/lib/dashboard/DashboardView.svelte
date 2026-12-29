@@ -15,6 +15,7 @@
   import ProgressBar from '../components/ProgressBar.svelte';
   import SwapText from '../components/SwapText.svelte';
   import { i18n, t } from '../i18n/index.svelte';
+  import { toast } from '../toast.svelte';
   import { nav } from '../nav.svelte';
   import { queue } from '../vods/queue.svelte';
   import { formatEta, formatSpeed } from '../vods/progress';
@@ -24,7 +25,6 @@
   /** The usage cards are opt-in (#166); read from the settings on each visit. */
   let showUsage = $state(false);
   let error = $state('');
-  let notice = $state('');
 
   const jobs = $derived(queue.jobs);
   const runningId = $derived(queue.runningId);
@@ -42,7 +42,6 @@
 
   async function act(action: () => Promise<unknown>) {
     error = '';
-    notice = '';
     try {
       await action();
     } catch (e) {
@@ -56,7 +55,7 @@
     act(async () => {
       starting = true;
       try {
-        notice = t('vods.queued_n', { n: await queue.processOpen() });
+        toast(t('vods.queued_n', { n: await queue.processOpen() }));
       } finally {
         starting = false;
       }
@@ -179,8 +178,6 @@
 
   {#if error}
     <p role="alert" class="text-danger text-sm break-words">{error}</p>
-  {:else if notice}
-    <p role="status" class="text-fg-muted text-center text-sm">{notice}</p>
   {/if}
 
   {#if cards.length}
