@@ -26,6 +26,7 @@
   } from '../api';
   import EmptyState from '../components/EmptyState.svelte';
   import SwapText from '../components/SwapText.svelte';
+  import Skeleton from '../components/Skeleton.svelte';
   import { i18n, t } from '../i18n/index.svelte';
   import { single } from '../pointer';
   import { nav } from '../nav.svelte';
@@ -196,7 +197,7 @@
         thumbs[key(clip)] = await clipsApi.thumbnail(file);
         shown[key(clip)] = version(clip);
       } catch {
-        // no thumbnail; the card shows a placeholder
+        thumbs[key(clip)] = ''; // no thumbnail: the card stays empty
       }
     }
   }
@@ -450,21 +451,23 @@
   </p>
 {/if}
 
-{#if clips && clips.length === 0 && waiting.length}
+{#if !clips}
+  <Skeleton shape="cards" />
+{:else if clips.length === 0 && waiting.length}
   <EmptyState
     icon={ListChecks}
     title={waitingText}
     body={t('clips.waiting.body')}
     action={{ label: reviewLabel, run: review }}
   />
-{:else if clips && clips.length === 0}
+{:else if clips.length === 0}
   <EmptyState
     icon={Clapperboard}
     title={t('view.clips.empty')}
     body={t('view.clips.body')}
     action={{ label: t('view.clips.action'), run: () => nav.go('vods') }}
   />
-{:else if clips}
+{:else}
   {#if waiting.length}
     <div
       role="status"
@@ -581,7 +584,7 @@
   {/if}
   <ul
     bind:this={list}
-    class="grid auto-rows-min grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-4"
+    class="content-in grid auto-rows-min grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-4"
   >
     {#each sorted as clip (key(clip))}
       {const numbers = $derived(clipStats(clip))}
@@ -605,7 +608,9 @@
         >
           <div class="bg-surface relative aspect-[9/16]">
             {#if thumbs[key(clip)]}
-              <img src={thumbs[key(clip)]} alt="" class="h-full w-full object-cover" />
+              <img src={thumbs[key(clip)]} alt="" class="content-in h-full w-full object-cover" />
+            {:else if thumbs[key(clip)] === undefined && preferred(clip)}
+              <div class="bg-line h-full animate-pulse"></div>
             {/if}
             <span
               class="absolute right-1.5 bottom-1.5 rounded bg-black/70 px-1.5 py-0.5 text-xs text-white tabular-nums"

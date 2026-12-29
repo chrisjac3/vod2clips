@@ -115,6 +115,12 @@
           j.ai_cut && j.vod_id === clip.vod_id && (!j.clips.length || j.clips.includes(clip.index)),
       ),
   );
+  /** The AI works on this clip now, not only soon. */
+  const aiRunning = $derived(
+    queue.jobs.state.state === 'running' &&
+      queue.jobs.running?.vod_id === clip.vod_id &&
+      !!queue.jobs.running.ai_cut,
+  );
   const aiCut = () =>
     attempt(async () => {
       asked = true;
@@ -308,7 +314,9 @@
                 {t(clip.ai_file ? 'clips.ai.again' : 'clips.ai.button')}
               </button>
               <p id="clip-ai-hint" class="text-fg-muted text-xs">
-                {t(dirty ? 'clips.ai.dirty' : aiWaiting ? 'clips.ai.waiting' : 'clips.ai.hint')}
+                <span class={{ shimmer: !dirty && aiRunning }}>
+                  {t(dirty ? 'clips.ai.dirty' : aiWaiting ? 'clips.ai.waiting' : 'clips.ai.hint')}
+                </span>
               </p>
             </div>
           {/if}

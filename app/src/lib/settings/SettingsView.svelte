@@ -15,6 +15,7 @@
     type SaveError,
   } from '../api';
   import UnsavedGuard from '../components/UnsavedGuard.svelte';
+  import Skeleton from '../components/Skeleton.svelte';
   import { t as translate } from '../i18n/index.svelte';
   import { toast } from '../toast.svelte';
   import { en, type MessageKey } from '../i18n/messages';
@@ -619,8 +620,10 @@
   <p role="alert" class="text-danger mb-4 text-sm break-words">{error}</p>
 {/if}
 
-{#if draft}
-  <div class="flex gap-8 pb-8" bind:this={page} onchange={onLeave}>
+{#if !draft && !error}
+  <Skeleton shape="fields" />
+{:else if draft}
+  <div class="content-in flex gap-8 pb-8" bind:this={page} onchange={onLeave}>
     <nav aria-label={t('settings.groups')} class="sticky top-0 w-44 shrink-0 self-start">
       <label class="input mb-3 flex items-center gap-1.5 px-2">
         <Search size={14} class="text-fg-muted shrink-0" aria-hidden="true" />

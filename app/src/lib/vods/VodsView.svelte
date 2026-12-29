@@ -3,6 +3,7 @@
 
   import { errorText, vodsApi, type JobsSnapshot, type Vod, type VodList } from '../api';
   import SwapText from '../components/SwapText.svelte';
+  import Skeleton from '../components/Skeleton.svelte';
   import { i18n, t } from '../i18n/index.svelte';
   import { toast } from '../toast.svelte';
   import { nav } from '../nav.svelte';
@@ -217,10 +218,12 @@
         </div>
       {/if}
 
-      {#if list && vods.length === 0}
-        <p class="text-fg-muted text-sm">{loading ? t('vods.refreshing') : t('vods.none')}</p>
+      {#if !vods.length && (loading || (!list && !error))}
+        <Skeleton shape="rows" label={t('vods.refreshing')} />
+      {:else if list && vods.length === 0}
+        <p class="text-fg-muted text-sm">{t('vods.none')}</p>
       {:else if vods.length}
-        <table class="w-full table-fixed border-collapse text-sm">
+        <table class="content-in w-full table-fixed border-collapse text-sm">
           <thead>
             <tr class="text-fg-muted border-line border-b text-left text-xs">
               <th class="w-10 py-2 pl-2">

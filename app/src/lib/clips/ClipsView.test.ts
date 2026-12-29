@@ -104,6 +104,16 @@ beforeEach(() => {
 });
 
 describe('clips gallery', () => {
+  it('shows its shape while loading, then the clips (#530)', async () => {
+    let release: (clips: unknown[]) => void = () => {};
+    commands.set('clips_list', () => new Promise((resolve) => (release = resolve)));
+    render(App);
+    expect(await screen.findByText('Loading…')).toBeInTheDocument();
+    await vi.waitFor(() => release([clip(1)]));
+    expect(await screen.findByText('Clip title 1')).toBeInTheDocument();
+    expect(screen.queryByText('Loading…')).toBeNull();
+  });
+
   it('shows every clip with length and a thumbnail of the music version', async () => {
     const { container } = render(App);
     expect(await screen.findByText('Clip title 1')).toBeInTheDocument();

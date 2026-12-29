@@ -5,6 +5,7 @@
 
   import { errorText, vodsApi, type Job } from '../api';
   import { t } from '../i18n/index.svelte';
+  import ProgressBar from '../components/ProgressBar.svelte';
   import { formatEta } from '../vods/progress';
   import { queue } from '../vods/queue.svelte';
   import QueueBar from '../vods/QueueBar.svelte';
@@ -51,9 +52,14 @@
       <QueueBar {onerror} />
     {/if}
     {#if running}
-      <div class="border-accent bg-surface flex flex-col gap-3 rounded-lg border-2 px-4 py-3">
+      <div
+        class="border-accent bg-surface flex flex-col gap-3 rounded-lg border-2 px-4 py-3 {running.ai_cut &&
+        !stopping
+          ? 'glow'
+          : ''}"
+      >
         <div class="flex items-center gap-3">
-          <span class="text-accent-text shrink-0 animate-pulse motion-reduce:animate-none">
+          <span class="text-accent-text shrink-0">
             {#if running.ai_cut}
               <Sparkles size={22} aria-hidden="true" />
             {:else}
@@ -66,7 +72,9 @@
                 name: name(running),
               })}
             </p>
-            <p class="text-fg-muted text-xs">{step}</p>
+            <p class="text-fg-muted text-xs">
+              <span class={{ shimmer: progress?.pct == null && !stopping }}>{step}</span>
+            </p>
           </div>
           {#if progress?.pct != null && !stopping}
             <p class="text-fg-muted text-xs tabular-nums">
@@ -79,22 +87,7 @@
             {t('vods.stop')}
           </button>
         </div>
-        <div
-          role="progressbar"
-          aria-label={step}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={progress?.pct == null ? undefined : Math.round(progress.pct)}
-          class="bg-surface-2 h-2 overflow-hidden rounded-full"
-        >
-          <div
-            class="bg-accent h-full rounded-full transition-[width] motion-reduce:transition-none {progress?.pct ==
-            null
-              ? 'w-1/3 animate-pulse motion-reduce:animate-none'
-              : ''}"
-            style:width={progress?.pct == null ? undefined : `${progress.pct}%`}
-          ></div>
-        </div>
+        <ProgressBar label={step} pct={progress?.pct ?? null} class="bg-surface-2 h-2" />
         <RunStepper steps={queue.steps} position={queue.stepPosition} />
       </div>
     {/if}

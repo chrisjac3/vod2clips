@@ -133,7 +133,12 @@
       </div>
       <div aria-live="polite" class="flex flex-col gap-1.5">
         <div class="flex items-baseline gap-3 text-sm">
-          <span class="text-fg">
+          <span
+            class={[
+              'text-fg',
+              { shimmer: progress?.pct == null && jobs.state.state === 'running' },
+            ]}
+          >
             <SwapText
               text={progress ? t(`vods.stage.${progress.stage}`) : t('dashboard.starting')}
             />
