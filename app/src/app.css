@@ -88,6 +88,28 @@ body,
   @apply border-line bg-surface text-fg rounded-lg border px-3 py-2 text-sm;
 }
 
+/* One bubble for all tooltips, see tooltip.ts */
+.tooltip {
+  @apply popup rounded-md border px-2 py-1 text-xs;
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  max-width: 20rem;
+  pointer-events: none;
+  transition:
+    opacity 150ms ease-out,
+    scale 150ms ease-out;
+
+  @starting-style {
+    opacity: 0;
+    scale: 0.97;
+  }
+
+  &[data-instant] {
+    transition: none;
+  }
+}
+
 /* No dead gaps in navigation (#518): an item also covers the gap before it, so the pointer is
    always over one. The number is the gap of the list. `hit-above-*` is for a button in an `li`,
    `hit-left-*` for a tab; the first one has no gap before it. */
