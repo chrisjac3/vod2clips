@@ -14,9 +14,11 @@
   import { ChevronRight, FolderOpen } from '@lucide/svelte';
 
   import Loading from '../components/Loading.svelte';
+  import SwapText from '../components/SwapText.svelte';
   import { onFileDrop } from '../file-drop';
   import { unfold } from '../motion';
   import { t } from '../i18n/index.svelte';
+  import { single } from '../pointer';
 
   const KINDS: AssetKind[] = ['music', 'sfx', 'overlay', 'font'];
 
@@ -317,9 +319,9 @@
                       n: folder.files.length,
                     })
                   : t('assets.remove_folder_label', { name: folder.name })}
-                onclick={() => removeFolder(folder.name)}
+                onclick={(e) => single(e) && removeFolder(folder.name)}
               >
-                {asking ? t('assets.remove_confirm') : t('assets.remove_folder')}
+                <SwapText text={asking ? t('assets.remove_confirm') : t('assets.remove_folder')} />
               </button>
             </div>
             {#if !collapsed[key]}
@@ -393,9 +395,9 @@
       aria-label={confirming === file.path
         ? t('assets.remove_confirm_label', { name: file.name })
         : t('assets.remove_label', { name: file.name })}
-      onclick={() => remove(file)}
+      onclick={(e) => single(e) && remove(file)}
     >
-      {confirming === file.path ? t('assets.remove_confirm') : t('assets.remove')}
+      <SwapText text={confirming === file.path ? t('assets.remove_confirm') : t('assets.remove')} />
     </button>
   </li>
 {/snippet}

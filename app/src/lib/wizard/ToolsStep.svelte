@@ -138,12 +138,7 @@
   {/if}
   {#if systemFfmpeg && ffmpegDownload}
     <label class="text-fg mb-4 flex items-center gap-2 text-sm">
-      <input
-        type="checkbox"
-        bind:checked={useSystem}
-        disabled={tools.running}
-        class="accent-accent"
-      />
+      <input type="checkbox" bind:checked={useSystem} disabled={tools.running} />
       {t('wizard.tools.system_ffmpeg', { version: systemFfmpeg })}
     </label>
   {/if}

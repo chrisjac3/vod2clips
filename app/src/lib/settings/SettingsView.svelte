@@ -472,7 +472,6 @@
         <input
           type="checkbox"
           id={id(f.path)}
-          class="accent-accent"
           checked={value(f.path) === true}
           aria-labelledby="{id(f.path)}-label"
           aria-describedby={describedBy}

@@ -10,3 +10,7 @@ export function capturePointer(el: Element | null | undefined, pointerId: number
     // The pointer is gone; nothing to capture.
   }
 }
+
+/** Not the second click of a double click, for buttons that ask before they delete: it would
+ *  confirm at once (#528). */
+export const single = (e: MouseEvent) => e.detail < 2;

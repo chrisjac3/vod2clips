@@ -17,6 +17,7 @@
   import { PiecePlayer } from './edit/playback';
   import { musicAt, startsIn } from './edit/mix';
   import { pieces, toOutput } from './edit/time';
+  import IconSwap from '../components/IconSwap.svelte';
   import { tooltip } from '../components/tooltip';
 
   let {
@@ -435,10 +436,7 @@
       disabled={!source || stale}
       onclick={toggle}
     >
-      {#if playing}<Pause size={14} aria-hidden="true" />{:else}<Play
-          size={14}
-          aria-hidden="true"
-        />{/if}
+      <IconSwap on={playing} icon={Play} iconOn={Pause} />
     </button>
     <span class="text-fg-muted font-mono tabular-nums">
       {clock(outTime(Math.min(Math.max(playhead, start), end)))} / {clock(outTime(end))}

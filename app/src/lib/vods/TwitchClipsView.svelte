@@ -16,6 +16,7 @@
   import { onMount } from 'svelte';
 
   import { errorText, twitchClipId, twitchClipsApi, type TwitchClip } from '../api';
+  import SwapText from '../components/SwapText.svelte';
   import { i18n, t } from '../i18n/index.svelte';
   import { nav } from '../nav.svelte';
   import { failureText } from './failure';
@@ -161,7 +162,7 @@
       disabled={loading}
       onclick={() => load(true)}
     >
-      {loading ? t('tclips.loading') : t('vods.refresh')}
+      <SwapText text={loading ? t('tclips.loading') : t('vods.refresh')} />
     </button>
   </div>
 
@@ -180,7 +181,9 @@
 
   {#if list && selected.size}
     <div class="bg-surface-2 flex flex-wrap items-center gap-2 rounded-lg px-4 py-2">
-      <p class="text-fg mr-auto text-sm">{t('vods.selected', { n: selected.size })}</p>
+      <p class="text-fg mr-auto text-sm">
+        <SwapText digits text={t('vods.selected', { n: selected.size })} />
+      </p>
       <button
         type="button"
         class="btn-primary"
@@ -212,6 +215,7 @@
               type="checkbox"
               aria-label={t('tclips.select_all')}
               checked={allSelected}
+              indeterminate={selected.size > 0 && !allSelected}
               onchange={() => (selected = selection.toggleAll(order))}
             />
           </th>

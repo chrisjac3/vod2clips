@@ -25,7 +25,9 @@
     type Vod,
   } from '../api';
   import EmptyState from '../components/EmptyState.svelte';
+  import SwapText from '../components/SwapText.svelte';
   import { i18n, t } from '../i18n/index.svelte';
+  import { single } from '../pointer';
   import { nav } from '../nav.svelte';
   import { failureText } from '../vods/failure';
   import { queue } from '../vods/queue.svelte';
@@ -34,6 +36,7 @@
   import OwnVideoJobs from './OwnVideoJobs.svelte';
   import { select } from './selection';
   import { tooltip } from '../components/tooltip';
+  import { pop } from '../motion';
 
   let clips = $state<ClipItem[] | null>(null);
   let thumbs = $state<Record<string, string>>({});
@@ -522,7 +525,7 @@
       class="bg-surface-2 mb-4 flex flex-wrap items-center gap-2 rounded-lg px-3 py-2"
     >
       <span class="text-fg flex-1 text-sm">
-        {t('clips.batch.marked', { n: markedClips.length })}
+        <SwapText digits text={t('clips.batch.marked', { n: markedClips.length })} />
       </span>
       <button
         type="button"
@@ -550,11 +553,13 @@
         type="button"
         class={askingDelete ? 'btn-danger' : 'btn-secondary'}
         disabled={busy}
-        onclick={() => batch(remove)}
+        onclick={(e) => single(e) && batch(remove)}
       >
-        {askingDelete
-          ? t('clips.batch.delete_confirm', { n: markedClips.length })
-          : t('clips.batch.delete')}
+        <SwapText
+          text={askingDelete
+            ? t('clips.batch.delete_confirm', { n: markedClips.length })
+            : t('clips.batch.delete')}
+        />
       </button>
       <button
         type="button"
@@ -655,7 +660,7 @@
           onclick={() => togglePosted(clip)}
         >
           {#if clip.posted}
-            <Check size={14} aria-hidden="true" />
+            <span in:pop><Check size={14} aria-hidden="true" /></span>
             {t('clips.posted')}
           {:else}
             <Circle size={14} aria-hidden="true" />

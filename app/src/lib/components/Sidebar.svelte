@@ -10,6 +10,7 @@
     Sparkles,
   } from '@lucide/svelte';
 
+  import SwapText from './SwapText.svelte';
   import { i18n, LOCALES, t, type Locale } from '../i18n/index.svelte';
   import { nav, type View } from '../nav.svelte';
   import { APP_NAME } from '../app-info';
@@ -62,7 +63,7 @@
                 class="bg-accent text-accent-fg ml-auto rounded-full px-1.5 text-xs tabular-nums"
                 aria-label={t('nav.review_waiting', { n: waiting.total })}
               >
-                {waiting.total}
+                <SwapText digits text={String(waiting.total)} />
               </span>
             {/if}
           </button>
