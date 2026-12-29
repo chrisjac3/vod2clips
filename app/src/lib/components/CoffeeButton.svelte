@@ -3,11 +3,12 @@
   // the click asks the backend to open the page in the default browser.
   import { openSupportPage } from '../api';
   import { t } from '../i18n/index.svelte';
+  import { tooltip } from './tooltip';
 </script>
 
 <button
   type="button"
-  title={t('support.hint')}
+  {@attach tooltip(t('support.hint'))}
   onclick={() => openSupportPage().catch(() => undefined)}
   class="coffee press flex w-full items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 hover:brightness-110"
 >

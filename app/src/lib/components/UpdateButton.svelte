@@ -7,6 +7,7 @@
   import { errorText, updateApi } from '../api';
   import { t } from '../i18n/index.svelte';
   import { queue } from '../vods/queue.svelte';
+  import { tooltip } from './tooltip';
 
   let version = $state<string | null>(null);
   let checking = $state(false);
@@ -53,7 +54,7 @@
   <button
     type="button"
     disabled={installing || queue.runningId !== null}
-    title={queue.runningId !== null ? t('update.busy') : t('update.hint')}
+    {@attach tooltip(queue.runningId !== null ? t('update.busy') : t('update.hint'))}
     onclick={install}
     class="press border-line bg-surface-2 text-fg hover:border-accent hover:bg-popup flex w-full items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm disabled:opacity-50"
   >

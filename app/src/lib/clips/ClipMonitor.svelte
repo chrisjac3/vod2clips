@@ -17,6 +17,7 @@
   import { PiecePlayer } from './edit/playback';
   import { musicAt, startsIn } from './edit/mix';
   import { pieces, toOutput } from './edit/time';
+  import { tooltip } from '../components/tooltip';
 
   let {
     vodId,
@@ -369,7 +370,7 @@
           <button
             type="button"
             class="btn-primary relative z-10 {CW < 180 ? 'px-2 text-xs' : ''}"
-            title={t('clips.monitor.hint_more')}
+            {@attach tooltip(t('clips.monitor.hint_more'))}
             disabled={loading}
             onclick={load}
           >
