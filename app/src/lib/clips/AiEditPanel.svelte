@@ -5,6 +5,7 @@
 
   import { clipsApi, errorText, type AiPlan, type AiSegment, type ClipItem } from '../api';
   import { t } from '../i18n/index.svelte';
+  import { toast, toasts } from '../toast.svelte';
   import { queue } from '../vods/queue.svelte';
 
   let {
@@ -27,7 +28,6 @@
   /** The plan as it was loaded. */
   let saved = $state('');
   let error = $state('');
-  let notice = $state('');
   let sending = $state(false);
 
   const edited = $derived(plan !== null && JSON.stringify(plan) !== saved);
@@ -61,7 +61,7 @@
   onMount(() =>
     queue.onChanges((changes) => {
       if (!changes.some((c) => c.ai_cut && c.vod_id === clip.vod_id && c.error)) return;
-      notice = '';
+      toasts.clear();
       if (previous) saved = previous;
       previous = '';
     }),
@@ -69,7 +69,6 @@
 
   async function send(change: { wish: string } | { plan: AiPlan }) {
     error = '';
-    notice = '';
     sending = true;
     previous = '';
     try {
@@ -79,7 +78,7 @@
         previous = saved;
         saved = JSON.stringify(change.plan);
       }
-      notice = t('clips.ai.change.queued');
+      toast(t('clips.ai.change.queued'));
     } catch (e) {
       error = errorText(e);
     } finally {
@@ -297,8 +296,5 @@
   </details>
   {#if error}
     <p role="alert" class="text-danger break-words">{error}</p>
-  {/if}
-  {#if notice}
-    <p role="status" class="text-fg-muted text-xs">{notice}</p>
   {/if}
 </div>

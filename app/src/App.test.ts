@@ -75,7 +75,7 @@ describe('app shell', () => {
     await user.selectOptions(screen.getByRole('combobox', { name: 'Language' }), 'de');
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Übersicht');
     expect(screen.getByRole('navigation', { name: 'Hauptnavigation' })).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Kein Job aktiv');
+    expect(screen.getByText('Kein Job aktiv')).toBeInTheDocument();
   });
 });
 

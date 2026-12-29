@@ -193,7 +193,7 @@ describe('clips gallery', () => {
     const failure = { vod_id: '7', status: 'error', error: 'limit', out_dir: null, ai_cut: true };
     emit('jobs://vods', [failure]);
     expect(await screen.findByText('The AI edit failed: limit')).toBeInTheDocument();
-    expect(screen.queryByText(/^Queued. The new version/)).toBeNull();
+    await waitFor(() => expect(screen.queryByText(/^Queued. The new version/)).toBeNull());
     await user.click(renderButton);
     expect(calls[2]).toEqual(calls[1]);
     await waitFor(() => expect(renderButton).toBeDisabled());
@@ -515,7 +515,7 @@ describe('clips gallery', () => {
     expect(within(trim).getAllByRole('button', { name: /^Segment \d,/ })).toHaveLength(2);
 
     await user.click(within(trim).getByRole('button', { name: 'Render again' }));
-    expect(await within(trim).findByRole('status')).toHaveTextContent('Queued.');
+    expect(await screen.findByText(/^Queued\./)).toBeVisible();
     expect(saved[0]).toMatchObject([{ removed: [[3739, 3742]] }]);
 
     // It failed: the editor says why and the same edits can be sent again
@@ -524,7 +524,7 @@ describe('clips gallery', () => {
     expect(await within(trim).findByRole('alert')).toHaveTextContent(
       'Rendering again failed: no network',
     );
-    expect(within(trim).queryByRole('status')).toBeNull();
+    await waitFor(() => expect(screen.queryByText(/^Queued\./)).toBeNull());
     await user.click(within(trim).getByRole('button', { name: 'Render again' }));
     await waitFor(() => expect(saved).toHaveLength(2));
   });
@@ -583,7 +583,7 @@ describe('clips gallery', () => {
     await user.keyboard('{Control>}y{/Control}');
 
     await user.click(button('Render again'));
-    expect(await within(edit).findByRole('status')).toHaveTextContent('Queued.');
+    expect(await screen.findByText(/^Queued\./)).toBeVisible();
     expect(saved[0]?.[0]).toMatchObject({
       start: 3726,
       end: 3755,
@@ -977,7 +977,7 @@ describe('clips gallery', () => {
     const change = { vod_id: '7', status: 'error', out_dir: null, partial: true };
     emit('jobs://vods', [{ ...change, error: 'vod_failed: no network' }]);
     expect(await screen.findByText('Rendering again failed: no network')).toBeInTheDocument();
-    expect(screen.queryByText('Queued to render again: 2.')).toBeNull();
+    await waitFor(() => expect(screen.queryByText('Queued to render again: 2.')).toBeNull());
 
     // clip 3 has no file left: it is skipped
     await user.click(within(bar).getByRole('button', { name: 'Send as TikTok drafts' }));
@@ -1152,7 +1152,7 @@ describe('clips gallery', () => {
     await user.click(within(trim).getByRole('button', { name: 'End in the VOD 5 s earlier' }));
 
     await user.click(again);
-    expect(await within(trim).findByRole('status')).toHaveTextContent('Queued.');
+    expect(await screen.findByText(/^Queued\./)).toBeVisible();
     const clips = saved[0] as { start: number; end: number; cut_seconds: unknown }[];
     expect(clips[1]).toMatchObject({ start: 3720, end: 3756, cut_seconds: null });
     expect(clips[0]).toMatchObject({ start: 3725, end: 3755 });
@@ -1234,7 +1234,7 @@ describe('clips gallery', () => {
     await user.keyboard('{Shift>}{ArrowUp}{/Shift}');
 
     await user.click(within(edit).getByRole('button', { name: 'Render again' }));
-    expect(await within(edit).findByRole('status')).toHaveTextContent('Queued.');
+    expect(await screen.findByText(/^Queued\./)).toBeVisible();
     const clip = (saved[0] as Record<string, unknown>[])[1];
     expect(clip).toMatchObject({
       hook: 'NOBODY SAW THAT',
@@ -1284,7 +1284,7 @@ describe('clips gallery', () => {
     expect(second).toHaveAccessibleName(/Blurred background$/);
     await user.click(within(edit).getByRole('button', { name: 'Redo' }));
     await user.click(within(edit).getByRole('button', { name: 'Render again' }));
-    expect(await within(edit).findByRole('status')).toHaveTextContent('Queued.');
+    expect(await screen.findByText(/^Queued\./)).toBeVisible();
     expect(saved[0]?.[1]?.['segments']).toEqual([
       { start: 3725, end: 3735, layout: 'blur' },
       { start: 3740, end: 3755, layout: 'fullcam' },
@@ -1327,7 +1327,7 @@ describe('clips gallery', () => {
     );
     expect(within(transcript).getByRole('button', { name: 'ähm (cut)' })).toBeVisible();
     await user.click(within(edit).getByRole('button', { name: 'Render again' }));
-    expect(await within(edit).findByRole('status')).toHaveTextContent('Queued.');
+    expect(await screen.findByText(/^Queued\./)).toBeVisible();
     expect(saved[0]?.[1]).toMatchObject({ removed: [[3727, 3728]], words, segments: [] });
   });
 
@@ -1361,7 +1361,7 @@ describe('clips gallery', () => {
       within(edit).getByRole('button', { name: 'Apply to all segments with this layout' }),
     );
     await user.click(within(edit).getByRole('button', { name: 'Render again' }));
-    expect(await within(edit).findByRole('status')).toHaveTextContent('Queued.');
+    expect(await screen.findByText(/^Queued\./)).toBeVisible();
     const [first, second] = saved[0]?.[1]?.['segments'] as { crop: { game: { x: number } } }[];
     expect(first?.crop.game).toMatchObject({ x: 0.3318, y: 0, w: 0.30641 });
     expect(second?.crop).toEqual(first?.crop);
@@ -1492,7 +1492,7 @@ describe('clips gallery', () => {
     const text = within(edit).getByLabelText('Subtitles');
     await user.type(text, '!');
     await user.click(again);
-    expect(await within(edit).findByRole('status')).toHaveTextContent('Queued.');
+    expect(await screen.findByText(/^Queued\./)).toBeVisible();
     expect((saved[0] as Record<string, unknown>[])[0]).toMatchObject({
       words_edited: true,
       words: [
@@ -1535,7 +1535,7 @@ describe('clips gallery', () => {
     expect(within(edit).getByLabelText('Start of “hello”')).toHaveFocus();
 
     await user.click(within(edit).getByRole('button', { name: 'Render again' }));
-    expect(await within(edit).findByRole('status')).toHaveTextContent('Queued.');
+    expect(await screen.findByText(/^Queued\./)).toBeVisible();
     expect((saved[0] as Record<string, unknown>[])[0]).toMatchObject({ words_edited: true });
   });
 
@@ -1562,7 +1562,7 @@ describe('clips gallery', () => {
     await user.keyboard('{Shift>}{ArrowLeft}{/Shift}');
     expect(start).toHaveAttribute('aria-valuenow', '1');
     await user.click(within(edit).getByRole('button', { name: 'Render again' }));
-    expect(await within(edit).findByRole('status')).toHaveTextContent('Queued.');
+    expect(await screen.findByText(/^Queued\./)).toBeVisible();
     expect((saved[0] as Record<string, unknown>[])[0]).toMatchObject({
       hook_start: 1,
       hook_end: 29,
@@ -1616,7 +1616,7 @@ describe('clips gallery', () => {
     expect(effects()).toHaveLength(1);
 
     await user.click(within(edit).getByRole('button', { name: 'Render again' }));
-    expect(await within(edit).findByRole('status')).toHaveTextContent('Queued.');
+    expect(await screen.findByText(/^Queued\./)).toBeVisible();
     expect((saved[0] as Record<string, unknown>[])[0]).toMatchObject({
       music_offset: 2.1,
       sfx: [{ file: 'boom.wav', at: 3 }],
@@ -1669,7 +1669,7 @@ describe('clips gallery', () => {
     await start('1 s later');
 
     await user.click(within(edit).getByRole('button', { name: 'Render again' }));
-    expect(await within(edit).findByRole('status')).toHaveTextContent('Queued.');
+    expect(await screen.findByText(/^Queued\./)).toBeVisible();
     expect(saved[0]).toMatchObject([
       {
         start: 3726,
@@ -1897,7 +1897,7 @@ describe('clips gallery', () => {
     );
     expect(within(trim).getByText('Length 22 s')).toBeInTheDocument();
     await user.click(again);
-    expect(await within(trim).findByRole('status')).toHaveTextContent('Queued.');
+    expect(await screen.findByText(/^Queued\./)).toBeVisible();
     expect(saved[0]).toMatchObject([{ start: 5, end: 27 }]);
     expect(rendered).toEqual([['clip:Funny-Ab1', [1]]]);
   });

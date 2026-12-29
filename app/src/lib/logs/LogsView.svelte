@@ -5,6 +5,7 @@
   import { errorText, logsApi, type LogLevel, type LogPage } from '../api';
   import EmptyState from '../components/EmptyState.svelte';
   import { t } from '../i18n/index.svelte';
+  import { toast } from '../toast.svelte';
 
   const LEVELS = ['all', 'info', 'warn', 'error'] as const;
 
@@ -12,7 +13,6 @@
   let level = $state<(typeof LEVELS)[number]>('all');
   let page = $state<LogPage | null>(null);
   let error = $state('');
-  let notice = $state('');
   let busy = $state(false);
   let list = $state<HTMLElement | null>(null);
 
@@ -45,10 +45,9 @@
 
   async function exportZip() {
     error = '';
-    notice = '';
     try {
       const path = await logsApi.exportZip();
-      if (path) notice = t('logs.exported', { path });
+      if (path) toast(t('logs.exported', { path }));
     } catch (e) {
       error = errorText(e);
     }
@@ -110,8 +109,6 @@
 
   {#if error}
     <p role="alert" class="text-danger text-sm break-words">{error}</p>
-  {:else if notice}
-    <p role="status" class="text-fg-muted text-sm break-all">{notice}</p>
   {/if}
 
   {#if empty}

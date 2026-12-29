@@ -2,7 +2,10 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/svelte';
 import { afterEach } from 'vitest';
 
+import { toasts } from './lib/toast.svelte';
+
 afterEach(cleanup);
+afterEach(() => toasts.clear()); // or the next test finds them
 
 // jsdom has no modal dialogs.
 HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {

@@ -7,12 +7,12 @@
   import { vodsApi, type Vod } from '../api';
   import EmptyState from '../components/EmptyState.svelte';
   import { i18n, t } from '../i18n/index.svelte';
+  import { toast } from '../toast.svelte';
   import { nav } from '../nav.svelte';
   import ReviewView from '../vods/ReviewView.svelte';
   import { waiting } from './waiting.svelte';
 
   let open = $state<Vod | null>(null);
-  let notice = $state('');
 
   const dateFormat = $derived(new Intl.DateTimeFormat(i18n.locale, { dateStyle: 'medium' }));
 
@@ -37,7 +37,7 @@
 
   function close(message?: string) {
     open = null;
-    notice = message ?? '';
+    if (message) toast(message);
     void waiting.refresh();
   }
 </script>
@@ -48,9 +48,6 @@
   {/key}
 {:else}
   <div class="flex flex-col gap-4">
-    {#if notice}
-      <p role="status" class="text-fg-muted text-sm">{notice}</p>
-    {/if}
     {#if waiting.loaded && waiting.vods.length === 0}
       <EmptyState
         icon={ClipboardCheck}

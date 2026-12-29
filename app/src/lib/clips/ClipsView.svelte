@@ -27,6 +27,7 @@
   import EmptyState from '../components/EmptyState.svelte';
   import { i18n, t } from '../i18n/index.svelte';
   import { nav } from '../nav.svelte';
+  import { toast, toasts } from '../toast.svelte';
   import { failureText } from '../vods/failure';
   import { queue } from '../vods/queue.svelte';
   import ClipEditor from './ClipEditor.svelte';
@@ -232,7 +233,7 @@
     }
   }
 
-  /** Run a batch action on the marked clips; errors show above the gallery. */
+  /** Run a batch action on the marked clips. Errors, and what was left out, show above the gallery. */
   async function batch(run: (list: ClipItem[]) => Promise<string>) {
     if (run !== remove) askingDelete = false;
     busy = true;
@@ -257,7 +258,8 @@
     }
     for (const [vod, indices] of Object.entries(byVod))
       queue.jobs = await vodsApi.renderClips(vod, indices);
-    return t('clips.batch.queued', { n: list.length });
+    toast(t('clips.batch.queued', { n: list.length }));
+    return '';
   }
 
   /** TikTok takes at most 5 drafts in 24 hours that are not posted yet. */
@@ -283,9 +285,10 @@
       }
     }
     const sent = t('clips.batch.sent', { n: files.length });
-    return all.length > files.length
-      ? `${sent} ${t('clips.batch.send_limit', { max: TIKTOK_OPEN_DRAFTS, left: all.length - files.length })}`
-      : sent;
+    if (all.length > files.length)
+      return `${sent} ${t('clips.batch.send_limit', { max: TIKTOK_OPEN_DRAFTS, left: all.length - files.length })}`;
+    toast(sent);
+    return '';
   }
 
   /** Delete the marked clips for good, after a second click. */
@@ -298,9 +301,10 @@
     const deleted = await clipsApi.delete(list.map((c) => ({ vod_id: c.vod_id, index: c.index })));
     marked = new Set();
     await load();
-    return deleted === list.length
-      ? t('clips.batch.deleted', { n: deleted })
-      : t('clips.batch.deleted_some', { n: deleted, kept: list.length - deleted });
+    if (deleted < list.length)
+      return t('clips.batch.deleted_some', { n: deleted, kept: list.length - deleted });
+    toast(t('clips.batch.deleted', { n: deleted }));
+    return '';
   }
 
   /** Show one file per VOD in the file manager. */
@@ -364,6 +368,7 @@
       const failed = changes.find((c) => (c.vod_id.startsWith('file:') || c.partial) && c.error);
       if (failed?.error) {
         const reason = failureText(failed.error);
+        toasts.clear();
         notice = '';
         error = failed.partial
           ? t('clips.render_failed', { error: reason })

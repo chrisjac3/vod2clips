@@ -23,6 +23,7 @@
   } from '../api';
   import { previewFonts } from '../fonts.svelte';
   import { t } from '../i18n/index.svelte';
+  import { toast } from '../toast.svelte';
   import { failureText } from '../vods/failure';
   import { queue } from '../vods/queue.svelte';
   import { retext, subtitleChunks, wordsText } from '../vods/review';
@@ -94,7 +95,6 @@
   let limits = $state<{ min: number; max: number } | null>(null);
   let busy = $state(false);
   let error = $state('');
-  let notice = $state('');
   /** The clip as stored in the selection, for its subtitle words. */
   let stored = $state<ReviewClip | null>(null);
   /** Ranges cut out by hand (#261); start as stored. */
@@ -302,7 +302,6 @@
     queue.onChanges((changes) => {
       const failed = changes.find((c) => c.partial && c.vod_id === clip.vod_id && c.error);
       if (!failed?.error || !queued) return;
-      notice = '';
       queued = '';
       error = t('clips.render_failed', { error: failureText(failed.error) });
     }),
@@ -545,7 +544,6 @@
   async function renderAgain() {
     busy = true;
     error = '';
-    notice = '';
     const sent = edits;
     try {
       await captionSaved();
@@ -591,7 +589,7 @@
       await reviewApi.save(clip.vod_id, clips);
       await vodsApi.renderClips(clip.vod_id, [clip.index]);
       queued = sent;
-      notice = t('clips.trim.queued');
+      toast(t('clips.trim.queued'));
     } catch (e) {
       error = errorText(e);
     } finally {
@@ -710,9 +708,6 @@
       <span class="ml-auto"></span>
       {#if error}
         <p role="alert" class="text-danger break-words">{error}</p>
-      {/if}
-      {#if notice}
-        <p role="status" class="text-fg-muted">{notice}</p>
       {/if}
       {#if changed}
         <button

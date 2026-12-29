@@ -18,6 +18,7 @@
   import Sidebar from './lib/components/Sidebar.svelte';
   import SettingsView from './lib/settings/SettingsView.svelte';
   import StatusBar from './lib/components/StatusBar.svelte';
+  import Toasts from './lib/components/Toasts.svelte';
   import { t } from './lib/i18n/index.svelte';
   import type { MessageKey } from './lib/i18n/messages';
   import LogsView from './lib/logs/LogsView.svelte';
@@ -74,6 +75,7 @@
   );
 </script>
 
+<Toasts />
 {#if !wizard.checked}
   <div class="p-8"><Loading /></div>
 {:else if !wizard.finished}

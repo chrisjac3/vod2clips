@@ -23,6 +23,7 @@
   import UnsavedGuard from '../components/UnsavedGuard.svelte';
   import { t } from '../i18n/index.svelte';
   import { queue } from './queue.svelte';
+  import { toast } from '../toast.svelte';
   import { formatTime, madeBefore, parseTime, retext, wordsText } from './review';
 
   let { vod, onclose }: { vod: Vod; onclose: (notice?: string) => void } = $props();
@@ -49,7 +50,6 @@
   let loading = $state(true);
   let busy = $state(false);
   let error = $state('');
-  let saved = $state(false);
   /** Moments of this VOD the user already made from Twitch clips (#328). */
   let moments = $state<TwitchMoment[]>([]);
   let momentsKnown = false;
@@ -155,7 +155,6 @@
   function touch(i: number) {
     changed.add(i);
     unrendered.add(i);
-    saved = false;
   }
 
   async function showPreview(i: number) {
@@ -238,7 +237,6 @@
       await reviewApi.save(vod.id, $state.snapshot(clips));
       show(await reviewApi.load(vod.id));
       preload();
-      saved = true;
       return true;
     } catch (e) {
       error = errorText(e);
@@ -246,6 +244,12 @@
     } finally {
       busy = false;
     }
+  }
+
+  async function saveOnly() {
+    const done = await save();
+    if (done) toast(t('review.saved'));
+    return done;
   }
 
   async function render(indices: number[] | null) {
@@ -287,7 +291,7 @@
       type="button"
       class="btn-secondary"
       disabled={busy || loading || anyInvalid || changed.size === 0}
-      onclick={save}
+      onclick={saveOnly}
     >
       {t('review.save')}
     </button>
@@ -316,13 +320,11 @@
     bind:this={guard}
     dirty={changed.size > 0}
     canSave={!busy && !anyInvalid}
-    onsave={save}
+    onsave={saveOnly}
   />
 
   {#if error}
     <p role="alert" class="text-danger text-sm break-words">{error}</p>
-  {:else if saved}
-    <p role="status" class="text-fg-muted text-sm">{t('review.saved')}</p>
   {/if}
 
   {#if loading}

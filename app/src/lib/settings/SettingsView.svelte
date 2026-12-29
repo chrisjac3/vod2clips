@@ -16,6 +16,7 @@
   } from '../api';
   import UnsavedGuard from '../components/UnsavedGuard.svelte';
   import { t as translate } from '../i18n/index.svelte';
+  import { toast } from '../toast.svelte';
   import { en, type MessageKey } from '../i18n/messages';
   import { wizard } from '../wizard/state.svelte';
   import {
@@ -69,7 +70,6 @@
   let local = $state<Record<string, { key: string; values?: Record<string, number> }>>({});
   let problems = $state<FieldError[]>([]);
   let error = $state('');
-  let notice = $state('');
   let saving = $state(false);
   /** The original pipeline's scheduled task exists (asked before turning the daily check on). */
   let legacyTask = $state(false);
@@ -127,7 +127,6 @@
 
   function set(path: string, next: unknown) {
     if (draft) setPath(draft as unknown as Record<string, unknown>, path, next);
-    notice = '';
   }
 
   /** Font families in the assets and installed on the computer, for the font choice. */
@@ -310,7 +309,7 @@
     if (!defaults) return;
     for (const f of group.fields) resetOne(f);
     if (group.id === 'overlay') logoToSeam(); // placed in the preview, not by a field (#221)
-    notice = t('settings.reset_done', { group: t(`settings.group.${group.id}`) });
+    toast(t('settings.reset_done', { group: t(`settings.group.${group.id}`) }));
   }
 
   /** Search over labels, explanations and group names, in the current language (#218). */
@@ -364,7 +363,7 @@
       problems = saved.problems;
       raw = {};
       error = '';
-      notice = t('settings.saved');
+      toast(t('settings.saved'));
     } catch (e) {
       const failure = e as SaveError;
       if (failure?.kind === 'invalid') {
@@ -382,7 +381,6 @@
     draft = JSON.parse(baseline) as Config;
     raw = {};
     local = {};
-    notice = '';
     error = '';
   }
 
@@ -860,8 +858,6 @@
         <span class="text-danger">
           {t('settings.problems', { n: localCount + problems.length })}
         </span>
-      {:else if notice}
-        {notice}
       {:else if dirty}
         {t('settings.unsaved')}
       {/if}

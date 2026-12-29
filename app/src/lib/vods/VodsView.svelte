@@ -3,6 +3,7 @@
 
   import { errorText, vodsApi, type JobsSnapshot, type Vod, type VodList } from '../api';
   import { i18n, t } from '../i18n/index.svelte';
+  import { toast } from '../toast.svelte';
   import { nav } from '../nav.svelte';
   import { failureText } from './failure';
   import { queue } from './queue.svelte';
@@ -13,7 +14,6 @@
   let list = $state<VodList | null>(null);
   let loading = $state(false);
   let error = $state('');
-  let notice = $state('');
   const selection = new Selection();
   let selected = $state(new Set<string>());
   /** VODs or the channel's Twitch clips (#136). */
@@ -56,7 +56,6 @@
 
   async function act(action: () => Promise<unknown>) {
     error = '';
-    notice = '';
     try {
       const result = await action();
       if (result && typeof result === 'object' && 'state' in result) {
@@ -77,7 +76,7 @@
     error = '';
     starting = true;
     try {
-      notice = t('vods.queued_n', { n: await queue.processOpen() });
+      toast(t('vods.queued_n', { n: await queue.processOpen() }));
       await load(); // Twitch may have named new VODs
     } catch (e) {
       error = errorText(e);
@@ -194,8 +193,6 @@
 
       {#if error}
         <p role="alert" class="text-danger text-sm break-words">{error}</p>
-      {:else if notice}
-        <p role="status" class="text-fg-muted text-sm">{notice}</p>
       {/if}
 
       {#if selected.size}
