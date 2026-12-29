@@ -1,5 +1,8 @@
 <script lang="ts">
   // Play or stop one music track or sound effect (#223).
+  import { Play, Square } from '@lucide/svelte';
+
+  import IconSwap from '../components/IconSwap.svelte';
   import { t } from '../i18n/index.svelte';
   import { listen } from './listen.svelte';
 
@@ -22,11 +25,11 @@
 {#if path}
   <button
     type="button"
-    class="btn-secondary px-2"
+    class="btn-secondary px-2 py-2.5"
     aria-label={t(on ? 'review.listen_stop' : 'review.listen', { name })}
     aria-pressed={on}
     onclick={() => listen.toggle(path, volume)}
   >
-    {on ? '■' : '▶'}
+    <IconSwap {on} icon={Play} iconOn={Square} />
   </button>
 {/if}

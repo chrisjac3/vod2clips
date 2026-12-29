@@ -3,10 +3,12 @@
   // the clipboard, since a draft carries none; the post is finished in the TikTok app. A file
   // that was sent before says so, and sending it again needs a second click: TikTok counts
   // unposted drafts (at most 5 in 24 hours).
+  import { Check } from '@lucide/svelte';
   import { onMount, untrack } from 'svelte';
 
   import { errorText, onTikTokUpload, setupApi, tiktokApi, type TikTokDraft } from '../api';
   import { i18n, t } from '../i18n/index.svelte';
+  import { pop } from '../motion';
 
   let { file, caption }: { file: string | null; caption: string } = $props();
 
@@ -22,6 +24,8 @@
   /** The latest draft of the file on screen, if it was sent before. */
   let draft = $state<TikTokDraft | null>(null);
   let confirming = $state(false);
+  /** The draft arrived while this was on screen. */
+  let arrived = $state(false);
 
   onMount(() => {
     setupApi
@@ -35,6 +39,7 @@
     const path = file;
     untrack(() => {
       draft = null;
+      arrived = false;
       confirming = false;
       if (phase === 'failed') phase = 'idle';
     });
@@ -61,6 +66,7 @@
     if (!file) return;
     const path = file;
     error = '';
+    arrived = false;
     percent = 0;
     confirming = false;
     phase = 'uploading';
@@ -94,6 +100,7 @@
         }
         if (status.state !== 'processing') {
           show({ ...sent, state: status.state });
+          arrived = file === path;
           break;
         }
         await sleep(POLL_MS);
@@ -135,7 +142,10 @@
       : t('tiktok.send.processing')}
   </p>
 {:else if draft}
-  <p role="status" class="text-fg-muted basis-full text-xs">
+  <p role="status" class="text-fg-muted flex basis-full items-center gap-1.5 text-xs">
+    {#if arrived}
+      <span in:pop|global class="text-success"><Check size={14} aria-hidden="true" /></span>
+    {/if}
     {t(`tiktok.sent.${draft.state}`, { when: when(draft.sent_at) })}
   </p>
 {/if}

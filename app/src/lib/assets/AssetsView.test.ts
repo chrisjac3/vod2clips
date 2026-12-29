@@ -214,6 +214,14 @@ describe('assets view', () => {
     });
   });
 
+  it('does not remove a file on a double click (#528)', async () => {
+    const user = userEvent.setup();
+    render(App);
+    await user.dblClick(await screen.findByRole('button', { name: 'Remove upbeat.mp3' }));
+    expect(screen.getByRole('button', { name: 'Really remove upbeat.mp3?' })).toBeInTheDocument();
+    expect(calls.some((c) => c.cmd === 'assets_remove')).toBe(false);
+  });
+
   it('groups the files of a folder and removes the folder after a second click (#161)', async () => {
     const user = userEvent.setup();
     render(App);

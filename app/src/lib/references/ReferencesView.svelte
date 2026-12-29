@@ -13,7 +13,9 @@
 
   import { errorText, referencesApi } from '../api';
   import Loading from '../components/Loading.svelte';
+  import SwapText from '../components/SwapText.svelte';
   import { i18n, t } from '../i18n/index.svelte';
+  import { single } from '../pointer';
   import { queue } from '../vods/queue.svelte';
 
   const MAX = 5;
@@ -117,9 +119,9 @@
                 asking ? 'references.remove_confirm_label' : 'references.remove_label',
                 { name: ref.name },
               )}
-              onclick={() => remove(ref.name)}
+              onclick={(e) => single(e) && remove(ref.name)}
             >
-              {asking ? t('references.remove_confirm') : t('references.remove')}
+              <SwapText text={asking ? t('references.remove_confirm') : t('references.remove')} />
             </button>
           </div>
           <p class="text-fg text-sm">

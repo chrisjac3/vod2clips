@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
 
   import { errorText, vodsApi, type JobsSnapshot, type Vod, type VodList } from '../api';
+  import SwapText from '../components/SwapText.svelte';
   import { i18n, t } from '../i18n/index.svelte';
   import { nav } from '../nav.svelte';
   import { failureText } from './failure';
@@ -177,7 +178,7 @@
         </p>
         <div class="ml-auto flex gap-2">
           <button type="button" class="btn-secondary" disabled={loading} onclick={refresh}>
-            {loading ? t('vods.refreshing') : t('vods.refresh')}
+            <SwapText text={loading ? t('vods.refreshing') : t('vods.refresh')} />
           </button>
           <button
             type="button"
@@ -200,7 +201,9 @@
 
       {#if selected.size}
         <div class="bg-surface-2 flex flex-wrap items-center gap-2 rounded-lg px-4 py-2">
-          <p class="text-fg mr-auto text-sm">{t('vods.selected', { n: selected.size })}</p>
+          <p class="text-fg mr-auto text-sm">
+            <SwapText digits text={t('vods.selected', { n: selected.size })} />
+          </p>
           <button type="button" class="btn-primary" onclick={() => queueSelected(false)}>
             {t('vods.queue')}
           </button>
@@ -228,6 +231,7 @@
                   type="checkbox"
                   aria-label={t('vods.select_all')}
                   checked={allSelected}
+                  indeterminate={selected.size > 0 && !allSelected}
                   onchange={() => (selected = selection.toggleAll(order))}
                 />
               </th>

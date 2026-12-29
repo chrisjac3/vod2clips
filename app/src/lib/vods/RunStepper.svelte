@@ -7,6 +7,7 @@
   import type { MessageKey } from '../i18n/messages';
   import type { Step } from './steps';
   import { tooltip } from '../components/tooltip';
+  import { pop } from '../motion';
 
   let {
     steps,
@@ -62,7 +63,7 @@
                   : 'bg-line'}"
             >
               {#if s.state === 'done'}
-                <Check size={12} />
+                <span in:pop><Check size={12} /></span>
               {:else if s.state === 'skipped'}
                 <Minus size={12} />
               {:else}

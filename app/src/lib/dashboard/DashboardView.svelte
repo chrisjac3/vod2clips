@@ -13,6 +13,7 @@
   import CameraPrompt from '../camera/CameraPrompt.svelte';
   import EmptyState from '../components/EmptyState.svelte';
   import ProgressBar from '../components/ProgressBar.svelte';
+  import SwapText from '../components/SwapText.svelte';
   import { i18n, t } from '../i18n/index.svelte';
   import { nav } from '../nav.svelte';
   import { queue } from '../vods/queue.svelte';
@@ -128,13 +129,15 @@
           disabled={jobs.state.state === 'stopping'}
           onclick={() => act(vodsApi.stop)}
         >
-          {jobs.state.state === 'stopping' ? t('vods.stopping') : t('vods.stop')}
+          <SwapText text={jobs.state.state === 'stopping' ? t('vods.stopping') : t('vods.stop')} />
         </button>
       </div>
       <div aria-live="polite" class="flex flex-col gap-1.5">
         <div class="flex items-baseline gap-3 text-sm">
           <span class="text-fg">
-            {progress ? t(`vods.stage.${progress.stage}`) : t('dashboard.starting')}
+            <SwapText
+              text={progress ? t(`vods.stage.${progress.stage}`) : t('dashboard.starting')}
+            />
           </span>
           {#if progress?.speed != null}
             <span class="text-fg-muted text-xs">{formatSpeed(progress.speed, progress.unit)}</span>
@@ -189,12 +192,15 @@
             <p class="text-fg-muted text-xs">{t(card.key as Parameters<typeof t>[0])}</p>
             {#if card.totals}
               <p class="text-fg mt-1 text-lg font-medium tabular-nums">
-                {numbers.format(
-                  card.totals.input +
-                    card.totals.output +
-                    card.totals.cache_read +
-                    card.totals.cache_write,
-                )}
+                <SwapText
+                  digits
+                  text={numbers.format(
+                    card.totals.input +
+                      card.totals.output +
+                      card.totals.cache_read +
+                      card.totals.cache_write,
+                  )}
+                />
                 <span class="text-fg-muted text-xs font-normal">{t('dashboard.tokens')}</span>
               </p>
               <p class="text-fg-muted text-xs tabular-nums">
