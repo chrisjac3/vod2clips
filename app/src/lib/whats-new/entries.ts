@@ -6,6 +6,31 @@ export type Entry = { version: string; de: string[]; en: string[] };
 
 export const ENTRIES: Entry[] = [
   {
+    version: '0.1.0-beta.10',
+    de: [
+      'KI-Clip aus eigenem Video: Vor dem Start kannst du der KI schreiben, was sie daraus machen soll, für alle Videos zusammen oder für einzelne.',
+      'Eigene Videos ziehst du einfach in die Galerie: auf „Untertitel hinzufügen“ oder auf „Mit KI schneiden“.',
+      'Die Galerie zeigt deutlich, welches eigene Video gerade in Arbeit ist und welche noch warten.',
+      'Clips, in denen gesprochen wird, bekommen immer einen Hook. Der Streamtitel wird bei Twitch-Clips nicht mehr als Hook genommen.',
+      'Die Oberfläche ist überarbeitet: ruhigere Übergänge, kurze Bestätigungen am oberen Rand, eigene Tooltips und Platzhalter beim Laden. Falsche Eingaben werden rot markiert.',
+      'Eine geänderte Caption bleibt erhalten, auch wenn der Clip neu gerendert oder der KI-Schnitt geändert wird.',
+      '„Neu rendern“ in der Galerie funktioniert jetzt auch bei eigenen Videos.',
+      'Korrekturregeln für Wörter wirken nur noch einmal, statt bei jedem Lauf erneut.',
+      'Ist die App eingerichtet, startet sie nicht mehr im Einrichtungsassistenten.',
+    ],
+    en: [
+      'AI clip from your own video: before it starts, you can tell the AI what to make of it, for all videos together or for single ones.',
+      'Drag your own videos into the gallery: onto “Add subtitles” or onto “Let the AI cut it”.',
+      'The gallery clearly shows which of your own videos is being worked on and which are waiting.',
+      'Clips in which someone speaks always get a hook. The stream title is no longer used as the hook of a Twitch clip.',
+      'The interface has been reworked: calmer transitions, short confirmations at the top edge, its own tooltips and placeholders while loading. Wrong input is marked red.',
+      'A caption you changed stays, even when the clip is rendered again or its AI edit is changed.',
+      '“Render again” in the gallery now works for your own videos too.',
+      'Correction rules for words apply only once instead of again on every run.',
+      'Once the app is set up, it no longer starts in the setup wizard.',
+    ],
+  },
+  {
     version: '0.1.0-beta.9',
     de: [
       'KI-Clip aus eigenem Video: Du wählst eine Videodatei, und die KI schneidet daraus einen Hochkant-Clip mit Hook, Untertiteln und Caption.',
