@@ -421,7 +421,7 @@ def test_ffmpeg_progress(tmp_path):
             "mpeg4",
             str(tmp_path / "x.mp4"),
         ],
-        3.0,
+        3.2,  # ffmpeg stops a little before the expected end
         seen.append,
     )
     assert seen and seen[-1] == 100 and seen == sorted(seen)
