@@ -55,6 +55,7 @@
   import TranscriptTab from './TranscriptTab.svelte';
   import TrimTimeline from './TrimTimeline.svelte';
   import { loadWaveform, type Waveform } from './edit/waveform';
+  import { tooltip } from '../components/tooltip';
 
   let {
     clip,
@@ -659,7 +660,7 @@
         type="button"
         class="btn-secondary px-2"
         aria-label={t('clips.edit.undo')}
-        title={t('clips.edit.undo_keys')}
+        {@attach tooltip(t('clips.edit.undo_keys'))}
         disabled={!canUndo}
         onclick={() => restore(history.undo())}
       >
@@ -669,7 +670,7 @@
         type="button"
         class="btn-secondary px-2"
         aria-label={t('clips.edit.redo')}
-        title={t('clips.edit.redo_keys')}
+        {@attach tooltip(t('clips.edit.redo_keys'))}
         disabled={!canRedo}
         onclick={() => restore(history.redo())}
       >
@@ -679,7 +680,7 @@
         type="button"
         class="btn-secondary px-2"
         aria-label={t('clips.keys.title')}
-        title={t('clips.keys.button')}
+        {@attach tooltip(t('clips.keys.button'))}
         onclick={() => shortcuts?.open()}
       >
         <Keyboard size={14} aria-hidden="true" />

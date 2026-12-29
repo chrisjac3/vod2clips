@@ -6,6 +6,7 @@
   import { t } from '../i18n/index.svelte';
   import type { MessageKey } from '../i18n/messages';
   import type { Step } from './steps';
+  import { tooltip } from '../components/tooltip';
 
   let {
     steps,
@@ -23,7 +24,7 @@
       <ol aria-label={t('steps.count', { n: position, total: steps.length })} class="flex gap-0.5">
         {#each steps as s (s.stage)}
           <li
-            title={`${label(s)}: ${stateText(s)}`}
+            {@attach tooltip(`${label(s)}: ${stateText(s)}`)}
             class="h-1.5 w-4 rounded-full {s.state === 'done'
               ? 'bg-success'
               : s.state === 'current'

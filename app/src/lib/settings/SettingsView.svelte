@@ -51,6 +51,7 @@
   import LearnedCard from './LearnedCard.svelte';
   import PreviewsCard from './PreviewsCard.svelte';
   import TikTokCard from './TikTokCard.svelte';
+  import { tooltip } from '../components/tooltip';
   import { shakeInvalid } from '../motion';
 
   /** Whose safe zone the previews show (#326); the same choice as in the clip editor. */
@@ -443,7 +444,7 @@
     <button
       type="button"
       class="text-accent hover:text-fg mt-0.5 shrink-0 rounded p-0.5"
-      title={t('settings.changed')}
+      {@attach tooltip(t('settings.changed'))}
       aria-label={t('settings.reset_one', { field: t(`settings.${f.path}`) })}
       onclick={() => resetOne(f)}
     >

@@ -33,6 +33,7 @@
     type LookStep,
     type SegmentEdit,
   } from './edit/segments';
+  import { tooltip } from '../components/tooltip';
 
   let {
     start = $bindable(),
@@ -600,7 +601,7 @@
               type="button"
               aria-pressed={pause === a}
               aria-label={t('clips.pauses.label', { from: formatTime(a), to: formatTime(b) })}
-              title={t('clips.pauses.hint')}
+              {@attach tooltip(t('clips.pauses.hint'))}
               class="border-warning absolute inset-y-2 border-2 border-dotted outline-offset-2 {pause ===
               a
                 ? 'bg-warning/60'
