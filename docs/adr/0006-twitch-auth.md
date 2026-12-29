@@ -10,6 +10,6 @@
 - Scopes: none for now. Get Users (own user) and Get Videos (`type=archive`) are public data; the user token identifies the channel.
 - Storage: access and refresh token in Windows Credential Manager via the `keyring` crate (service `VOD2Clips`, account `twitch`). Never in files, logs, events or exported logs.
 - Without login the user can type a channel name; VOD listing then keeps using yt-dlp as today.
-- Whether a Helix user token helps TwitchDownloaderCLI's `--oauth` (sub-only VODs) is an open research item (#19). Source checked so far: the TwitchDownloaderCLI README only says "OAuth access token to download subscriber only VODs" and does not say which token type works. Until verified, the token is not passed to TwitchDownloaderCLI.
+- The token is not passed to TwitchDownloaderCLI, so sub-only VODs are not supported (#19, decided 2026-12-29). The CLI (source of 1.56.7) sends `--oauth` to `gql.twitch.tv` together with a fixed Client-ID that is not ours, so a token issued to our app is unlikely to work there. This was read in the source, not tested; Twitch does not document that endpoint.
 
 Sources: dev.twitch.tv/docs/authentication/getting-tokens-oauth (Device Code Grant Flow), …/refresh-tokens, …/register-app, read 2026-12-09.
