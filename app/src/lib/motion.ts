@@ -7,6 +7,14 @@ import type { TransitionConfig } from 'svelte/transition';
 export const still = () =>
   typeof matchMedia !== 'function' || matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+/** Shakes the refused fields inside `root`, once; for a confirmed value, not while typing (#525). */
+export function shakeInvalid(root: ParentNode | null | undefined) {
+  if (still()) return;
+  const keyframes = [0, -10, 10, -6, 6, -3, 0].map((x) => ({ transform: `translateX(${x}px)` }));
+  for (const field of root?.querySelectorAll('[aria-invalid="true"]') ?? [])
+    field.animate(keyframes, { duration: 360, easing: 'ease-in-out' });
+}
+
 /** Slides an element by its own width: in from there, or out to there. 1 is right, -1 left. */
 export function slideX(_node: Element, { side }: { side: 1 | -1 }): TransitionConfig {
   if (still()) return { duration: 0 };
@@ -15,12 +23,4 @@ export function slideX(_node: Element, { side }: { side: 1 | -1 }): TransitionCo
     easing: quartInOut, // cubic-bezier(0.77, 0, 0.175, 1)
     css: (_t, u) => `transform: translateX(${u * side * 100}%)`,
   };
-}
-
-/** Shakes the refused fields inside `root`, once; for a confirmed value, not while typing (#525). */
-export function shakeInvalid(root: ParentNode | null | undefined) {
-  if (still()) return;
-  const keyframes = [0, -10, 10, -6, 6, -3, 0].map((x) => ({ transform: `translateX(${x}px)` }));
-  for (const field of root?.querySelectorAll('[aria-invalid="true"]') ?? [])
-    field.animate(keyframes, { duration: 360, easing: 'ease-in-out' });
 }
