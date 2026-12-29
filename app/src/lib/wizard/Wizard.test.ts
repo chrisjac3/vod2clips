@@ -3,7 +3,7 @@ import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import App from '../../App.svelte';
-import { i18n } from '../i18n/index.svelte';
+import { i18n, t } from '../i18n/index.svelte';
 import { downloads } from './downloads.svelte';
 import { wizard } from './state.svelte';
 
@@ -429,6 +429,23 @@ describe('first-run wizard', () => {
     expect(await screen.findByText('Connected as examplechannel')).toBeInTheDocument();
     await waitFor(() => expect(settings.channel).toBe('examplechannel'));
     expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled();
+  });
+
+  it('marks a channel name that cannot be saved (#525)', async () => {
+    wizard.go('twitch');
+    commands.set('twitch_status', () => null);
+    commands.set('settings_save', () => {
+      throw { kind: 'other', message: 'not a Twitch login name' };
+    });
+    render(App);
+    const user = userEvent.setup();
+    const channel = await screen.findByLabelText(t('wizard.twitch.manual'));
+    await user.type(channel, 'no spaces');
+    await user.click(screen.getByRole('button', { name: t('wizard.save') }));
+    await waitFor(() => expect(channel).toHaveAttribute('aria-invalid', 'true'));
+    expect(channel).toHaveAccessibleDescription(/not a Twitch login name/);
+    await user.type(channel, 'x');
+    expect(channel).not.toHaveAttribute('aria-invalid');
   });
 
   it('shows a loading state in each step until its data is there (#146)', async () => {

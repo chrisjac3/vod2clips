@@ -461,6 +461,8 @@ describe('ReviewView', () => {
     await user.clear(end);
     await user.type(end, '0:10');
     expect(within(first).getByText(/the end must be after the start/)).toBeInTheDocument();
+    expect(end).toHaveAttribute('aria-invalid', 'true');
+    expect(end).toHaveAccessibleDescription(/the end must be after the start/);
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
     expect(within(first).getByRole('button', { name: 'Render this clip again' })).toBeDisabled();
 

@@ -165,6 +165,9 @@ body,
 
 @utility input {
   @apply border-line bg-surface text-fg rounded-lg border px-3 py-2 text-sm;
+  &[aria-invalid='true'] {
+    @apply border-danger;
+  }
 }
 
 /* Expandable sections open and close smoothly; without `interpolate-size` they do so at once.

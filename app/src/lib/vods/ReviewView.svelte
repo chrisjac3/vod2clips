@@ -22,6 +22,7 @@
   import SfxList from '../clips/SfxList.svelte';
   import UnsavedGuard from '../components/UnsavedGuard.svelte';
   import { t } from '../i18n/index.svelte';
+  import { shakeInvalid } from '../motion';
   import { queue } from './queue.svelte';
   import { formatTime, madeBefore, parseTime, retext, wordsText } from './review';
 
@@ -174,6 +175,9 @@
       if (current()) previews.set(i, { state: 'error', message: errorText(e) });
     }
   }
+
+  /** Start and end are refused together: an end before the start is marked on the end. */
+  const onTimeLeft = (e: Event) => shakeInvalid((e.currentTarget as HTMLElement).closest('.grid'));
 
   function setTime(i: number, key: 'start' | 'end', value: string) {
     const clip = clips[i];
@@ -487,10 +491,10 @@
               <label class="flex flex-col gap-1 text-xs">
                 <span class="text-fg-muted">{t('review.field.start')}</span>
                 <input
-                  class={[
-                    'input font-mono',
-                    { 'border-danger': parseTime(times[i]?.start ?? '') == null },
-                  ]}
+                  class="input font-mono"
+                  aria-invalid={parseTime(times[i]?.start ?? '') == null || undefined}
+                  aria-describedby={invalid[i] ? `time-${i}-err` : undefined}
+                  onchange={onTimeLeft}
                   value={times[i]?.start}
                   oninput={(e) => setTime(i, 'start', e.currentTarget.value)}
                 />
@@ -498,7 +502,10 @@
               <label class="flex flex-col gap-1 text-xs">
                 <span class="text-fg-muted">{t('review.field.end')}</span>
                 <input
-                  class={['input font-mono', { 'border-danger': invalid[i] }]}
+                  class="input font-mono"
+                  aria-invalid={invalid[i] || undefined}
+                  aria-describedby={invalid[i] ? `time-${i}-err` : undefined}
+                  onchange={onTimeLeft}
                   value={times[i]?.end}
                   oninput={(e) => setTime(i, 'end', e.currentTarget.value)}
                 />
@@ -517,7 +524,7 @@
               </label>
             </div>
             {#if invalid[i]}
-              <p class="text-danger text-xs">{t('review.invalid')}</p>
+              <p id="time-{i}-err" class="text-danger text-xs">{t('review.invalid')}</p>
             {/if}
 
             <label class="flex flex-col gap-1 text-xs">

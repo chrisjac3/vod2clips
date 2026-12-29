@@ -1,7 +1,7 @@
 <script lang="ts">
   import { RotateCcw, Search } from '@lucide/svelte';
   import { convertFileSrc } from '@tauri-apps/api/core';
-  import { onDestroy, onMount } from 'svelte';
+  import { onDestroy, onMount, tick } from 'svelte';
 
   import {
     assetsApi,
@@ -52,6 +52,7 @@
   import PreviewsCard from './PreviewsCard.svelte';
   import TikTokCard from './TikTokCard.svelte';
   import { tooltip } from '../components/tooltip';
+  import { shakeInvalid } from '../motion';
 
   /** Whose safe zone the previews show (#326); the same choice as in the clip editor. */
   let platform = $state<PlatformId | ''>(storedPlatform());
@@ -98,6 +99,7 @@
     return Object.fromEntries(Object.entries(record).filter(([k]) => k !== key));
   }
 
+  let page = $state<HTMLElement>();
   const id = (path: string) => `set-${path.replaceAll('.', '-')}`;
   const value = (path: string) => (draft ? getPath(draft, path) : undefined);
   const fieldProblem = (f: Field) => problems.find((p) => belongsTo(p.path, f))?.message ?? null;
@@ -242,9 +244,14 @@
   // Check the settings as they are typed (debounced); the backend knows the rules across fields.
   let timer: ReturnType<typeof setTimeout> | undefined;
   let checked = 0;
+  /** The backend has not answered for the current values yet. */
+  let checking = false;
+  /** A field left with a new value that shakes if the backend refuses it. */
+  let left: HTMLElement | null = null;
   $effect(() => {
     if (!draft) return;
     const snapshot = $state.snapshot(draft) as Config;
+    checking = true;
     clearTimeout(timer);
     timer = setTimeout(async () => {
       const ticket = ++checked;
@@ -254,9 +261,37 @@
       } catch (e) {
         if (ticket === checked) error = errorText(e);
       }
+      if (ticket !== checked) return;
+      checking = false;
+      await tick();
+      shakeInvalid(left?.parentElement);
+      left = null;
     }, 300);
   });
   onDestroy(() => clearTimeout(timer));
+
+  /** A new value was confirmed: shake the field if it is refused, now or once it is checked. */
+  function onLeave(e: Event) {
+    const field = e.target as HTMLElement;
+    if (checking && !Object.keys(local).some((path) => id(path) === field.id)) left = field;
+    else shakeInvalid(field.parentElement);
+  }
+
+  /** Brings the first refused field on screen, also from another category. */
+  async function showRefused() {
+    const refused = (f: Field) => fieldProblem(f) !== null;
+    const inside = (c: (typeof CATEGORIES)[number]) => c.groups.flatMap((g) => g.fields);
+    const home =
+      !needle && current && inside(current).some(refused)
+        ? current
+        : CATEGORIES.find((c) => inside(c).some(refused));
+    if (!home) return;
+    if (home !== current || needle) choose(home.id);
+    await tick();
+    const first = inside(home).find(refused);
+    if (first) document.getElementById(id(first.path))?.scrollIntoView?.({ block: 'center' });
+    shakeInvalid(page);
+  }
 
   function onNumber(f: Field, text: string) {
     raw[f.path] = text;
@@ -370,6 +405,7 @@
       if (failure?.kind === 'invalid') {
         problems = failure.problems;
         error = t('settings.invalid');
+        await showRefused();
       } else {
         error = failure?.kind === 'other' ? failure.message : errorText(e);
       }
@@ -497,7 +533,7 @@
           <input
             type="color"
             id={id(f.path)}
-            class="h-9 w-14 cursor-pointer rounded border-0 bg-transparent"
+            class="aria-invalid:ring-danger h-9 w-14 cursor-pointer rounded border-0 bg-transparent aria-invalid:ring-1"
             value={assToHex(ass)}
             aria-invalid={problem ? true : undefined}
             aria-describedby={describedBy}
@@ -587,7 +623,7 @@
 {/if}
 
 {#if draft}
-  <div class="flex gap-8 pb-8">
+  <div class="flex gap-8 pb-8" bind:this={page} onchange={onLeave}>
     <nav aria-label={t('settings.groups')} class="sticky top-0 w-44 shrink-0 self-start">
       <label class="input mb-3 flex items-center gap-1.5 px-2">
         <Search size={14} class="text-fg-muted shrink-0" aria-hidden="true" />

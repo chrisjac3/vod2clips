@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
 
   import { errorText, saveErrorText, setupApi, type TwitchPrompt, type TwitchUser } from '../api';
   import { t } from '../i18n/index.svelte';
   import Loading from '../components/Loading.svelte';
+  import { shakeInvalid } from '../motion';
   import Check from './Check.svelte';
 
   let { ready = $bindable(false), busy = $bindable(false) }: { ready?: boolean; busy?: boolean } =
@@ -14,6 +15,8 @@
   let channel = $state('');
   let savedChannel = $state('');
   let error = $state('');
+  /** `error` is about the typed channel name. */
+  let refused = $state(false);
   /** The saved channel and the login are known (also after a failed load). */
   let loaded = $state(false);
 
@@ -41,6 +44,7 @@
 
   async function connect() {
     error = '';
+    refused = false;
     busy = true;
     try {
       prompt = await setupApi.twitchLoginStart();
@@ -57,11 +61,16 @@
 
   async function submitChannel(event: SubmitEvent) {
     event.preventDefault();
+    const form = event.currentTarget as HTMLFormElement;
     error = '';
+    refused = false;
     try {
       await saveChannel(channel.trim().toLowerCase());
     } catch (e) {
       error = saveErrorText(e);
+      refused = true;
+      await tick();
+      shakeInvalid(form);
     }
   }
 
@@ -118,7 +127,10 @@
         bind:value={channel}
         autocomplete="off"
         spellcheck="false"
-        class="border-line bg-surface-2 text-fg flex-1 rounded-lg border px-3 py-2 text-sm"
+        class="input flex-1"
+        aria-invalid={refused || undefined}
+        aria-describedby={refused ? 'channel-err' : undefined}
+        oninput={() => (refused = false)}
       />
       <button type="submit" class="btn-secondary" disabled={!channel.trim()}>
         {t('wizard.save')}
@@ -130,5 +142,5 @@
   </form>
 {/if}
 {#if error}
-  <p role="alert" class="text-danger mt-3 text-sm break-words">{error}</p>
+  <p id="channel-err" role="alert" class="text-danger mt-3 text-sm break-words">{error}</p>
 {/if}
