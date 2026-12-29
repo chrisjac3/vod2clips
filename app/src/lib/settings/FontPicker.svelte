@@ -128,7 +128,7 @@
     <div
       id="{id}-list"
       role="listbox"
-      class="popup absolute z-20 mt-1 max-h-72 w-full overflow-auto rounded-md border p-1 shadow-lg"
+      class="popup drop-down absolute z-20 mt-1 max-h-72 w-full overflow-auto rounded-md border p-1 shadow-lg"
     >
       {#if withAuto}
         {@render option('')}

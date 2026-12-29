@@ -167,7 +167,7 @@
 <dialog
   bind:this={dialog}
   aria-labelledby="clip-title"
-  class="bg-canvas text-fg m-0 h-dvh max-h-none w-dvw max-w-none overflow-hidden p-0"
+  class="fade-in bg-canvas text-fg m-0 h-dvh max-h-none w-dvw max-w-none overflow-hidden p-0"
   {onclose}
   oncancel={(e) => {
     e.preventDefault();
@@ -182,7 +182,7 @@
       </h2>
       <button
         type="button"
-        class="text-fg-muted hover:text-fg rounded p-1"
+        class="press text-fg-muted hover:text-fg rounded p-1"
         aria-label={t('clips.edit.close')}
         onclick={requestClose}
       >

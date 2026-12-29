@@ -474,7 +474,11 @@
       </div>
 
       {#if !clip.discarded}
-        <details class="border-line rounded-md border px-3" open={invalid[i] || undefined}>
+        <details
+          class="border-line rounded-md border px-3"
+          open={invalid[i] || undefined}
+          data-now={invalid[i] || undefined}
+        >
           <summary class="text-fg-muted hover:text-fg cursor-pointer py-2 text-sm">
             {t('review.edit')}
           </summary>
