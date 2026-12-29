@@ -150,6 +150,7 @@ def run_ffmpeg(cmd: list, duration: float, on_pct: Callable[[float], None], **kw
         if proc.wait() != 0:
             err.seek(0)
             raise RuntimeError(f"Command failed ({proc.returncode}): {cmd[0]}\n{err.read()[-2000:]}")
+    on_pct(100.0)  # ffmpeg's last time is a little before the end
 
 
 @contextmanager
