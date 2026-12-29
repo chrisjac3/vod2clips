@@ -114,6 +114,7 @@ def test_an_effect_ends_with_the_clip(cfg, tmp_paths, tmp_path, monkeypatch):
     monkeypatch.setattr(resolve_export.render, "render_clip", lambda *_, **__: None)
     monkeypatch.setattr(resolve_export, "_probe", lambda _: (30, 12.0))
     monkeypatch.setattr(resolve_export, "run", lambda *_, **__: None)
+    monkeypatch.setattr(resolve_export, "ffmpeg", lambda: "ffmpeg")
     monkeypatch.setattr(resolve_export, "_audio_duration", lambda _: 4.0)
     seen = []
     monkeypatch.setattr(resolve_export.premiere_export, "write", lambda _, data, *__: seen.append(data))
