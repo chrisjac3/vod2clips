@@ -107,3 +107,24 @@ def test_a_hook_that_is_switched_off_is_not_in_the_package(cfg, tmp_paths, tmp_p
         own = {**cfg, "title_overlay": {**cfg.get("title_overlay", {}), "enabled": on}}
         pkg = resolve_export.export_clip(tmp_path / "v.mp4", clip, [], segs, tmp_path / "pkg", tmp_path, own)
         assert ("MY HOOK" in (pkg / "clip.lua").read_text(encoding="utf-8")) is on
+
+
+def test_an_effect_ends_with_the_clip(cfg, tmp_paths, tmp_path, monkeypatch):
+    """As in the finished video; a longer one made the timeline longer than the clip."""
+    monkeypatch.setattr(resolve_export.render, "render_clip", lambda *_, **__: None)
+    monkeypatch.setattr(resolve_export, "_probe", lambda _: (30, 12.0))
+    monkeypatch.setattr(resolve_export, "run", lambda *_, **__: None)
+    monkeypatch.setattr(resolve_export, "ffmpeg", lambda: "ffmpeg")
+    monkeypatch.setattr(resolve_export, "_audio_duration", lambda _: 4.0)
+    seen = []
+    monkeypatch.setattr(resolve_export.premiere_export, "write", lambda _, data, *__: seen.append(data))
+    fx = [{"path": "boom.wav", "file": "boom.wav", "at": at} for at in (1.0, 7.0, 11.0, 12.5)]
+    clip = {"start": 100.0, "end": 110.0, "overlay": "", "sfx_paths": fx}
+    segs = [{"start": 0.0, "end": 10.0, "layout": "blur", "params": {}}]
+    # Without cuts the two seconds after the clip's end are the endcard; 9 s are left with cuts
+    for pieces in (None, [(100.0, 104.0), (107.0, 110.0)]):
+        resolve_export.export_clip(
+            tmp_path / "v.mp4", clip, [], segs, tmp_path / "pkg", tmp_path, cfg, pieces=pieces
+        )
+    lengths = [[(x["at"], x["duration"]) for x in data["sfx"]] for data in seen]
+    assert lengths == [[(1.0, 4.0), (7.0, 4.0), (11.0, 1.0)], [(1.0, 4.0), (7.0, 2.0)]]
