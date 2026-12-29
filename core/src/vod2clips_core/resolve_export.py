@@ -221,6 +221,8 @@ def export_clip(
     else:
         render.render_clip(video, clip, [], pkg / "video.mp4", workdir, base_cfg, segments=segments)
     fps, vdur = _probe(pkg / "video.mp4")
+    offsets = piece_offsets(pieces, vdur) if pieces else None
+    total = sum(e - s for s, e in offsets) if offsets else vdur
 
     acfg = cfg.get("audio", {})
     music = None
@@ -254,6 +256,8 @@ def export_clip(
     sfx = []
     if acfg.get("sfx", True):
         for i, fx in enumerate(clip.get("sfx_paths", []), 1):
+            if fx["at"] >= total:
+                continue
             dst = pkg / f"sfx_{i:02d}.wav"
             run(
                 [
@@ -272,9 +276,9 @@ def export_clip(
                     dst.resolve(),
                 ]
             )
-            sfx.append(
-                {"file": dst.resolve(), "at": fx["at"], "duration": _audio_duration(dst), "name": fx["file"]}
-            )
+            # Ends with the clip, as in the finished video (``render.add_music``)
+            length = min(_audio_duration(dst), total - fx["at"])
+            sfx.append({"file": dst.resolve(), "at": fx["at"], "duration": length, "name": fx["file"]})
 
     data = {
         "name": pkg.name,
@@ -282,7 +286,7 @@ def export_clip(
         "video": (pkg / "video.mp4").resolve(),
         "video_duration": vdur,
         "clip_duration": dur,
-        "pieces": piece_offsets(pieces, vdur) if pieces else None,
+        "pieces": offsets,
         "music": music,
         "sfx": sfx,
         "hook": _hook_items(clip, segments, cfg) if cfg.get("title_overlay", {}).get("enabled", True) else [],
