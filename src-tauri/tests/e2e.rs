@@ -272,11 +272,13 @@ fn assert_outputs(events: &[Envelope], root: &Path) {
             _ => None,
         })
         .expect("vod_done");
-    assert!(
-        std::fs::read_to_string(out_dir.join("captions.md"))
-            .unwrap()
-            .contains("FIRST MOMENT")
-    );
+    let captions = || std::fs::read_to_string(out_dir.join("captions.md")).unwrap();
+    assert!(captions().contains("FIRST MOMENT"));
+    // The app finds a clip in the core's list (#492)
+    let name = Path::new(&clips[0].2[0]).file_name().unwrap();
+    vod2clips_lib::review::set_listed_caption(&out_dir, &name.to_string_lossy(), "Edited #clip")
+        .unwrap();
+    assert!(captions().contains("- Caption: Edited #clip"));
     assert!(out_dir.join("resolve/index.lua").exists());
     // Every package also has the timeline for Premiere Pro (#129)
     let packages: Vec<_> = std::fs::read_dir(out_dir.join("resolve"))

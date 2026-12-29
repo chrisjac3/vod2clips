@@ -106,6 +106,22 @@ pub(super) fn caption_into_plan(clip: &Clip) -> Result<(), String> {
     std::fs::rename(&tmp, &file).map_err(|e| failed(&e))
 }
 
+/// Put a clip's caption into the `captions.md` of its VOD's output folder (#492). The file is only a
+/// list to copy from: when it is open elsewhere, the caption still counts as saved.
+pub(super) fn caption_into_list(clip: &Clip, caption: &str) {
+    let file = clip.clean_file.as_ref().or(clip.music_file.as_ref());
+    let Some(file) = file.map(Path::new) else {
+        return;
+    };
+    let out_dir = file.parent().and_then(Path::parent);
+    let (Some(out_dir), Some(name)) = (out_dir, file.file_name()) else {
+        return;
+    };
+    if let Err(e) = crate::review::set_listed_caption(out_dir, &name.to_string_lossy(), caption) {
+        tracing::warn!("could not change the caption in the list: {e}");
+    }
+}
+
 /// The plan of a clip's AI edit (#474).
 #[tauri::command]
 pub async fn clip_ai_plan(
@@ -196,8 +212,8 @@ pub struct ClipRef {
     index: u32,
 }
 
-/// Change a clip's caption without rendering it (#478): in the gallery and in the selection, which
-/// the next render of the clip takes it from.
+/// Change a clip's caption without rendering it (#478): in the gallery, in the selection, which
+/// the next render of the clip takes it from, and in `captions.md`.
 #[tauri::command]
 pub async fn clip_set_caption(
     state: tauri::State<'_, DbState>,
@@ -218,7 +234,9 @@ pub async fn clip_set_caption(
     state.with_app(|db| {
         db.set_clip_caption(&vod_id, index, caption)
             .map_err(|e| format!("database: {e}"))
-    })
+    })?;
+    caption_into_list(clip, caption);
+    Ok(())
 }
 
 /// Mark clips as posted or not posted by hand (#477).

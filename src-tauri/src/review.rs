@@ -275,6 +275,49 @@ pub fn set_caption(
     write_selection(dir, &stored)
 }
 
+/// Change the caption of the clip `name` (`01_title.mp4`) in the `captions.md` of a VOD's output
+/// folder (#492), which the core writes at the end of a run (`_note` in `main.py`). Nothing happens
+/// without the file or when it does not list the clip.
+///
+/// # Errors
+/// If the file cannot be read or written.
+pub fn set_listed_caption(out_dir: &Path, name: &str, caption: &str) -> Result<(), String> {
+    let file = out_dir.join("captions.md");
+    if !file.is_file() {
+        return Ok(());
+    }
+    let failed = |e: std::io::Error| format!("{}: {e}", file.display());
+    let stored = std::fs::read_to_string(&file).map_err(failed)?;
+    let Some(text) = with_listed_caption(&stored, name, caption) else {
+        return Ok(());
+    };
+    if text == stored {
+        return Ok(());
+    }
+    let tmp = file.with_added_extension("tmp");
+    std::fs::write(&tmp, text).map_err(failed)?;
+    std::fs::rename(&tmp, &file).map_err(failed)
+}
+
+/// The text of `captions.md` with another caption for the clip `name`; none if it is not listed.
+/// A caption may have several lines: it ends at the line with the music.
+fn with_listed_caption(stored: &str, name: &str, caption: &str) -> Option<String> {
+    const CAPTION: &str = "\n- Caption: ";
+    let text = stored.replace("\r\n", "\n");
+    let heading = format!("\n## {name}\n");
+    let clip = text.find(&heading)? + heading.len();
+    let from = clip + text[clip..].find(CAPTION)? + CAPTION.len();
+    let to = from + text[from..].find("\n- Musik: ")?;
+    let caption = caption.replace("\r\n", "\n");
+    let new = format!("{}{caption}{}", &text[..from], &text[to..]);
+    // Python writes the line ends of the system
+    Some(if stored.contains("\r\n") {
+        new.replace('\n', "\r\n")
+    } else {
+        new
+    })
+}
+
 fn write_selection(dir: &Path, stored: &[Value]) -> Result<(), String> {
     let text = serde_json::to_string_pretty(stored).map_err(|e| e.to_string())?;
     let file = dir.join("selection.json");
