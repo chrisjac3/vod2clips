@@ -70,6 +70,20 @@ def test_a_short_video_becomes_one_vertical_clip(run, size):
 
 
 @needs_ffmpeg
+def test_the_users_prompts_reach_the_ai(run):
+    code, _, asked = run("640x360", 8, "--ai-prompt=Nur der\nBosskampf {x}", "--ai-prompt=-kein Zoom")
+    assert code == 0
+    assert "- Nur der Bosskampf {x}\n- -kein Zoom\n" in asked["prompt"]
+
+
+@pytest.mark.parametrize("options", [[], ["--cut-file", "a.mp4", "--file-id", "c1", "--ai-wish", "x"]])
+def test_a_prompt_is_only_for_a_new_clip_from_a_video(options, capsys):
+    with pytest.raises(SystemExit):
+        cli(["run", "--config", "c.json", "--ai-prompt", "x", *options])
+    assert "--ai-prompt needs --cut-file" in capsys.readouterr().err
+
+
+@needs_ffmpeg
 def test_the_clip_can_be_changed_by_hand(run, tmp_path):
     _, evs, _ = run("640x360")
     clean = Path(next(e for e in evs if e["type"] == "clip_done")["files"][0])
@@ -102,6 +116,10 @@ def test_a_long_video_first_gets_a_passage(cfg, monkeypatch):
     own = {**cfg, "ai": {"cut_model": "opus"}}
     assert own_cut.choose(segments, loud, 1800.0, own, "x") == (300.0, 350.0)
     assert "[00:05:01] Oh nein" in seen[0] or "[0:05:01] Oh nein" in seen[0]
+    # The user's prompt already counts for the choice of the passage (#513), cut to its limit
+    assert "\n- " not in seen[0].split("[")[0]
+    own_cut.choose(segments, loud, 1800.0, {**own, "ai_prompts": ["Der Bosskampf", " ", "y" * 2000]}, "x")
+    assert "\n- Der Bosskampf\n- " + "y" * ai_cut.MAX_WISH + "\n" in seen[1]
     monkeypatch.setattr(highlights, "ask", lambda *a, **k: ["nothing"])
     loud[900:910] = 30
     start, end = own_cut.choose(segments, loud, 1800.0, cfg, "x")

@@ -243,15 +243,9 @@ pub async fn jobs_enqueue_twitch_clips(
     Ok(jobs.snapshot())
 }
 
-/// Ask for videos and add subtitles to them (#230), or with `cut` let the AI make one clip from
-/// each (#473), after the jobs already waiting.
-/// Returns the queue and the jobs added, so the UI can name them; nothing when cancelled.
+/// Ask for the user's own videos; empty when cancelled.
 #[tauri::command]
-pub async fn jobs_pick_own_videos(
-    app: tauri::AppHandle,
-    jobs: tauri::State<'_, Arc<Jobs>>,
-    cut: bool,
-) -> Result<OwnVideos, String> {
+pub async fn own_videos_pick(app: tauri::AppHandle) -> Vec<PathBuf> {
     use tauri_plugin_dialog::DialogExt;
     let (tx, rx) = tokio::sync::oneshot::channel();
     app.dialog()
@@ -265,49 +259,82 @@ pub async fn jobs_pick_own_videos(
                 .collect();
             let _ = tx.send(paths);
         });
-    Ok(queue_own_videos(&jobs, rx.await.unwrap_or_default(), cut))
+    rx.await.unwrap_or_default()
 }
 
-/// The same for files dropped onto the window (#514). Files that are no videos are not queued but
-/// named in the answer.
+#[derive(Debug, PartialEq, Eq, serde::Serialize)]
+pub struct CheckedVideos {
+    videos: Vec<PathBuf>,
+    /// Names of files that are no videos.
+    rejected: Vec<String>,
+}
+
+/// Tell picked or dropped files (#514) that are videos from others.
 #[tauri::command]
-pub async fn jobs_add_own_videos(
-    jobs: tauri::State<'_, Arc<Jobs>>,
-    files: Vec<PathBuf>,
-    cut: bool,
-) -> Result<OwnVideos, String> {
-    Ok(queue_own_videos(&jobs, files, cut))
+pub async fn own_videos_check(files: Vec<PathBuf>) -> CheckedVideos {
+    check_videos(files)
 }
 
-fn queue_own_videos(jobs: &Arc<Jobs>, files: Vec<PathBuf>, cut: bool) -> OwnVideos {
-    let (added, rejected) = own_video_jobs(files, cut);
-    jobs.enqueue(added.clone());
-    OwnVideos {
-        snapshot: jobs.snapshot(),
-        added,
-        rejected,
+fn check_videos(files: Vec<PathBuf>) -> CheckedVideos {
+    let (videos, others): (Vec<_>, Vec<_>) = files.into_iter().partition(|f| is_local_video(f));
+    let name = |f: PathBuf| f.file_name().unwrap_or(f.as_os_str()).display().to_string();
+    CheckedVideos {
+        videos,
+        rejected: others.into_iter().map(name).collect(),
     }
 }
 
-/// A job for each video, and the names of the files that are none.
-fn own_video_jobs(files: Vec<PathBuf>, cut: bool) -> (Vec<Job>, Vec<String>) {
-    let (videos, others): (Vec<_>, Vec<_>) = files.into_iter().partition(|f| is_local_video(f));
-    let name = |f: PathBuf| f.file_name().unwrap_or(f.as_os_str()).display().to_string();
-    (
-        videos
-            .into_iter()
-            .map(if cut { Job::own_cut } else { Job::own_video })
-            .collect(),
-        others.into_iter().map(name).collect(),
-    )
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct OwnVideo {
+    file: PathBuf,
+    /// What the AI should make of this video, besides the prompt for all (#513).
+    #[serde(default)]
+    prompt: String,
+}
+
+/// Add subtitles to these videos (#230), or with `cut` let the AI make one clip from each (#473),
+/// after the jobs already waiting. `prompt` tells the AI what to make of all of them.
+/// Returns the queue and the jobs added, so the UI can name them.
+#[tauri::command]
+pub async fn jobs_add_own_videos(
+    jobs: tauri::State<'_, Arc<Jobs>>,
+    videos: Vec<OwnVideo>,
+    cut: bool,
+    prompt: String,
+) -> Result<OwnVideos, String> {
+    let added = own_video_jobs(videos, cut, &prompt)?;
+    jobs.enqueue(added.clone());
+    Ok(OwnVideos {
+        snapshot: jobs.snapshot(),
+        added,
+    })
+}
+
+fn own_video_jobs(videos: Vec<OwnVideo>, cut: bool, prompt: &str) -> Result<Vec<Job>, String> {
+    let job = |video: OwnVideo| {
+        if !is_local_video(&video.file) {
+            return Err(format!("not a video file: {}", video.file.display()));
+        }
+        if !cut {
+            return Ok(Job::own_video(video.file));
+        }
+        let prompts = [prompt, &video.prompt].map(str::trim);
+        Ok(Job {
+            ai_prompts: prompts
+                .into_iter()
+                .filter(|p| !p.is_empty())
+                .map(str::to_owned)
+                .collect(),
+            ..Job::own_cut(video.file)
+        })
+    };
+    videos.into_iter().map(job).collect()
 }
 
 #[derive(serde::Serialize)]
 pub struct OwnVideos {
     snapshot: Snapshot,
     added: Vec<Job>,
-    /// Names of files that are no videos.
-    rejected: Vec<String>,
 }
 
 /// A listed Twitch clip. When nobody named it, Twitch gives it the title of the stream: that is no
@@ -661,6 +688,9 @@ fn prepare_run(
     }
     if job.ai_cut && own_video.is_none() {
         args.push("--ai-cut".into());
+    }
+    for prompt in &job.ai_prompts {
+        args.push(format!("--ai-prompt={prompt}").into());
     }
     match &job.ai_change {
         // One argument: a wish that starts with `-` would be taken for an option

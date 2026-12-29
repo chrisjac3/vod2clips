@@ -21,7 +21,7 @@
     type ClipItem,
     type Editor,
     type FileStats,
-    type OwnVideos,
+    type OwnVideo,
     type Vod,
   } from '../api';
   import EmptyState from '../components/EmptyState.svelte';
@@ -33,6 +33,7 @@
   import { failureText } from '../vods/failure';
   import { queue } from '../vods/queue.svelte';
   import ClipEditor from './ClipEditor.svelte';
+  import CutPromptDialog from './CutPromptDialog.svelte';
   import DropTargets from './DropTargets.svelte';
   import OwnVideoJobs from './OwnVideoJobs.svelte';
   import { select } from './selection';
@@ -335,20 +336,32 @@
     list?.querySelector<HTMLElement>('[data-clip][aria-pressed="true"]')?.focus();
   }
 
+  /** Own videos for which the AI's prompt is being written (#513). */
+  let prompting = $state<string[] | null>(null);
+
   /** The user's own videos: subtitles (#230) or one clip each by the AI (#473), queued as jobs. */
-  async function addOwn(request: Promise<OwnVideos>) {
+  async function addOwn(cut: boolean, dropped?: string[]) {
     error = '';
     notice = '';
     try {
-      const { snapshot, added, rejected } = await request;
-      queue.jobs = snapshot;
-      for (const job of added) {
-        const file = job.source_file ?? '';
-        queue.titles[job.vod_id] = file.split(/[\\/]/).pop() || job.vod_id;
-      }
+      const files = dropped ?? (await clipsApi.pickOwnVideos());
+      if (!files.length) return;
+      const { videos, rejected } = await clipsApi.checkOwnVideos(files);
       if (rejected.length) error = t('clips.drop.rejected', { files: rejected.join(', ') });
+      if (!videos.length) return;
+      if (cut) prompting = videos;
+      else await queueOwn(videos.map((file) => ({ file, prompt: '' })));
     } catch (e) {
       error = errorText(e);
+    }
+  }
+
+  async function queueOwn(videos: OwnVideo[], cut = false, prompt = '') {
+    const { snapshot, added } = await clipsApi.addOwnVideos(videos, cut, prompt);
+    queue.jobs = snapshot;
+    for (const job of added) {
+      const file = job.source_file ?? '';
+      queue.titles[job.vod_id] = file.split(/[\\/]/).pop() || job.vod_id;
     }
   }
 
@@ -416,7 +429,7 @@
   <button
     type="button"
     class="btn-secondary inline-flex items-center gap-1.5"
-    onclick={() => addOwn(clipsApi.pickOwnVideos(false))}
+    onclick={() => addOwn(false)}
   >
     <Captions size={16} aria-hidden="true" />
     {t('clips.own_video.add')}
@@ -425,7 +438,7 @@
     type="button"
     class="btn-secondary inline-flex items-center gap-1.5"
     aria-describedby="own-cut-hint"
-    onclick={() => addOwn(clipsApi.pickOwnVideos(true))}
+    onclick={() => addOwn(true)}
   >
     <Sparkles size={16} aria-hidden="true" />
     {t('clips.own_cut.add')}
@@ -436,9 +449,16 @@
 </div>
 
 <DropTargets
-  off={editing !== null}
-  ondrop={(files, cut) => addOwn(clipsApi.addOwnVideos(files, cut))}
+  off={editing !== null || prompting !== null}
+  ondrop={(files, cut) => addOwn(cut, files)}
 />
+{#if prompting}
+  <CutPromptDialog
+    files={prompting}
+    onstart={(videos, prompt) => queueOwn(videos, true, prompt)}
+    onclose={() => (prompting = null)}
+  />
+{/if}
 <OwnVideoJobs onerror={(m) => (error = m)} />
 
 {#if reconnect && clips?.length}

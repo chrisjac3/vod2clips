@@ -45,6 +45,9 @@ pub struct Job {
     /// Changes the last AI edit instead of making a new one (#474).
     #[serde(skip)]
     pub ai_change: Option<AiChange>,
+    /// What the user wants from the clip of an own video (`--ai-prompt`, #513); the last counts most.
+    #[serde(skip)]
+    pub ai_prompts: Vec<String>,
     /// A Twitch clip's title, used as its hook and caption (`--title`).
     pub title: Option<String>,
     /// The user's own video that gets subtitles (`--subtitle-file`, #230) or is cut by the AI.
@@ -129,6 +132,8 @@ impl Job {
     fn merge(&mut self, other: Job) {
         self.reselect |= other.reselect;
         self.select_only &= other.select_only;
+        // The same video added again: what was asked for last counts
+        self.ai_prompts = other.ai_prompts;
         if other.title.is_some() {
             self.title = other.title;
         }

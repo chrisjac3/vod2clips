@@ -103,6 +103,16 @@ beforeEach(() => {
   commands.set('clip_thumbnail', (args) => `data:image/jpeg;base64,${String(args?.['path'])}`);
 });
 
+/** Files that the dialog returns; every one but a `.txt` is a video. */
+function ownVideos(...files: string[]) {
+  commands.set('own_videos_pick', () => files);
+  commands.set('own_videos_check', (args) => {
+    const all = args?.['files'] as string[];
+    const rejected = all.filter((f) => f.endsWith('.txt')).map((f) => f.split('/').pop());
+    return { videos: all.filter((f) => !f.endsWith('.txt')), rejected };
+  });
+}
+
 describe('clips gallery', () => {
   it('shows every clip with length and a thumbnail of the music version', async () => {
     const { container } = render(App);
@@ -1914,14 +1924,14 @@ describe('clips gallery', () => {
       source_file: file,
     });
     const picked = [job('file:aaaa', 'D:\\Videos\\My edit.mp4'), job('file:bbbb', '/home/x/b.mov')];
-    commands.set('jobs_pick_own_videos', () => ({
+    ownVideos('D:\\Videos\\My edit.mp4', '/home/x/b.mov');
+    commands.set('jobs_add_own_videos', () => ({
       snapshot: {
         state: { state: 'running', vod_id: 'file:aaaa', select_only: false },
         running: picked[0],
         pending: [picked[1]],
       },
       added: picked,
-      rejected: [],
     }));
     commands.set('clips_list', () => [
       clip(1, {
@@ -1950,19 +1960,25 @@ describe('clips gallery', () => {
   it('lets the AI make a clip from an own video and says why it failed (#473)', async () => {
     commands.set('clips_list', () => []);
     const seen: unknown[] = [];
-    commands.set('jobs_pick_own_videos', (args) => {
+    ownVideos('D:\\a\\raid.mp4');
+    commands.set('jobs_add_own_videos', (args) => {
       seen.push(args);
       const added = [
         { vod_id: 'file:dddd', ai_cut: true, clips: [], source_file: 'D:\\a\\raid.mp4' },
       ];
-      return { snapshot: { state: { state: 'idle' }, pending: [] }, added, rejected: [] };
+      return { snapshot: { state: { state: 'idle' }, pending: [] }, added };
     });
     const user = userEvent.setup();
     render(App);
     const button = await screen.findByRole('button', { name: 'AI clip from a video' });
     expect(button).toHaveAccessibleDescription(/25,000 tokens/);
     await user.click(button);
-    expect(seen).toEqual([{ cut: true }]);
+    // Nothing is queued before the prompt was offered (#513)
+    expect(await screen.findByRole('dialog', { name: 'AI clip from “raid.mp4”' })).toBeVisible();
+    expect(seen).toEqual([]);
+    await user.click(screen.getByRole('button', { name: 'Let the AI cut' }));
+    const videos = [{ file: 'D:\\a\\raid.mp4', prompt: '' }];
+    await waitFor(() => expect(seen).toEqual([{ videos, cut: true, prompt: '' }]));
     await waitFor(() => expect(queue.titles['file:dddd']).toBe('raid.mp4'));
     const change = {
       vod_id: 'file:dddd',
@@ -1975,11 +1991,7 @@ describe('clips gallery', () => {
 
   it('offers subtitles for an own video without any clips (#230)', async () => {
     commands.set('clips_list', () => []);
-    commands.set('jobs_pick_own_videos', () => ({
-      snapshot: { state: { state: 'idle' }, pending: [] },
-      added: [],
-      rejected: [],
-    }));
+    ownVideos();
     const user = userEvent.setup();
     render(App);
     expect(await screen.findByText('No clips yet')).toBeInTheDocument();
@@ -2049,16 +2061,50 @@ describe('clips gallery', () => {
     expect(await jobs.findByText(/not reachable \(no login\)/)).toBeInTheDocument();
   });
 
+  it('sends a prompt for all videos and one for a single video to the AI (#513)', async () => {
+    const calls: unknown[] = [];
+    let fail = true;
+    commands.set('jobs_add_own_videos', (args) => {
+      if (fail) throw 'not a video file: D:/b.mp4';
+      calls.push(args);
+      return { snapshot: { state: { state: 'idle' }, pending: [] }, added: [] };
+    });
+    ownVideos('D:/a.mp4', 'D:/b.mp4');
+    const user = userEvent.setup();
+    render(App);
+    await user.click(await screen.findByRole('button', { name: 'AI clip from a video' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'AI clips from 2 videos' }));
+    const all = dialog.getByLabelText(/for all videos/);
+    expect(all).toHaveAttribute('maxlength', '1000');
+    expect(all).toHaveFocus();
+    await user.type(all, 'Cut fast');
+    expect(dialog.getByText('8 of 1000 characters')).toBeInTheDocument();
+    expect(dialog.queryByLabelText('Prompt for b.mp4')).toBeNull();
+    await user.click(dialog.getByRole('button', { name: 'Add a prompt for b.mp4' }));
+    expect(dialog.getByLabelText('Prompt for b.mp4')).toHaveFocus();
+    await user.keyboard('No zoom');
+
+    // What was typed stays when it fails
+    const start = dialog.getByRole('button', { name: 'Let the AI cut' });
+    await user.click(start);
+    expect(await dialog.findByRole('alert')).toHaveTextContent('not a video file');
+    fail = false;
+    await user.click(start);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const videos = [
+      { file: 'D:/a.mp4', prompt: '' },
+      { file: 'D:/b.mp4', prompt: 'No zoom' },
+    ];
+    expect(calls).toEqual([{ videos, cut: true, prompt: 'Cut fast' }]);
+  });
+
   it('takes dropped videos on two targets (#514)', async () => {
     const calls: unknown[] = [];
     commands.set('jobs_add_own_videos', (args) => {
       calls.push(args);
-      return {
-        snapshot: { state: { state: 'idle' }, pending: [] },
-        added: [],
-        rejected: ['notes.txt'],
-      };
+      return { snapshot: { state: { state: 'idle' }, pending: [] }, added: [] };
     });
+    ownVideos();
     // Subtitles on the left, the AI on the right
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
       this: HTMLElement,
@@ -2091,13 +2137,15 @@ describe('clips gallery', () => {
     await target('Let the AI cut it');
     drag('over', 600);
     drag('drop', 600);
-    const files = ['D:/a.mp4', 'D:/notes.txt'];
-    await waitFor(() =>
-      expect(calls).toEqual([
-        { files, cut: false },
-        { files, cut: true },
-      ]),
-    );
+    const videos = [{ file: 'D:/a.mp4', prompt: '' }];
+    expect(await screen.findByRole('dialog', { name: 'AI clip from “a.mp4”' })).toBeVisible();
+    expect(calls).toEqual([{ videos, cut: false, prompt: '' }]);
+    // While the prompt is written, no other files are taken
+    drag('enter', 100);
+    drag('drop', 100);
+    await user.click(screen.getAllByRole('button', { name: 'Cancel' })[0] as HTMLElement);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(calls).toHaveLength(1);
 
     // Leaving the window hides the targets, and an open editor takes no files
     drag('enter', 100);
@@ -2107,7 +2155,7 @@ describe('clips gallery', () => {
     await user.click(screen.getByRole('button', { name: 'Edit “Clip title 1”' }));
     drag('enter', 100);
     drag('drop', 100);
-    expect(calls).toHaveLength(2);
+    expect(calls).toHaveLength(1);
     vi.restoreAllMocks();
   });
 

@@ -105,7 +105,7 @@ def choose(segments: list[dict], loud, length: float, cfg: dict, name: str) -> t
     score = analyze.loud_score(loud)
     prompt = "\n".join(
         [
-            PASSAGE[lang].format(low=SHORTEST, high=DIRECT * 0.75),
+            PASSAGE[lang].format(low=SHORTEST, high=DIRECT * 0.75) + ai_cut.wanted(cfg),
             text["heat"],
             "\n".join(analyze.heat_lines(score, analyze.chat_per_second([], len(loud)), []))
             or text["no_heat"],
