@@ -9,7 +9,7 @@
 
   let seen = $state(loadSeen());
   const news = $derived(pending(ENTRIES, __APP_VERSION__, seen));
-  // What the dialog shows; kept while it is open, since opening marks everything as seen.
+  // What the dialog shows; kept after opening, which marks everything as seen.
   let shown = $state<Entry[]>([]);
   let dialog = $state<HTMLDialogElement>();
 
@@ -27,7 +27,7 @@
   <button
     type="button"
     onclick={open}
-    class="border-accent bg-surface-2 text-fg hover:bg-popup flex w-full items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors"
+    class="press border-accent bg-surface-2 text-fg hover:bg-popup flex w-full items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm"
   >
     <Gift aria-hidden="true" size={16} class="text-accent-text shrink-0" />
     {t('whats_new.button')}
@@ -38,8 +38,7 @@
   <dialog
     bind:this={dialog}
     aria-labelledby="whats-new-title"
-    class="popup rounded-card m-auto max-h-[85vh] w-[min(36rem,92vw)] overflow-hidden border p-0 backdrop:bg-black/60"
-    onclose={() => (shown = [])}
+    class="popup dialog-pop rounded-card m-auto max-h-[85vh] w-[min(36rem,92vw)] overflow-hidden border p-0 backdrop:bg-black/60"
   >
     <div class="flex max-h-[85vh] flex-col">
       <header class="border-line flex items-center gap-3 border-b px-5 py-3">
@@ -48,7 +47,7 @@
         </h2>
         <button
           type="button"
-          class="text-fg-muted hover:text-fg rounded p-1"
+          class="press text-fg-muted hover:text-fg rounded p-1"
           aria-label={t('whats_new.close')}
           onclick={() => dialog?.close()}
         >

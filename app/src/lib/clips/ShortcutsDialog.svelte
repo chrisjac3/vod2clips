@@ -47,14 +47,14 @@
 <dialog
   bind:this={dialog}
   aria-labelledby="shortcuts-title"
-  class="popup rounded-card m-auto max-h-[85vh] w-[min(32rem,92vw)] overflow-hidden border p-0 backdrop:bg-black/60"
+  class="popup dialog-pop rounded-card m-auto max-h-[85vh] w-[min(32rem,92vw)] overflow-hidden border p-0 backdrop:bg-black/60"
 >
   <div class="flex max-h-[85vh] flex-col">
     <header class="border-line flex items-center gap-3 border-b px-5 py-3">
       <h2 id="shortcuts-title" class="flex-1 text-base font-medium">{t('clips.keys.title')}</h2>
       <button
         type="button"
-        class="text-fg-muted hover:text-fg rounded p-1"
+        class="press text-fg-muted hover:text-fg rounded p-1"
         aria-label={t('clips.keys.close')}
         onclick={() => dialog?.close()}
       >

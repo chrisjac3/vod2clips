@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { shakeInvalid, slideX } from './motion';
+import { shakeInvalid, slideX, unfold } from './motion';
 
 const reduced = (matches: boolean) => vi.stubGlobal('matchMedia', () => ({ matches }));
 const node = document.createElement('div');
@@ -41,4 +41,11 @@ describe('slideX', () => {
     reduced(true);
     expect(slideX(node, { side: 1 })).toEqual({ duration: 0 });
   });
+});
+
+it('unfold opens at once with reduced motion', () => {
+  reduced(true);
+  expect(unfold(node)).toEqual({ duration: 0 });
+  reduced(false);
+  expect(unfold(node).duration).toBe(250);
 });

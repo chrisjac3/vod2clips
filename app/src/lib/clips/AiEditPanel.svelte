@@ -263,7 +263,7 @@
                 {/if}
                 <button
                   type="button"
-                  class="text-fg-muted hover:text-danger rounded p-1 disabled:opacity-40"
+                  class="press text-fg-muted hover:text-danger rounded p-1 disabled:opacity-40"
                   aria-label={t('clips.ai.change.remove', { n: n + 1 })}
                   disabled={p.segments.length < 2}
                   onclick={() => p.segments.splice(n, 1)}
