@@ -75,6 +75,31 @@ const running = {
   ],
 };
 
+/** `?job=ai`: the AI edits a clip while another edit and an own video wait (#554). */
+function aiEdits() {
+  const job = (vod_id: string | undefined, clips: number[], source_file: string | null = null) => ({
+    vod_id,
+    reselect: false,
+    select_only: false,
+    clips,
+    ai_cut: true,
+    title: null,
+    source_file,
+  });
+  const vod = vods[3]?.id;
+  const events = [
+    { type: 'stage', vod, name: 'download', state: 'end' },
+    { type: 'stage', vod, name: 'audio', state: 'skip' },
+    { type: 'stage', vod, name: 'render', state: 'start' },
+  ];
+  setTimeout(() => void emit('jobs://events', events), 500);
+  return {
+    state: { state: 'running', vod_id: vod },
+    running: job(vod, [1]),
+    pending: [job(vod, [2]), job('file:0123456789abcdef', [], 'D:/Videos/Boss fight.mp4')],
+  };
+}
+
 /** Two own videos (#515): one runs and goes through its steps, one waits. */
 function pickOwnVideos(cut: boolean) {
   const added = ['My edit.mp4', 'Boss fight.mp4'].map((file, i) => ({
@@ -579,7 +604,8 @@ export function installDevMocks() {
       case 'schedule_status':
         return { legacy_task: true, task: false, autostart: false };
       case 'jobs_state':
-        return params.get('state') === 'idle' ? { state: { state: 'idle' }, pending: [] } : running;
+        if (params.get('state') === 'idle') return { state: { state: 'idle' }, pending: [] };
+        return params.get('job') === 'ai' ? aiEdits() : running;
       case 'usage_summary': {
         const totals = (calls: number, cost: number) => ({
           calls,

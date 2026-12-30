@@ -4,7 +4,8 @@
 
   export interface Job {
     title: string;
-    pct: number;
+    /** Null while the AI plans an edit: there is nothing to measure (#554). */
+    pct: number | null;
   }
 
   let { job = null }: { job?: Job | null } = $props();
@@ -18,9 +19,11 @@
     {#if job}
       <span class="text-fg truncate">{job.title}</span>
       <ProgressBar label={job.title} pct={job.pct} class="bg-surface-2 h-1.5 w-48" />
-      <span class="text-fg-muted tabular-nums">
-        {t('status.progress', { pct: Math.round(job.pct) })}
-      </span>
+      {#if job.pct !== null}
+        <span class="text-fg-muted tabular-nums">
+          {t('status.progress', { pct: Math.round(job.pct) })}
+        </span>
+      {/if}
     {:else}
       <span class="bg-fg-muted size-2 rounded-full" aria-hidden="true"></span>
       <span class="text-fg-muted">{t('status.idle')}</span>

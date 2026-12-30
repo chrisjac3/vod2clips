@@ -12,6 +12,7 @@ import {
   type VodChange,
   type VodList,
 } from '../api';
+import { isPlanning } from './ai-job';
 import { RunSteps, type Step } from './steps';
 
 export type Progress = {
@@ -56,6 +57,8 @@ class QueueStore {
   /** 1-based number of the current step in {@link steps}. */
   stepPosition = $state(0);
   #run: RunSteps | null = null;
+  /** The job {@link #run} follows; empty when its events came before the queue's state. */
+  #runJob = '';
   #changeListeners = new Set<(changes: VodChange[]) => void>();
   #started: Promise<void> | null = null;
 
@@ -81,7 +84,11 @@ class QueueStore {
       }
       return;
     }
-    if (this.#run?.jobId === id) return;
+    // Two jobs of one VOD can follow each other, e.g. a render and an AI edit (#554)
+    const job = JSON.stringify(this.jobs.running ?? id);
+    const same = this.#run?.jobId === id && (!this.#runJob || this.#runJob === job);
+    this.#runJob = job;
+    if (same) return;
     const selectOnly = (s.state === 'running' || s.state === 'stopping') && !!s.select_only;
     this.#run = new RunSteps(id, selectOnly, this.#aiCut(id));
     this.#publishSteps();
@@ -106,6 +113,7 @@ class QueueStore {
       const selectOnly =
         (s.state === 'running' || s.state === 'stopping') && s.vod_id === id && !!s.select_only;
       this.#run = new RunSteps(id, selectOnly, this.#aiCut(id));
+      this.#runJob = '';
     }
     this.#run.apply(name, state);
     this.#publishSteps();
@@ -165,11 +173,12 @@ class QueueStore {
   }
 
   /** What the status bar shows while a VOD is processed. */
-  get statusJob(): { title: string; pct: number } | null {
+  get statusJob(): { title: string; pct: number | null } | null {
     const id = this.runningId;
     if (!id) return null;
     const p = this.progress?.vod === id ? this.progress : null;
-    return { title: this.titles[id] || id, pct: p?.pct ?? 0 };
+    const planning = p !== null && isPlanning(this.jobs.running, p);
+    return { title: this.titles[id] || id, pct: planning ? null : (p?.pct ?? 0) };
   }
 
   /** Open and failed VODs, oldest first (like `--all`), without VODs of a running stream. */
