@@ -1,6 +1,6 @@
 //! The review before rendering (#33): read and save a VOD's clip selection.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use super::setup;
 use crate::db::twitch_clip_slug;
@@ -38,17 +38,50 @@ pub async fn review_save(vod_id: String, clips: Vec<ReviewClip>) -> Result<(), S
     let root = setup::data_dir(platform::current().as_ref())?;
     tokio::task::spawn_blocking(move || {
         review::save(&dir, &clips)?;
-        // Only highlights of a VOD teach the selection; Twitch clips were picked by hand.
-        if twitch_clip_slug(&vod_id).is_none() {
-            let now = chrono::Utc::now().timestamp_millis();
-            // As they were stored: with the suggested times (#475)
-            let kept = review::load(&dir).and_then(|clips| {
-                learned::record(&root, &vod_id, &clips, now).map_err(|e| e.to_string())
-            });
-            if let Err(e) = kept {
-                tracing::warn!("could not keep the review decisions: {e}");
-            }
+        learn(&root, &dir, &vod_id);
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Keep the review decisions the selection learns from (#324).
+fn learn(root: &Path, dir: &Path, vod_id: &str) {
+    // Only highlights of a VOD teach the selection; Twitch clips were picked by hand.
+    if twitch_clip_slug(vod_id).is_none() {
+        let now = chrono::Utc::now().timestamp_millis();
+        // As they were stored: with the suggested times (#475)
+        let kept = review::load(dir).and_then(|clips| {
+            learned::record(root, vod_id, &clips, now).map_err(|e| e.to_string())
+        });
+        if let Err(e) = kept {
+            tracing::warn!("could not keep the review decisions: {e}");
         }
+    }
+}
+
+/// Combine clips (numbers from 1) of a VOD into a new one (#555); returns its number.
+#[tauri::command]
+pub async fn review_combine(vod_id: String, numbers: Vec<usize>) -> Result<usize, String> {
+    let dir = vod_dir(&vod_id)?;
+    let root = setup::data_dir(platform::current().as_ref())?;
+    tokio::task::spawn_blocking(move || {
+        let number = review::combine::combine(&dir, &numbers)?;
+        learn(&root, &dir, &vod_id);
+        Ok(number)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Take a combined clip apart again (#555).
+#[tauri::command]
+pub async fn review_split(vod_id: String, number: usize) -> Result<(), String> {
+    let dir = vod_dir(&vod_id)?;
+    let root = setup::data_dir(platform::current().as_ref())?;
+    tokio::task::spawn_blocking(move || {
+        review::combine::split(&dir, number)?;
+        learn(&root, &dir, &vod_id);
         Ok(())
     })
     .await

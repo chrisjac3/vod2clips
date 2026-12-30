@@ -11,6 +11,8 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
+use combine::MAX_SPAN_SECONDS;
+
 /// Longest clip the review accepts, in seconds.
 pub const MAX_CLIP_SECONDS: f64 = 600.0;
 /// Height of the portrait frame the hook and subtitle heights refer to.
@@ -197,6 +199,9 @@ pub struct ReviewClip {
     /// Length of the Twitch clip the clip comes from (#237); read only. The end cannot go past it.
     #[serde(default)]
     pub source_seconds: Option<f64>,
+    /// Numbers (from 1) of the clips this one was combined from (#555); read only.
+    #[serde(default)]
+    pub combined_from: Vec<usize>,
 }
 
 /// `vod_id` is a Twitch VOD id (digits only), so it is safe as a folder name.
@@ -395,7 +400,17 @@ fn validate(c: &ReviewClip) -> Result<(), String> {
     if !finite || c.start < 0.0 || c.end <= c.start {
         return Err("the end must be after the start".into());
     }
-    if c.end - c.start > MAX_CLIP_SECONDS {
+    // The time between combined clips is cut out and does not count (#555)
+    let (span, left_out) = if c.combined_from.is_empty() {
+        (MAX_CLIP_SECONDS, 0.0)
+    } else {
+        let cut = removed_in(&c.removed, c.start, c.end);
+        (MAX_SPAN_SECONDS, cut.iter().map(|[a, b]| b - a).sum())
+    };
+    if c.end - c.start > span {
+        return Err(format!("longer than {span} s"));
+    }
+    if c.end - c.start - left_out > MAX_CLIP_SECONDS {
         return Err(format!("longer than {MAX_CLIP_SECONDS} s"));
     }
     if c.music_lufs
@@ -609,6 +624,10 @@ fn from_json(c: &Value, transcript: &[Word]) -> Result<ReviewClip, String> {
         segments: segments_of(c),
         cuts_decided: c.get("cuts_decided").and_then(Value::as_bool) == Some(true),
         source_seconds: num("source_seconds"),
+        combined_from: c
+            .get("combined_from")
+            .and_then(|n| serde_json::from_value(n.clone()).ok())
+            .unwrap_or_default(),
     })
 }
 
@@ -689,6 +708,7 @@ fn round2(x: f64) -> f64 {
 }
 
 pub mod chat;
+pub mod combine;
 pub mod proxy;
 
 #[cfg(test)]
@@ -760,7 +780,7 @@ pub fn downloader_error(stderr: &str) -> &str {
 /// Times the review would not accept.
 pub fn preview(dir: &Path, number: usize, start: f64, end: f64) -> Result<Preview, String> {
     let finite = start.is_finite() && end.is_finite();
-    if !finite || start < 0.0 || end <= start || end - start > MAX_CLIP_SECONDS {
+    if !finite || start < 0.0 || end <= start || end - start > MAX_SPAN_SECONDS {
         return Err("the end must be after the start".into());
     }
     let local = ["vod.mp4", "clip.mp4"]

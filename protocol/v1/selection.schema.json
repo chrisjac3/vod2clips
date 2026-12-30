@@ -201,6 +201,13 @@
       "type": "number",
       "minimum": 0,
       "description": "Written by the core: length of the Twitch clip"
+    },
+    "combined_from": {
+      "type": "array",
+      "minItems": 2,
+      "uniqueItems": true,
+      "items": { "type": "integer", "minimum": 1 },
+      "description": "Written by the app: the clips (numbers from 1) this one was combined from (#555). They are discarded while it is in use"
     }
   },
   "dependentRequired": {
