@@ -651,6 +651,8 @@ export type ReviewClip = {
   hook_end?: number | null;
   /** Centre of the subtitles moved by hand (#225); null takes `subtitles.y`. */
   subtitle_y?: number | null;
+  /** Numbers (from 1) of the clips this one was combined from (#555); read only. */
+  combined_from?: number[];
 };
 
 /** A part of a VOD the user already made from a Twitch clip (#328), in seconds of the VOD. */
@@ -659,6 +661,11 @@ export type TwitchMoment = { title: string; start: number; end: number };
 export const reviewApi = {
   load: (vodId: string) => invoke<ReviewClip[]>('review_load', { vodId }),
   save: (vodId: string, clips: ReviewClip[]) => invoke('review_save', { vodId, clips }),
+  /** Combine clips (numbers from 1) into a new one at the end (#555); its number. */
+  combine: (vodId: string, numbers: number[]) =>
+    invoke<number>('review_combine', { vodId, numbers }),
+  /** Take a combined clip apart: its clips come back and it is set aside. */
+  split: (vodId: string, number: number) => invoke<null>('review_split', { vodId, number }),
   twitchMoments: (vodId: string) => invoke<TwitchMoment[]>('review_twitch_moments', { vodId }),
   /** Where to play clip `number` (1-based) from (#169); may download a 480p section first. */
   preview: (vodId: string, number: number, start: number, end: number) =>

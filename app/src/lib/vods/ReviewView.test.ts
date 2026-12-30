@@ -475,4 +475,121 @@ describe('ReviewView', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('clip 1: longer than 600 s');
   });
+
+  describe('combining clips (#555)', () => {
+    const combined = (): ReviewClip => ({
+      ...clip(1),
+      end: 330,
+      removed: [[130, 300]],
+      segments: [
+        { start: 100, end: 130 },
+        { start: 300, end: 330 },
+      ],
+      words: [...clip(1).words, { start: 200, end: 201, word: ' between' }, ...clip(3).words],
+      combined_from: [1, 3],
+    });
+
+    beforeEach(() => {
+      stored = [clip(1), clip(2), clip(3)];
+      commands.set('settings_load', () => ({ config: { pipeline: { clip_max_seconds: 45 } } }));
+      commands.set('review_combine', (args) => {
+        calls.push(['review_combine', args]);
+        for (const i of [0, 2]) stored[i] = { ...clip(i + 1), discarded: true };
+        return stored.push(combined());
+      });
+      commands.set('review_split', (args) => {
+        calls.push(['review_split', args]);
+        stored = [clip(1), clip(2), clip(3), { ...combined(), discarded: true }];
+        return null;
+      });
+    });
+
+    it('says what comes out, combines, and takes apart again', async () => {
+      render(ReviewView, { vod: vod('review'), onclose: vi.fn() });
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole('checkbox', { name: 'Combine clip 3' }));
+      const bar = screen.getByRole('toolbar', { name: 'Combine into one clip' });
+      const button = within(bar).getByRole('button', { name: 'Combine into one clip' });
+      expect(button).toBeDisabled();
+      await user.click(screen.getByRole('checkbox', { name: 'Combine clip 1' }));
+      expect(bar).toHaveTextContent('Length 1:00.0');
+      expect(bar).toHaveTextContent('come from clip 1');
+      expect(await within(bar).findByRole('status')).toHaveTextContent('longest clip (45 s)');
+
+      // What is open is saved first
+      const hook = within(screen.getByRole('region', { name: 'Clip 2' })).getByLabelText('Hook');
+      await user.type(hook, '!');
+      await user.click(button);
+      const made = await screen.findByRole('region', { name: 'Clip 4' });
+      expect(saved[0]?.[1]?.hook).toBe('HOOK 2!');
+      expect(calls).toEqual([['review_combine', { vodId: '42', numbers: [1, 3] }]]);
+      expect(made).toHaveTextContent('Combined from clips 1, 3');
+      expect(made).toHaveTextContent('Length 1:00.0');
+      const part = screen.getByRole('region', { name: 'Clip 1' });
+      expect(part).toHaveTextContent('Part of clip 4');
+      expect(within(part).queryByRole('button', { name: 'Take back' })).toBeNull();
+      expect(screen.queryByRole('toolbar')).toBeNull();
+
+      await user.click(within(made).getByRole('button', { name: 'Take apart again' }));
+      await screen.findByRole('checkbox', { name: 'Combine clip 1' });
+      expect(calls[1]).toEqual(['review_split', { vodId: '42', number: 4 }]);
+      expect(screen.queryByRole('region', { name: 'Clip 4' })).toBeNull();
+    });
+
+    it('refuses clips that are too far apart', async () => {
+      stored[2] = clip(11);
+      render(ReviewView, { vod: vod('review'), onclose: vi.fn() });
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole('checkbox', { name: 'Combine clip 1' }));
+      await user.click(screen.getByRole('checkbox', { name: 'Combine clip 3' }));
+      expect(screen.getByRole('alert')).toHaveTextContent('at most 15 minutes');
+      expect(screen.getByRole('button', { name: 'Combine into one clip' })).toBeDisabled();
+    });
+
+    it('renders only the combined clip of a finished VOD, not its edited parts', async () => {
+      render(ReviewView, { vod: vod('done'), onclose: vi.fn() });
+      const user = userEvent.setup();
+      const first = await screen.findByRole('region', { name: 'Clip 1' });
+      await user.type(within(first).getByLabelText('Hook'), '!');
+      await user.click(screen.getByRole('checkbox', { name: 'Combine clip 1' }));
+      await user.click(screen.getByRole('checkbox', { name: 'Combine clip 3' }));
+      await user.click(screen.getByRole('button', { name: 'Combine into one clip' }));
+      await user.click(await screen.findByRole('button', { name: 'Render changed clips (1)' }));
+      await waitFor(() =>
+        expect(calls.at(-1)).toEqual(['jobs_render_clips', { vodId: '42', clips: [4] }]),
+      );
+    });
+
+    it('leaves the words between the parts out of the text, but keeps them', async () => {
+      stored = [clip(1), combined()];
+      render(ReviewView, { vod: vod('review'), onclose: vi.fn() });
+      const made = await screen.findByRole('region', { name: 'Clip 2' });
+      const text = within(made).getByLabelText(/Subtitles/);
+      expect(text).toHaveValue('hello chat hello chat');
+      const user = userEvent.setup();
+      await user.type(text, '!');
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(saved).toHaveLength(1));
+      expect(saved[0]?.[1]?.words.map((w) => w.word.trim())).toEqual([
+        'hello',
+        'chat',
+        'between',
+        'hello',
+        'chat!',
+      ]);
+    });
+
+    it('jumps over the time between the parts in the preview', async () => {
+      stored = [clip(1), combined()];
+      commands.set('review_preview', () => ({ file: 'p.mp4', start: 3, end: 233 }));
+      render(ReviewView, { vod: vod('review'), onclose: vi.fn() });
+      const video = (await screen.findByLabelText('Preview of clip 2')) as HTMLVideoElement;
+      video.currentTime = 34; // VOD second 131
+      video.dispatchEvent(new Event('timeupdate'));
+      expect(video.currentTime).toBe(203); // 300
+      video.currentTime = 210;
+      video.dispatchEvent(new Event('timeupdate'));
+      expect(video.currentTime).toBe(210);
+    });
+  });
 });

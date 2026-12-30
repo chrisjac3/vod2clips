@@ -113,6 +113,63 @@ function ownVideos(...files: string[]) {
   });
 }
 
+describe('combining clips in the gallery (#555)', () => {
+  const part = (start: number, more = {}) => ({
+    start,
+    end: start + 30,
+    words: [],
+    sfx: [],
+    ...more,
+  });
+  /** Ctrl-click: marks a clip, or takes the mark away. */
+  const mark = async (user: ReturnType<typeof userEvent.setup>, ...numbers: number[]) => {
+    await user.keyboard('{Control>}');
+    for (const n of numbers) {
+      const name = new RegExp(`^(?!Edit|Mark).*Clip title ${n}`);
+      await user.click(await screen.findByRole('button', { name }));
+    }
+    await user.keyboard('{/Control}');
+  };
+
+  it('says what comes out, then combines and renders', async () => {
+    const calls: [string, unknown][] = [];
+    commands.set('settings_load', () => ({ config: { pipeline: { clip_max_seconds: 45 } } }));
+    commands.set('review_load', () => [part(300), part(500), part(100)]);
+    commands.set('review_combine', (args) => (calls.push(['combine', args]), 4));
+    commands.set('jobs_render_clips', (args) => {
+      calls.push(['render', args]);
+      return { state: { state: 'idle' }, pending: [] };
+    });
+    const user = userEvent.setup();
+    render(App);
+    await mark(user, 1, 3);
+    await user.click(await screen.findByRole('button', { name: 'Combine into one clip' }));
+    const bar = screen.getByRole('toolbar', { name: 'Actions for the marked clips' });
+    expect(await within(bar).findByText(/Length 1:00.0/)).toHaveTextContent('come from clip 3');
+    expect(within(bar).getByText(/Longer than your longest clip/)).toBeInTheDocument();
+    expect(calls).toEqual([]);
+    await user.click(within(bar).getByRole('button', { name: 'Combine and render' }));
+    await waitFor(() => expect(screen.queryByRole('toolbar')).toBeNull());
+    expect(calls).toEqual([
+      ['combine', { vodId: '7', numbers: [1, 3] }],
+      ['render', { vodId: '7', clips: [4] }],
+    ]);
+  });
+
+  it('only offers it for clips of one VOD, and says when the selection is gone', async () => {
+    commands.set('clips_list', () => [clip(1), clip(2), clip(3, { vod_id: '8' })]);
+    commands.set('review_load', () => [part(100)]);
+    const user = userEvent.setup();
+    render(App);
+    await mark(user, 1, 3);
+    await screen.findByRole('toolbar');
+    expect(screen.queryByRole('button', { name: 'Combine into one clip' })).toBeNull();
+    await mark(user, 3, 2);
+    await user.click(await screen.findByRole('button', { name: 'Combine into one clip' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('no longer there');
+  });
+});
+
 describe('clips gallery', () => {
   it('shows its shape while loading, then the clips (#530)', async () => {
     let release: (clips: unknown[]) => void = () => {};
