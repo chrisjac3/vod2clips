@@ -121,13 +121,14 @@ describe('combining clips in the gallery (#555)', () => {
     sfx: [],
     ...more,
   });
-  const mark = async (user: ReturnType<typeof userEvent.setup>, ...titles: string[]) => {
-    for (const title of titles)
-      await user.pointer([
-        { keys: '{Control>}' },
-        { keys: '[MouseLeft]', target: await screen.findByText(title) },
-        { keys: '{/Control}' },
-      ]);
+  /** Ctrl-click: marks a clip, or takes the mark away. */
+  const mark = async (user: ReturnType<typeof userEvent.setup>, ...numbers: number[]) => {
+    await user.keyboard('{Control>}');
+    for (const n of numbers) {
+      const name = new RegExp(`^(?!Edit|Mark).*Clip title ${n}`);
+      await user.click(await screen.findByRole('button', { name }));
+    }
+    await user.keyboard('{/Control}');
   };
 
   it('says what comes out, then combines and renders', async () => {
@@ -141,7 +142,7 @@ describe('combining clips in the gallery (#555)', () => {
     });
     const user = userEvent.setup();
     render(App);
-    await mark(user, 'Clip title 1', 'Clip title 3');
+    await mark(user, 1, 3);
     await user.click(await screen.findByRole('button', { name: 'Combine into one clip' }));
     const bar = screen.getByRole('toolbar', { name: 'Actions for the marked clips' });
     expect(await within(bar).findByText(/Length 1:00.0/)).toHaveTextContent('come from clip 3');
@@ -160,10 +161,10 @@ describe('combining clips in the gallery (#555)', () => {
     commands.set('review_load', () => [part(100)]);
     const user = userEvent.setup();
     render(App);
-    await mark(user, 'Clip title 1', 'Clip title 3');
+    await mark(user, 1, 3);
     await screen.findByRole('toolbar');
     expect(screen.queryByRole('button', { name: 'Combine into one clip' })).toBeNull();
-    await mark(user, 'Clip title 3', 'Clip title 2');
+    await mark(user, 3, 2);
     await user.click(await screen.findByRole('button', { name: 'Combine into one clip' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('no longer there');
   });
