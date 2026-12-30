@@ -324,7 +324,7 @@ fn a_preview_plays_the_local_vod_or_a_section_around_the_clip() {
     assert_eq!(local.file, dir.path().join("vod.mp4"));
     assert_eq!((local.start, local.end, local.fetch), (20.5, 30.0, None));
 
-    for (start, end) in [(5.0, 5.0), (-1.0, 3.0), (0.0, f64::NAN), (0.0, 601.0)] {
+    for (start, end) in [(5.0, 5.0), (-1.0, 3.0), (0.0, f64::NAN), (0.0, 901.0)] {
         assert!(
             preview(dir.path(), 1, start, end).is_err(),
             "{start}..{end}"
@@ -699,4 +699,140 @@ fn the_shared_examples_match_the_schema_and_survive_a_save() {
         }
         assert_eq!(segments_of(before), segments_of(&after));
     }
+}
+
+/// Four clips of a VOD, one word every ten seconds.
+fn combine_dir(clips: &Value) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let words: Vec<Value> = (0..200)
+        .map(|i| word(f64::from(i) * 10.0 + 1.0, " w"))
+        .collect();
+    let transcript = json!({ "segments": [{ "words": words }] });
+    std::fs::write(dir.path().join("transcript.json"), transcript.to_string()).unwrap();
+    std::fs::write(dir.path().join("selection.json"), clips.to_string()).unwrap();
+    dir
+}
+
+fn parts(c: &ReviewClip) -> Vec<(f64, f64)> {
+    c.segments.iter().map(|s| (s.start, s.end)).collect()
+}
+
+#[test]
+fn clips_are_combined_in_time_order_and_can_be_taken_apart() {
+    let dir = combine_dir(&json!([
+        { "start": 300.0, "end": 320.0, "title": "late", "overlay": "LATE", "music": "b.mp3",
+          "sfx_paths": [{ "file": "boom.wav", "at": 5.0 }] },
+        { "start": 200.0, "end": 210.0, "title": "other" },
+        { "start": 100.0, "end": 130.0, "title": "early", "overlay": "EARLY", "caption": "cap",
+          "music": "a.mp3", "removed": [[110.0, 115.0]],
+          "sfx_paths": [{ "file": "ding.wav", "at": 2.0 }] },
+    ]));
+    let before = stored(dir.path());
+    assert_eq!(combine::combine(dir.path(), &[1, 3]).unwrap(), 4);
+
+    let clips = load(dir.path()).unwrap();
+    let new = &clips[3];
+    assert_eq!((new.start, new.end), (100.0, 320.0));
+    assert_eq!(parts(new), [(100.0, 110.0), (115.0, 130.0), (300.0, 320.0)]);
+    assert_eq!(new.removed, [[110.0, 115.0], [130.0, 300.0]]);
+    assert_eq!(
+        [&new.title, &new.hook, &new.caption, &new.music],
+        ["early", "EARLY", "cap", "a.mp3"]
+    );
+    let effects: Vec<_> = new.sfx.iter().map(|s| (s.file.as_str(), s.at)).collect();
+    assert_eq!(effects, [("ding.wav", 2.0), ("boom.wav", 205.0)]);
+    assert_eq!(new.combined_from, [1, 3]);
+    assert!(!new.words_edited && !new.cuts_decided && !new.discarded);
+    let discarded: Vec<_> = clips.iter().map(|c| c.discarded).collect();
+    assert_eq!(discarded, [true, false, true, false]);
+    // The core must not shorten it to the longest clip length
+    assert_eq!(stored(dir.path())[3]["times_by_user"], json!(true));
+
+    // Saving it unchanged keeps it as it is
+    save(dir.path(), &clips).unwrap();
+    assert_eq!(load(dir.path()).unwrap(), clips);
+
+    combine::split(dir.path(), 4).unwrap();
+    let after = stored(dir.path());
+    assert_eq!(after[3]["discarded"], json!(true));
+    for i in [0, 2] {
+        assert_eq!(after[i].get("discarded"), None);
+        assert_eq!(after[i]["start"], before[i]["start"]);
+    }
+    assert!(combine::split(dir.path(), 1).is_err());
+}
+
+#[test]
+fn overlapping_clips_show_nothing_twice() {
+    let dir = combine_dir(&json!([
+        { "start": 100.0, "end": 130.0, "title": "a",
+          "segments": [{ "start": 100.0, "end": 130.0, "layout": "split" }] },
+        { "start": 120.0, "end": 150.0, "title": "b" },
+        { "start": 105.0, "end": 110.0, "title": "inside" },
+    ]));
+    combine::combine(dir.path(), &[1, 2, 3]).unwrap();
+    let new = load(dir.path()).unwrap().remove(3);
+    assert_eq!(parts(&new), [(100.0, 130.0), (130.0, 150.0)]);
+    assert_eq!(new.segments[0].layout, Some(Layout::Split));
+    assert_eq!(new.segments[1].layout, None);
+    assert_eq!(new.removed, [] as [[f64; 2]; 0]);
+}
+
+#[test]
+fn edited_words_and_decided_pauses_stay_as_they_are() {
+    let dir = combine_dir(&json!([
+        { "start": 100.0, "end": 120.0, "title": "a", "words": [word(101.0, " mine")],
+          "segments": [{ "start": 100.0, "end": 120.0 }], "cuts_decided": true },
+        { "start": 200.0, "end": 220.0, "title": "b", "pause_cuts": [[205.0, 208.0]] },
+    ]));
+    combine::combine(dir.path(), &[1, 2]).unwrap();
+    let new = load(dir.path()).unwrap().remove(2);
+    assert!(new.cuts_decided && new.words_edited);
+    assert_eq!(
+        parts(&new),
+        [(100.0, 120.0), (200.0, 205.0), (208.0, 220.0)]
+    );
+    let in_first: Vec<_> = new.words.iter().filter(|w| w.start < 120.0).collect();
+    assert_eq!(in_first.len(), 1);
+    assert_eq!(in_first[0].word, " mine");
+    // Also the words in between, for a part made longer later: 121 to 191, and 201 and 211
+    assert_eq!(new.words.len(), 1 + 8 + 2);
+}
+
+#[test]
+fn combining_has_limits() {
+    let clip = |start: f64, end: f64| json!({ "start": start, "end": end, "title": "x" });
+    let dir = combine_dir(&json!([
+        clip(0.0, 30.0),
+        clip(870.0, 900.0),
+        clip(880.0, 910.0),
+        clip(100.0, 700.0)
+    ]));
+    let before = stored(dir.path());
+    let refused: [&[usize]; 5] = [&[1], &[1, 1], &[1, 9], &[1, 3], &[1, 4]];
+    for numbers in refused {
+        assert!(
+            combine::combine(dir.path(), numbers).is_err(),
+            "{numbers:?}"
+        );
+    }
+    assert_eq!(stored(dir.path()), before);
+    // 15 minutes from the first start to the last end are fine, also for the preview
+    combine::combine(dir.path(), &[1, 2]).unwrap();
+    assert!(preview(dir.path(), 5, 0.0, 900.0).is_ok());
+}
+
+#[test]
+fn a_combined_clip_can_be_part_of_another() {
+    let clip = |start: f64| json!({ "start": start, "end": start + 10.0, "title": "x" });
+    let dir = combine_dir(&json!([clip(0.0), clip(20.0), clip(40.0)]));
+    combine::combine(dir.path(), &[1, 2]).unwrap();
+    combine::combine(dir.path(), &[3, 4]).unwrap();
+    let clips = load(dir.path()).unwrap();
+    assert_eq!(parts(&clips[4]), [(0.0, 10.0), (20.0, 30.0), (40.0, 50.0)]);
+    assert_eq!(combine::used(&clips), [0, 1, 2, 3].into());
+    combine::split(dir.path(), 5).unwrap();
+    let clips = load(dir.path()).unwrap();
+    assert_eq!(combine::used(&clips), [0, 1].into());
+    assert!(!clips[2].discarded && !clips[3].discarded);
 }

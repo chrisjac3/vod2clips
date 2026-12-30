@@ -74,6 +74,71 @@ describe('review helpers', () => {
     expect(retext(four, 'a d e', 0, 9)).toEqual([four[0], four[2], four[3]]);
   });
 
+  describe('with several edits at once (#552)', () => {
+    const w = (start: number, end: number, word: string) => ({ start, end, word: ` ${word}` });
+    const spoken = [
+      w(0, 0.3, 'wir'),
+      w(0.3, 0.6, 'gehen'),
+      w(0.6, 0.9, 'heute'),
+      w(3, 3.2, 'mal'),
+      w(3.2, 3.5, 'schaun'),
+      w(8, 8.4, 'da'),
+      w(8.4, 8.7, 'so'),
+      w(9, 9.4, 'ist'),
+    ];
+
+    it('keeps the times of every word that is still there', () => {
+      expect(retext(spoken, 'wir gehen jetzt heute mal schaun da so war', 0, 10)).toEqual([
+        spoken[0],
+        w(0.3, 0.45, 'gehen'),
+        w(0.45, 0.6, 'jetzt'),
+        ...spoken.slice(2, 7),
+        w(9, 9.4, 'war'),
+      ]);
+    });
+
+    it('splits, joins, adds and removes words in different places', () => {
+      expect(retext(spoken, 'also wir geh en heute schaun daso ist es', 0, 10)).toEqual([
+        w(0, 0.15, 'also'),
+        w(0.15, 0.3, 'wir'),
+        w(0.3, 0.45, 'geh'),
+        w(0.45, 0.6, 'en'),
+        spoken[2],
+        spoken[4],
+        w(8, 8.7, 'daso'),
+        w(9, 9.2, 'ist'),
+        w(9.2, 9.4, 'es'),
+      ]);
+    });
+
+    it('adds words before and after the only word', () => {
+      expect(retext([w(1, 4, 'a')], 'x a y', 0, 10)).toEqual([
+        w(1, 2, 'x'),
+        w(2, 3, 'a'),
+        w(3, 4, 'y'),
+      ]);
+    });
+
+    it('takes a word with new case or punctuation for the same word', () => {
+      const out = retext(spoken, 'Wir gehen, ja, heute mal schaun: Da so ist!', 0, 10);
+      expect(out.filter((x) => x.word !== ' ja,').map((x) => x.start)).toEqual(
+        spoken.map((x) => x.start),
+      );
+      expect(wordsText(out)).toBe('Wir gehen, ja, heute mal schaun: Da so ist!');
+    });
+
+    it('keeps the times word by word when all of them are rewritten', () => {
+      const out = retext(spoken, 'so eins zwei drei vier fünf sechs sieben', 0, 10);
+      expect(out.map((x) => [x.start, x.end])).toEqual(spoken.map((x) => [x.start, x.end]));
+    });
+
+    it('keeps a time set by hand', () => {
+      const moved = moveWord(spoken, 5, 'start', 7.5, { start: 0, end: 10 });
+      const out = retext(moved, 'wir zwei gehen heute mal schaun da so war', 0, 10);
+      expect(out[6]).toEqual(w(7.5, 8.4, 'da'));
+    });
+  });
+
   it('groups the words like the render: by number and at pauses over 0.6 s', () => {
     const at = (start: number) => ({ start, end: start + 0.4, word: ' x' });
     const starts = (perChunk: number) =>

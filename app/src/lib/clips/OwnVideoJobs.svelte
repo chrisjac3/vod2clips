@@ -6,6 +6,7 @@
   import { errorText, vodsApi, type Job } from '../api';
   import { t } from '../i18n/index.svelte';
   import ProgressBar from '../components/ProgressBar.svelte';
+  import { jobStep } from '../vods/ai-job';
   import { formatEta } from '../vods/progress';
   import { queue } from '../vods/queue.svelte';
   import QueueBar from '../vods/QueueBar.svelte';
@@ -23,16 +24,8 @@
   );
   const name = (job: Job) => queue.titles[job.vod_id] || job.vod_id;
 
-  const step = $derived.by(() => {
-    if (stopping) return t('vods.stopping');
-    if (!progress) return t('dashboard.starting');
-    if (running?.ai_cut) {
-      if (progress.stage === 'select') return t('clips.own_jobs.choosing');
-      // The core plans the edit at the start of `render`; percentages come once ffmpeg runs
-      if (progress.stage === 'render' && progress.pct == null) return t('clips.own_jobs.planning');
-    }
-    return t(`vods.stage.${progress.stage}`);
-  });
+  const now = $derived(jobStep(running, progress));
+  const step = $derived(stopping ? t('vods.stopping') : now.text);
 
   async function stop() {
     try {
@@ -73,12 +66,12 @@
               })}
             </p>
             <p class="text-fg-muted text-xs">
-              <span class={{ shimmer: progress?.pct == null && !stopping }}>{step}</span>
+              <span class={{ shimmer: now.pct == null && !stopping }}>{step}</span>
             </p>
           </div>
-          {#if progress?.pct != null && !stopping}
+          {#if now.pct != null && !stopping}
             <p class="text-fg-muted text-xs tabular-nums">
-              {Math.round(progress.pct)} %{progress.eta_s == null
+              {Math.round(now.pct)} %{progress?.eta_s == null
                 ? ''
                 : ` · ${formatEta(progress.eta_s)}`}
             </p>
@@ -87,7 +80,7 @@
             {t('vods.stop')}
           </button>
         </div>
-        <ProgressBar label={step} pct={progress?.pct ?? null} class="bg-surface-2 h-2" />
+        <ProgressBar label={step} pct={now.pct} class="bg-surface-2 h-2" />
         <RunStepper steps={queue.steps} position={queue.stepPosition} />
       </div>
     {/if}
