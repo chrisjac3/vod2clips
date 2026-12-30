@@ -60,8 +60,8 @@ The app builds and passes its tests on Ubuntu, but nobody has used it on a real 
 
 ## Privacy
 
-- No telemetry. The app only connects to Twitch, GitHub Releases and the download sources of its tools and models. It connects to TikTok only if you set up your own TikTok app for uploading drafts.
-- The Twitch token, and the keys and token of your TikTok app, are kept in the Windows Credential Manager, the macOS Keychain or the Linux keyring, never in a file.
+- No telemetry. The app only connects to Twitch, GitHub Releases and the download sources of its tools and models. It connects to TikTok only if you set up your own TikTok app for uploading drafts, and to YouTube only if you set up your own Google project for uploading clips.
+- The Twitch token, and the keys and tokens of your TikTok app and your Google project, are kept in the Windows Credential Manager, the macOS Keychain or the Linux keyring, never in a file.
 - Your settings, VOD data and logs stay on your computer. The data locations are listed in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#data-locations).
 
 ## AI notice

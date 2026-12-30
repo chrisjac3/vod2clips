@@ -375,6 +375,48 @@ export function onTikTokUpload(cb: (p: UploadProgress) => void): Promise<Unliste
   return listen<UploadProgress>('tiktok://upload', (e) => cb(e.payload));
 }
 
+/** The user's Google project and channel (#561). */
+export type YouTubeStatus = {
+  client_id: string | null;
+  channel: { id: string; title: string } | null;
+};
+export type YouTubePrivacy = 'private' | 'unlisted' | 'public';
+export type YouTubeVideoInfo = {
+  title: string;
+  description: string;
+  privacy: YouTubePrivacy;
+  made_for_kids: boolean;
+};
+/** A clip file uploaded to YouTube before; `privacy` as chosen then. */
+export type YouTubeUpload = {
+  file: string;
+  video_id: string;
+  privacy: YouTubePrivacy;
+  sent_at: number;
+};
+export type YouTubePage =
+  { page: 'terms' } | { page: 'privacy' } | { page: 'console' } | { page: 'video'; id: string };
+
+export const youtubeApi = {
+  status: () => invoke<YouTubeStatus>('youtube_status'),
+  setApp: (clientId: string, clientSecret: string) =>
+    invoke<null>('youtube_set_app', { clientId, clientSecret }),
+  removeApp: () => invoke<null>('youtube_remove_app'),
+  /** Opens Google's login in the browser and resolves once the user is back (at most 5 min). */
+  login: () => invoke<{ id: string; title: string }>('youtube_login'),
+  logout: () => invoke<null>('youtube_logout'),
+  /** Uploads a clip from the output folder as a new video; resolves once YouTube has it. */
+  upload: (path: string, info: YouTubeVideoInfo) =>
+    invoke<YouTubeUpload>('youtube_upload', { path, info }),
+  /** The latest upload of `path`, or null. */
+  uploaded: (path: string) => invoke<YouTubeUpload | null>('youtube_uploaded', { path }),
+  open: (page: YouTubePage) => invoke<null>('youtube_open', { page }),
+};
+
+export function onYouTubeUpload(cb: (p: UploadProgress) => void): Promise<UnlistenFn> {
+  return listen<UploadProgress>('youtube://upload', (e) => cb(e.payload));
+}
+
 export function onJobsState(cb: (s: JobsSnapshot) => void): Promise<UnlistenFn> {
   return listen<JobsSnapshot>('jobs://state', (e) => cb(e.payload));
 }

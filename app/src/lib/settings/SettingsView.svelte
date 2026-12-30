@@ -53,6 +53,7 @@
   import LearnedCard from './LearnedCard.svelte';
   import PreviewsCard from './PreviewsCard.svelte';
   import TikTokCard from './TikTokCard.svelte';
+  import YouTubeCard from './YouTubeCard.svelte';
   import { tooltip } from '../components/tooltip';
   import { shakeInvalid } from '../motion';
 
@@ -713,6 +714,9 @@
           <p class="text-fg-muted mt-2 text-sm">{t(`settings.group.${group.id}.help`)}</p>
           {#if group.id === 'tiktok'}
             <TikTokCard />
+          {/if}
+          {#if group.id === 'youtube'}
+            <YouTubeCard />
           {/if}
           {#if group.id === 'claude'}
             <LearnedCard />
