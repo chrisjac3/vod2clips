@@ -236,7 +236,7 @@ impl Db {
     }
 
     /// Whether each of `clips` was posted: the user's own mark, else whether TikTok reported a
-    /// public video for one of its files.
+    /// public video for one of its files or one was uploaded to YouTube as public.
     ///
     /// # Errors
     /// SQLite errors.
@@ -247,15 +247,18 @@ impl Db {
         let marks = stmt
             .query_map([], |r| Ok(((r.get(0)?, r.get(1)?), r.get(2)?)))?
             .collect::<rusqlite::Result<HashMap<(String, u32), bool>>>()?;
-        let mut stmt = self.conn.prepare("SELECT file FROM tiktok_posts")?;
-        let on_tiktok = stmt
+        let mut stmt = self.conn.prepare(
+            "SELECT file FROM tiktok_posts
+             UNION SELECT file FROM youtube_uploads WHERE privacy = 'public'",
+        )?;
+        let online = stmt
             .query_map([], |r| r.get(0))?
             .collect::<rusqlite::Result<HashSet<String>>>()?;
         Ok(clips
             .iter()
             .map(|c| {
                 let mark = marks.get(&(c.vod_id.clone(), c.index)).copied();
-                mark.unwrap_or_else(|| c.files().iter().any(|f| on_tiktok.contains(f)))
+                mark.unwrap_or_else(|| c.files().iter().any(|f| online.contains(f)))
             })
             .collect())
     }

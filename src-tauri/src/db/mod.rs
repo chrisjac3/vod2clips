@@ -7,6 +7,7 @@ mod tiktok_posts;
 mod twitch_clips;
 mod usage;
 mod usage_import;
+mod youtube_uploads;
 
 use std::path::Path;
 
@@ -21,6 +22,7 @@ pub use twitch_clips::{
 };
 pub use usage::{TimeRange, UsageRow, UsageTotals};
 pub use usage_import::{ImportReport, UsageSummary};
+pub use youtube_uploads::YouTubeUpload;
 
 /// Schema steps; index `i` upgrades from `user_version` i to i + 1.
 const MIGRATIONS: &[&str] = &[
@@ -148,10 +150,17 @@ const MIGRATIONS: &[&str] = &[
         posted INTEGER NOT NULL,
         PRIMARY KEY (vod_id, idx)
     );",
+    // 9 → 10: clip files uploaded to YouTube (#561). One row per file: the latest upload.
+    "CREATE TABLE youtube_uploads (
+        file      TEXT PRIMARY KEY,
+        video_id  TEXT NOT NULL,
+        privacy   TEXT NOT NULL CHECK (privacy IN ('private', 'unlisted', 'public')),
+        sent_at   INTEGER NOT NULL
+    );",
 ];
 
 /// Current schema version.
-pub const SCHEMA_VERSION: u32 = 9;
+pub const SCHEMA_VERSION: u32 = 10;
 
 #[derive(Debug, thiserror::Error)]
 pub enum DbError {

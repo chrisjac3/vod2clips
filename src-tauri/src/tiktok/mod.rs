@@ -9,7 +9,6 @@
 //! with a hex SHA-256 code challenge, and exchanges the code that comes back to
 //! `http://127.0.0.1:<port>/callback/` (registered as `http://127.0.0.1:*/callback/`).
 
-mod loopback;
 mod stats;
 mod upload;
 
@@ -21,6 +20,7 @@ use sha2::{Digest, Sha256};
 use tokio::net::TcpListener;
 
 use crate::keychain::{KeyringSlot, Slot};
+use crate::loopback::{self, LoginError, random_string};
 pub use crate::twitch::Secret;
 pub use stats::{VIDEOS_PER_REQUEST, VideoStats};
 pub use upload::{DraftStatus, STATUS_INTERVAL, UploadError, chunk_plan};
@@ -39,7 +39,6 @@ pub const LOGIN_TIMEOUT: Duration = Duration::from_secs(300);
 /// Refresh this long before the access token (valid for hours) expires.
 const REFRESH_MARGIN_MS: i64 = 5 * 60_000;
 const HTTP_TIMEOUT: Duration = Duration::from_secs(30);
-const PKCE_CHARS: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~";
 
 /// The user's own TikTok app.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -86,6 +85,16 @@ pub enum AuthError {
     Network(String),
     #[error("{0}")]
     Store(String),
+}
+
+impl From<LoginError> for AuthError {
+    fn from(e: LoginError) -> Self {
+        match e {
+            LoginError::Denied => Self::Denied,
+            LoginError::Rejected(reason) => Self::Rejected(reason),
+            LoginError::Network(reason) => Self::Network(reason),
+        }
+    }
 }
 
 /// A started login: open [`PendingLogin::url`] in the browser, then [`TikTokAuth::finish_login`].
@@ -279,9 +288,12 @@ impl TikTokAuth {
         login: PendingLogin,
         timeout: Duration,
     ) -> Result<TikTokUser, AuthError> {
-        let code = tokio::time::timeout(timeout, loopback::wait(&login.listener, &login.state))
-            .await
-            .map_err(|_| AuthError::TimedOut)??;
+        let code = tokio::time::timeout(
+            timeout,
+            loopback::wait(&login.listener, &login.state, "TikTok"),
+        )
+        .await
+        .map_err(|_| AuthError::TimedOut)??;
         let resp = self
             .http
             .post(format!("{}/v2/oauth/token/", self.api))
@@ -497,24 +509,6 @@ fn code_challenge(verifier: &str) -> String {
             let _ = write!(hex, "{b:02x}");
             hex
         })
-}
-
-/// `len` characters from the PKCE alphabet, from the OS random source without modulo bias.
-fn random_string(len: usize) -> String {
-    // 198 = 3 * 66: bytes from 198 up would favour the first characters.
-    const LIMIT: u8 = 198;
-    let mut out = String::with_capacity(len);
-    let mut buf = [0u8; 64];
-    while out.len() < len {
-        getrandom::fill(&mut buf).expect("OS random source");
-        for &b in buf.iter().filter(|&&b| b < LIMIT) {
-            if out.len() == len {
-                break;
-            }
-            out.push(PKCE_CHARS[usize::from(b) % PKCE_CHARS.len()] as char);
-        }
-    }
-    out
 }
 
 /// reqwest errors without the URL; our URLs never carry secrets, but this keeps it that way.

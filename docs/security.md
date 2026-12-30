@@ -7,7 +7,7 @@ A short threat model for VOD2Clips: what is worth protecting, where untrusted in
 | Asset | Where it lives |
 | --- | --- |
 | Update signing key | GitHub secret of the `release` environment; each run needs the maintainer's approval |
-| Twitch token, TikTok app keys and tokens | The system keychain, never the settings file or logs |
+| Twitch token, TikTok app keys and tokens, Google project keys and YouTube tokens | The system keychain, never the settings file or logs |
 | The user's files | The output and data folders the user picked; source VODs, clips, assets |
 | The user's AI login | Owned by the `claude`/`codex` CLI; the app never reads it (it only reads `loggedIn`, `authMethod` and `subscriptionType` from `claude auth status --json`) |
 
@@ -17,7 +17,7 @@ A short threat model for VOD2Clips: what is worth protecting, where untrusted in
 - **Twitch chat and metadata.** Chat reaches the prompt only as counts of hype matches. VOD titles and ids come from Twitch. Titles of viewers' clips reach the prompt as single, shortened lines marked as data (#370).
 - **AI answers.** Titles, timestamps and scores from the model.
 - **Downloaded tools and updates.** FFmpeg, TwitchDownloaderCLI, the core runtime, app updates.
-- **Network replies.** Twitch, TikTok, GitHub Releases, a local model server.
+- **Network replies.** Twitch, TikTok, YouTube, GitHub Releases, a local model server.
 - **The webview.** Treated as less trusted than the Rust backend: everything it sends to a command is checked again.
 
 ## Controls
@@ -32,11 +32,13 @@ A short threat model for VOD2Clips: what is worth protecting, where untrusted in
 
 **TikTok.** OAuth with PKCE and a `state` check on a `127.0.0.1` loopback. Uploads go only to `*.tiktokapis.com` addresses (ADR 0011).
 
+**YouTube.** The same login with Google. Uploads go only to `https` addresses under `googleapis.com`; redirects are not followed (ADR 0014).
+
 **Logs.** The app does not log secrets on purpose. A log export (for a bug report) redacts tokens, keys, authorization headers, e-mail addresses, user names in paths and the channel name.
 
 **Supply chain.** GitHub Actions are pinned to commit SHAs. Checkouts do not keep credentials. The release job uses no caches. Lock files are installed frozen. A weekly audit (`cargo audit`, `pip-audit`, `pnpm audit`) fails on known vulnerabilities. Gitleaks scans every PR.
 
-**Network.** No telemetry. Traffic goes only to Twitch, GitHub Releases, dependency download sources and, once the user sets up their own TikTok app, TikTok.
+**Network.** No telemetry. Traffic goes only to Twitch, GitHub Releases, dependency download sources and, once the user sets up their own TikTok app or Google project, TikTok or YouTube.
 
 ## Known limits
 

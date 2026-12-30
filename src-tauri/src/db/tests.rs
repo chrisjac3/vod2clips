@@ -788,7 +788,7 @@ fn an_own_video_is_sorted_in_by_when_it_got_its_subtitles() {
 
 mod tiktok_drafts {
     use super::*;
-    use crate::db::{DraftState, TikTokDraft};
+    use crate::db::{DraftState, TikTokDraft, YouTubeUpload};
 
     #[test]
     fn a_clip_is_posted_on_tiktok_or_by_hand() {
@@ -814,6 +814,26 @@ mod tiktok_drafts {
         (second.start, second.end) = (second.end + 100.0, second.end + 130.0);
         db.upsert_clip(&second).unwrap(); // selected again: another clip
         assert!(!marks()[1]);
+    }
+
+    #[test]
+    fn a_public_youtube_upload_counts_as_posted() {
+        let db = Db::open_in_memory().unwrap();
+        db.upsert_clip(&clip("1", 1, 0)).unwrap();
+        let clips = db.clips().unwrap();
+        let mut upload = YouTubeUpload {
+            file: clips[0].files()[0].clone(),
+            video_id: "v1".into(),
+            privacy: "unlisted".into(),
+            sent_at: 1,
+        };
+        assert_eq!(db.youtube_upload(&upload.file).unwrap(), None);
+        db.youtube_uploaded(&upload).unwrap();
+        assert_eq!(db.posted_marks(&clips).unwrap(), [false]);
+        (upload.video_id, upload.privacy) = ("v2".into(), "public".into());
+        db.youtube_uploaded(&upload).unwrap(); // the latest upload wins
+        assert_eq!(db.youtube_upload(&upload.file).unwrap(), Some(upload));
+        assert_eq!(db.posted_marks(&clips).unwrap(), [true]);
     }
 
     #[test]
