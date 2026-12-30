@@ -27,10 +27,52 @@ export function wordsText(words: ReviewWord[]): string {
   return words.map((w) => w.word.trim()).join(' ');
 }
 
+/** A word without its case and punctuation, so "Hello" and "hello," count as the same word. */
+const bare = (word: string) => word.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '') || word;
+
+/** A changed word costs a little more than an added or removed one: of two ways to explain an edit
+ * with as many steps, the one that keeps more words wins. */
+const [ONE_SIDED, CHANGED] = [4, 5];
+
 /**
- * New subtitle words from edited text. Words before and after the change keep their timing. In
- * between, as many words as before keep theirs too; otherwise the new ones share the time of the
- * words they replace (so a word can be split or joined), or of the clip if there were none.
+ * Which old word each new one is, with as little as possible changed, added and removed in between
+ * (edit distance); -1 for a new word.
+ */
+function sameWords(old: string[], next: string[]): number[] {
+  const width = next.length + 1;
+  // cost[i * width + j]: what it takes from old word i and new word j to the end
+  const cost = new Uint32Array((old.length + 1) * width);
+  const at = (i: number, j: number) => cost[i * width + j] ?? 0;
+  for (let i = old.length; i >= 0; i--) {
+    for (let j = next.length; j >= 0; j--) {
+      let least: number;
+      if (i === old.length) least = ONE_SIDED * (next.length - j);
+      else if (j === next.length) least = ONE_SIDED * (old.length - i);
+      else if (old[i] === next[j]) least = at(i + 1, j + 1);
+      else
+        least = Math.min(
+          CHANGED + at(i + 1, j + 1),
+          ONE_SIDED + Math.min(at(i + 1, j), at(i, j + 1)),
+        );
+      cost[i * width + j] = least;
+    }
+  }
+  const same = next.map(() => -1);
+  let [i, j] = [0, 0];
+  while (i < old.length && j < next.length) {
+    if (old[i] === next[j]) same[j++] = i++;
+    else if (at(i, j) === CHANGED + at(i + 1, j + 1)) [i, j] = [i + 1, j + 1];
+    else if (at(i, j) === ONE_SIDED + at(i + 1, j)) i++;
+    else j++;
+  }
+  return same;
+}
+
+/**
+ * New subtitle words from edited text. Every word that is still there keeps its timing, however
+ * many places were edited (#552). Between two of them, as many words as before keep theirs too;
+ * otherwise the new ones share the time of the words they replace (so a word can be split or
+ * joined), of the word next to them if they were only added, or of the clip if there was none.
  */
 export function retext(
   words: ReviewWord[],
@@ -39,33 +81,45 @@ export function retext(
   end: number,
 ): ReviewWord[] {
   const tokens = text.split(/\s+/).filter(Boolean);
-  const old = words.map((w) => w.word.trim());
-  const most = Math.min(old.length, tokens.length);
-  let head = 0;
-  while (head < most && old[head] === tokens[head]) head++;
-  let tail = 0;
-  while (tail < most - head && old.at(-1 - tail) === tokens.at(-1 - tail)) tail++;
-  // Only added words: they share the time of the word next to them.
-  if (tokens.length > old.length && head + tail === old.length) {
-    if (head) head--;
-    else if (tail) tail--;
-  }
-  const replaced = words.slice(head, words.length - tail);
-  const added = tokens.slice(head, tokens.length - tail);
-  const from = replaced[0]?.start ?? start;
-  const step = ((replaced.at(-1)?.end ?? end) - from) / Math.max(added.length, 1);
-  return [
-    ...words.slice(0, head),
-    ...added.map((token, i) => {
-      const same = added.length === replaced.length ? replaced[i] : undefined;
-      return {
-        start: same?.start ?? round2(from + i * step),
-        end: same?.end ?? round2(from + (i + 1) * step),
-        word: ` ${token}`,
-      };
-    }),
-    ...words.slice(words.length - tail),
-  ];
+  const same = sameWords(
+    words.map((w) => bare(w.word.trim())),
+    tokens.map(bare),
+  );
+  /** Old words and what they became: a kept word on its own, or all that changed between two. */
+  const groups: { old: ReviewWord[]; now: string[] }[] = [];
+  /** Words added before the first old word; they share its time. */
+  let early: string[] = [];
+  const add = (old: ReviewWord[], now: string[]) => {
+    const last = groups.at(-1);
+    if (old.length) {
+      groups.push({ old, now: [...early, ...now] });
+      early = [];
+    } else if (last) last.now.push(...now);
+    else early.push(...now);
+  };
+  let [i, j] = [0, 0];
+  same.forEach((k, n) => {
+    if (k < 0) return;
+    add(words.slice(i, k), tokens.slice(j, n));
+    add(words.slice(k, k + 1), tokens.slice(n, n + 1));
+    [i, j] = [k + 1, n + 1];
+  });
+  add(words.slice(i), tokens.slice(j));
+
+  const spread = (now: string[], from: number, to: number) => {
+    const step = (to - from) / now.length;
+    return now.map((token, n) => ({
+      start: round2(from + n * step),
+      end: round2(from + (n + 1) * step),
+      word: ` ${token}`,
+    }));
+  };
+  if (!groups.length) return spread(early, start, end);
+  return groups.flatMap(({ old, now }) => {
+    if (old.length !== now.length)
+      return spread(now, old[0]?.start ?? start, old.at(-1)?.end ?? end);
+    return old.map((w, n) => (w.word.trim() === now[n] ? w : { ...w, word: ` ${now[n]}` }));
+  });
 }
 
 /** The words shown together, by the same rule as the render (`build_ass` in `render.py`). */
