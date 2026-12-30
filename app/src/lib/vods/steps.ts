@@ -20,6 +20,12 @@ const SELECT_ONLY: StageName[] = ['download', 'audio', 'transcribe', 'select'];
 /** A Twitch clip (#136) is the selection itself and keeps nothing to clean up. */
 const TWITCH_CLIP: StageName[] = ['download', 'audio', 'transcribe', 'render', 'resolve'];
 
+/** The AI edits clips that were rendered before (ADR 0013): transcript and selection are there, and
+ * the edit gets no Resolve package. The audio is only analysed again when the VOD was kept. */
+const AI_EDIT: StageName[] = ['download', 'audio', 'render', 'cleanup'];
+/** The same for a Twitch clip; its transcript may be missing. */
+const AI_EDIT_TWITCH: StageName[] = ['download', 'audio', 'transcribe', 'render'];
+
 /** An own video (#230) only gets subtitles. */
 const OWN_VIDEO: StageName[] = ['audio', 'transcribe', 'render'];
 /** The AI makes a clip from an own video (#473): it may choose a passage first. */
@@ -27,8 +33,9 @@ const OWN_CUT: StageName[] = ['audio', 'transcribe', 'select', 'render'];
 
 /** The steps a job will go through. */
 export function planFor(jobId: string, selectOnly: boolean, aiCut = false): StageName[] {
-  if (jobId.startsWith('clip:')) return TWITCH_CLIP;
+  if (jobId.startsWith('clip:')) return aiCut ? AI_EDIT_TWITCH : TWITCH_CLIP;
   if (jobId.startsWith('file:')) return aiCut ? OWN_CUT : OWN_VIDEO;
+  if (aiCut) return AI_EDIT;
   return selectOnly ? SELECT_ONLY : VOD;
 }
 

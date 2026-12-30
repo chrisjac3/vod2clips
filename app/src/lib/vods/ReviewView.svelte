@@ -1,6 +1,6 @@
 <script lang="ts">
   import { convertFileSrc } from '@tauri-apps/api/core';
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 
   import {
@@ -10,6 +10,7 @@
     DISCARD_REASONS,
     errorText,
     reviewApi,
+    setupApi,
     vodsApi,
     type ReviewClip,
     type ReviewWord,
@@ -23,6 +24,8 @@
   import UnsavedGuard from '../components/UnsavedGuard.svelte';
   import { t } from '../i18n/index.svelte';
   import { shakeInvalid } from '../motion';
+  import { combination, partsOf } from './combine';
+  import CombineNote from './CombineNote.svelte';
   import { queue } from './queue.svelte';
   import { toast } from '../toast.svelte';
   import { formatTime, madeBefore, parseTime, retext, wordsText } from './review';
@@ -36,6 +39,8 @@
   /** The subtitle words as loaded. The text is compared with these and not with what was typed so
    * far, or a word deleted and typed again would lose its time. */
   let loadedWords: ReviewWord[][] = [];
+  /** Words in the parts cut out: they are not in the text, but the editor can bring them back. */
+  let cutWords: ReviewWord[][] = [];
   /** The sound effects in VOD seconds: they stay on their moment when the start changes, also
    * while it is typed (#440). */
   let placedSfx: ReviewClip['sfx'][] = [];
@@ -43,6 +48,10 @@
   const changed = new SvelteSet<number>();
   /** Those changed since the view was opened, saved or not: a finished VOD can render them again. */
   const unrendered = new SvelteSet<number>();
+  /** Not the ones that are now part of a combined clip (#555). */
+  const toRender = $derived(
+    [...unrendered].filter((i) => !clips[i]?.discarded).sort((a, b) => a - b),
+  );
   let guard = $state<UnsavedGuard>();
   let music = $state<string[]>([]);
   /** Files of the tracks and effects, for listening (#223). */
@@ -58,7 +67,9 @@
   const duplicates = $derived(clips.filter((c) => c.discarded && c.duplicate).length);
 
   type PreviewState =
-    { state: 'loading' } | { state: 'error'; message: string } | { state: 'ready'; src: string };
+    | { state: 'loading' }
+    | { state: 'error'; message: string }
+    | { state: 'ready'; src: string; offset: number };
   const previews = new SvelteMap<number, PreviewState>();
 
   const inReview = $derived(vod.status === 'review');
@@ -124,8 +135,11 @@
     tried.clear();
     clips = next;
     times = next.map((c) => ({ start: formatTime(c.start), end: formatTime(c.end) }));
-    texts = next.map((c) => wordsText(c.words));
-    loadedWords = next.map((c) => c.words);
+    const cut = (c: ReviewClip, w: ReviewWord) =>
+      (c.removed ?? []).some(([a, b]) => w.start >= a && w.start < b);
+    loadedWords = next.map((c) => c.words.filter((w) => !cut(c, w)));
+    cutWords = next.map((c) => c.words.filter((w) => cut(c, w)));
+    texts = loadedWords.map(wordsText);
     placedSfx = next.map((c) => placeEffects(c.sfx, c.start));
     changed.clear();
     dropDuplicates();
@@ -169,10 +183,21 @@
       const p = await reviewApi.preview(vod.id, i + 1, start, end);
       // A media fragment starts at the clip and stops at its end
       if (current())
-        previews.set(i, { state: 'ready', src: `${convertFileSrc(p.file)}#t=${p.start},${p.end}` });
+        previews.set(i, {
+          state: 'ready',
+          src: `${convertFileSrc(p.file)}#t=${p.start},${p.end}`,
+          offset: start - p.start,
+        });
     } catch (e) {
       if (current()) previews.set(i, { state: 'error', message: errorText(e) });
     }
+  }
+
+  /** The preview jumps over what is cut out, as the finished clip does. */
+  function skipCut(video: HTMLVideoElement, clip: ReviewClip, offset: number) {
+    const at = video.currentTime + offset;
+    const cut = clip.removed?.find(([a, b]) => at >= a && at < b - 0.05);
+    if (cut) video.currentTime = cut[1] - offset;
   }
 
   /** Start and end are refused together: an end before the start is marked on the end. */
@@ -204,7 +229,8 @@
     const clip = clips[i];
     if (!clip) return;
     texts[i] = value;
-    clip.words = retext(loadedWords[i] ?? [], value, clip.start, clip.end);
+    const words = retext(loadedWords[i] ?? [], value, clip.start, clip.end);
+    clip.words = [...words, ...(cutWords[i] ?? [])].sort((a, b) => a.start - b.start);
     clip.words_edited = true;
     touch(i);
   }
@@ -228,6 +254,55 @@
     touch(i);
     preload();
   }
+
+  /** Clips (0-based) marked to be combined (#555). */
+  const marked = new SvelteSet<number>();
+  const toCombine = $derived(
+    clips.flatMap((clip, i) => (marked.has(i) && !clip.discarded ? [{ clip, n: i + 1 }] : [])),
+  );
+  const partOf = $derived(partsOf(clips));
+  const canCombine = $derived(clips.filter((c) => !c.discarded).length > 1);
+  /** `clip_max_seconds`, 0 until known. */
+  let longest = $state(0);
+
+  /** Save what is open, change which clips are combined, and show the new selection. */
+  async function recombine(change: () => Promise<unknown>) {
+    if (changed.size && !(await save())) return;
+    busy = true;
+    error = '';
+    try {
+      await change();
+      marked.clear();
+      show(await reviewApi.load(vod.id));
+      preload();
+    } catch (e) {
+      error = errorText(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function combine() {
+    let number = 0;
+    await recombine(async () => {
+      number = await reviewApi.combine(
+        vod.id,
+        toCombine.map((c) => c.n),
+      );
+      unrendered.add(number - 1);
+      toast(t('combine.done', { n: number }));
+    });
+    await tick();
+    if (number) document.getElementById(`clip-${number}`)?.scrollIntoView?.({ block: 'center' });
+  }
+
+  const takeApart = (i: number) =>
+    recombine(async () => {
+      await reviewApi.split(vod.id, i + 1);
+      unrendered.delete(i);
+      previews.delete(i);
+      toast(t('combine.undone'));
+    });
 
   async function save(): Promise<boolean> {
     busy = true;
@@ -274,6 +349,10 @@
   onMount(() => {
     void load();
     void loadMoments();
+    setupApi
+      .settingsLoad()
+      .then((s) => (longest = Number(s.config.pipeline.clip_max_seconds ?? 0)))
+      .catch(() => {}); // only for the note about the length
     return () => listen.stop();
   });
 </script>
@@ -312,10 +391,10 @@
       <button
         type="button"
         class="btn-primary"
-        disabled={busy || loading || anyInvalid || active || unrendered.size === 0}
-        onclick={() => render([...unrendered].sort((a, b) => a - b))}
+        disabled={busy || loading || anyInvalid || active || toRender.length === 0}
+        onclick={() => render(toRender)}
       >
-        {t('review.render_changed', { n: unrendered.size })}
+        {t('review.render_changed', { n: toRender.length })}
       </button>
     {/if}
   </div>
@@ -353,10 +432,44 @@
     </div>
   {/if}
 
+  {#if toCombine.length > 0}
+    {const chosen = $derived(toCombine.map((c) => c.clip))}
+    <div
+      role="toolbar"
+      aria-label={t('combine.do')}
+      class="bg-surface-2 border-line sticky top-0 z-10 flex flex-wrap items-center gap-3 rounded-lg border px-3 py-2"
+    >
+      <div class="flex min-w-0 flex-1 flex-col gap-1">
+        <span class="text-fg text-sm">{t('combine.marked', { n: toCombine.length })}</span>
+        {#if toCombine.length > 1}
+          <CombineNote clips={chosen} numbers={toCombine.map((c) => c.n)} max={longest} />
+        {/if}
+      </div>
+      <button
+        type="button"
+        class="btn-primary"
+        disabled={busy ||
+          active ||
+          anyInvalid ||
+          toCombine.length < 2 ||
+          !!combination(chosen).problem}
+        onclick={combine}
+      >
+        {t('combine.do')}
+      </button>
+      <button type="button" class="btn-secondary" onclick={() => marked.clear()}>
+        {t('combine.clear')}
+      </button>
+    </div>
+  {/if}
+
   {#each clips as clip, i (i)}
     {const preview = $derived(previews.get(i))}
+    {const combined = $derived(!!clip.combined_from?.length)}
+    {const whole = $derived(partOf.get(i))}
     <section
-      hidden={clip.discarded && !!clip.duplicate && !showDuplicates}
+      id="clip-{i + 1}"
+      hidden={clip.discarded && (combined || (!!clip.duplicate && !whole && !showDuplicates))}
       class={[
         'bg-surface-2 flex flex-col gap-3 rounded-lg p-4 [&[hidden]]:hidden',
         { 'opacity-60': clip.discarded },
@@ -376,6 +489,19 @@
             touch(i);
           }}
         />
+        {#if canCombine && !clip.discarded}
+          <label class="text-fg-muted flex items-center gap-2 text-xs">
+            <input
+              type="checkbox"
+              class="accent-accent size-4"
+              aria-label={t('combine.mark', { n: i + 1 })}
+              disabled={busy || active}
+              checked={marked.has(i)}
+              onchange={() => (marked.has(i) ? marked.delete(i) : marked.add(i))}
+            />
+            {t('combine.short')}
+          </label>
+        {/if}
         {#if changed.has(i)}
           <span class="text-warning text-xs">{t('review.changed')}</span>
         {/if}
@@ -385,14 +511,16 @@
         {#if clip.discarded}
           <div class="flex flex-col gap-2 text-xs">
             <p class="text-fg-muted">
-              {#if clip.duplicate}
+              {#if whole}
+                {t('combine.part', { n: whole })}
+              {:else if clip.duplicate}
                 {const made = $derived(madeBefore(clip, moments))}
                 {made ? t('review.duplicate_of', { title: made.title }) : t('review.duplicate')}
               {:else}
                 {t('review.discarded')}
               {/if}
             </p>
-            {#if inReview && !clip.duplicate}
+            {#if inReview && !clip.duplicate && !whole}
               <div
                 role="group"
                 aria-label={t('review.discard_reason')}
@@ -427,6 +555,7 @@
                 controls
                 preload="metadata"
                 src={preview.src}
+                ontimeupdate={(e) => skipCut(e.currentTarget, clip, preview.offset)}
                 aria-label={t('review.preview_player', { n: i + 1 })}
               ></video>
             {:else if preview?.state === 'loading'}
@@ -453,7 +582,16 @@
           </div>
         {/if}
         <div class="flex flex-col gap-2">
-          {#if inReview}
+          {#if combined}
+            <button
+              type="button"
+              class="btn-secondary"
+              disabled={busy || active || anyInvalid}
+              onclick={() => takeApart(i)}
+            >
+              {t('combine.undo')}
+            </button>
+          {:else if inReview && !whole}
             <button
               type="button"
               class={clip.discarded ? 'btn-primary' : 'btn-secondary'}
@@ -463,7 +601,8 @@
             >
               {clip.discarded ? t('review.restore') : t('review.discard')}
             </button>
-          {:else}
+          {/if}
+          {#if !inReview && !whole}
             <button
               type="button"
               class="btn-secondary"
@@ -472,6 +611,12 @@
             >
               {t('review.render_one')}
             </button>
+          {/if}
+          {#if combined}
+            <p class="text-fg-muted text-xs">
+              {t('combine.from', { list: (clip.combined_from ?? []).join(', ') })}
+              · {t('combine.length', { length: formatTime(combination([clip]).seconds) })}
+            </p>
           {/if}
           {#if clip.reason}
             <p class="text-fg-muted text-xs">{t('review.reason', { reason: clip.reason })}</p>

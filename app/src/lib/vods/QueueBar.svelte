@@ -2,6 +2,7 @@
   // The running job (VOD or Twitch clip) with its stage and a stop button, or the paused queue.
   import { errorText, vodsApi, type JobsSnapshot } from '../api';
   import { t } from '../i18n/index.svelte';
+  import { jobStep } from './ai-job';
   import { formatEta, formatSpeed } from './progress';
   import { queue } from './queue.svelte';
   import RunStepper from './RunStepper.svelte';
@@ -11,6 +12,7 @@
   const jobs = $derived(queue.jobs);
   const progress = $derived(queue.progress);
   const runningId = $derived(queue.runningId);
+  const step = $derived(jobStep(jobs.running, progress));
   // Not while it is stopping
   const running = $derived(jobs.state.state === 'running');
 
@@ -44,10 +46,10 @@
       </p>
       {#if progress?.vod === runningId}
         <p class="text-fg-muted text-xs tabular-nums">
-          <span class={{ shimmer: running && progress.pct == null }}>
+          <span class={{ shimmer: running && step.pct == null }}>
             {[
-              t(`vods.stage.${progress.stage}`),
-              progress.pct == null ? null : `${Math.round(progress.pct)} %`,
+              step.text,
+              step.pct == null ? null : `${Math.round(step.pct)} %`,
               progress.eta_s == null ? null : formatEta(progress.eta_s),
               progress.speed == null ? null : formatSpeed(progress.speed, progress.unit),
             ]

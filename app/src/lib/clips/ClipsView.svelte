@@ -34,6 +34,7 @@
   import { failureText } from '../vods/failure';
   import { queue } from '../vods/queue.svelte';
   import ClipEditor from './ClipEditor.svelte';
+  import CombineClips from './CombineClips.svelte';
   import CutPromptDialog from './CutPromptDialog.svelte';
   import DropTargets from './DropTargets.svelte';
   import OwnVideoJobs from './OwnVideoJobs.svelte';
@@ -220,6 +221,10 @@
   /** Only what is on screen: a filter must not let a batch action reach hidden clips. */
   const markedClips = $derived(filtered.filter((c) => marked.has(key(c))));
   const allPosted = $derived(markedClips.every((c) => c.posted));
+  /** Only clips of the same VOD can be combined (#555). */
+  const oneVod = $derived(
+    markedClips.every((c) => c.source === 'vod' && c.vod_id === markedClips[0]?.vod_id),
+  );
 
   async function setPosted(list: ClipItem[], posted: boolean) {
     const refs = list.map((c) => ({ vod_id: c.vod_id, index: c.index }));
@@ -563,6 +568,11 @@
       >
         {t('clips.batch.render')}
       </button>
+      {#if oneVod}
+        {#key markedClips.map(key).join()}
+          <CombineClips list={markedClips} disabled={busy} ondone={() => (marked = new Set())} />
+        {/key}
+      {/if}
       <button type="button" class="btn-secondary" disabled={busy} onclick={() => batch(sendDrafts)}>
         {t('clips.batch.tiktok')}
       </button>

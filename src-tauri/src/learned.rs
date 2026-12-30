@@ -8,7 +8,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use crate::review::{DiscardReason, ReviewClip};
+use crate::review::{DiscardReason, ReviewClip, combine};
 
 const FILE: &str = "learned.json";
 /// Decisions kept; the oldest go first.
@@ -63,7 +63,8 @@ fn moved(c: &ReviewClip) -> Option<[f64; 2]> {
 }
 
 /// Replace the decisions of `vod_id` with the review just saved. A clip the app discarded as a
-/// duplicate (#328) says nothing about the user's taste.
+/// duplicate (#328) says nothing about the user's taste. One set aside for a combined clip (#555)
+/// was kept; the combined clip itself was never suggested.
 ///
 /// # Errors
 /// If the file cannot be written.
@@ -72,17 +73,18 @@ pub fn record(dir: &Path, vod_id: &str, clips: &[ReviewClip], now: i64) -> std::
         .into_iter()
         .filter(|d| d.vod_id != vod_id)
         .collect();
-    let judged = clips
-        .iter()
-        .enumerate()
-        .filter(|(_, c)| !(c.discarded && c.duplicate == Some(true)));
+    let used = combine::used(clips);
+    let judged = clips.iter().enumerate().filter(|(i, c)| {
+        c.combined_from.is_empty()
+            && (used.contains(i) || !(c.discarded && c.duplicate == Some(true)))
+    });
     all.extend(judged.map(|(i, c)| Decision {
         vod_id: vod_id.to_owned(),
         index: i + 1,
         title: c.title.clone(),
         hook: c.hook.clone(),
         seconds: round1(c.end - c.start),
-        kept: !c.discarded,
+        kept: !c.discarded || used.contains(&i),
         reason: c.discard_reason.filter(|_| c.discarded),
         moved: moved(c),
         at: now,

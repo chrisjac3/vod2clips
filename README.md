@@ -9,7 +9,7 @@ VOD2Clips is a desktop app for Windows (macOS as a preview) that turns your Twit
 ## What it does
 
 - **VODs:** lists your channel's past broadcasts, skips streams that are still live, and processes one VOD or all open ones in a queue that you can stop and resume.
-- **Review:** with the review on, the suggested clips of each VOD wait here, with a count in the sidebar. Watch a clip, change its times or hook, then render it or discard it.
+- **Review:** with the review on, the suggested clips of each VOD wait here, with a count in the sidebar. Watch a clip, change its times or hook, then render it or discard it. Clips that belong together can be combined into one.
 - **Clips:** a gallery with a player, both versions of each clip (with and without music), the caption ready to copy, and a button that opens the folder in Explorer. From a video of your own, the app adds subtitles or lets the AI cut one vertical clip.
 - **Assets:** your music, sound effects, logo, endcard and subtitle fonts in one place.
 - **References:** up to 5 short videos whose style your clips should follow. They are analysed on your computer, and only the resulting profile (spoken text, length, pace and your note) goes to the AI with the selection.

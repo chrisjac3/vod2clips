@@ -104,3 +104,23 @@ fn reasons_and_moved_times_are_kept() {
     let raw = std::fs::read_to_string(dir.path().join(FILE)).unwrap();
     assert!(raw.contains(r#""reason": "no_context""#));
 }
+
+#[test]
+fn a_clip_set_aside_for_a_combined_one_was_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut clips = [
+        clip("a", 0.0, 30.0, true),
+        clip("b", 40.0, 60.0, true),
+        clip("a", 0.0, 60.0, false),
+    ];
+    clips[2].combined_from = vec![1, 2];
+    record(dir.path(), "1", &clips, 1).unwrap();
+    let seen = |dir: &Path| -> Vec<_> { load(dir).iter().map(|d| (d.index, d.kept)).collect() };
+    assert_eq!(seen(dir.path()), [(1, true), (2, true)]);
+
+    // Taken apart, then one of them discarded
+    clips[2].discarded = true;
+    clips[0].discarded = false;
+    record(dir.path(), "1", &clips, 2).unwrap();
+    assert_eq!(seen(dir.path()), [(1, true), (2, false)]);
+}

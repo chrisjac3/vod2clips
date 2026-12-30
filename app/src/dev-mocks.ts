@@ -75,6 +75,31 @@ const running = {
   ],
 };
 
+/** `?job=ai`: the AI edits a clip while another edit and an own video wait (#554). */
+function aiEdits() {
+  const job = (vod_id: string | undefined, clips: number[], source_file: string | null = null) => ({
+    vod_id,
+    reselect: false,
+    select_only: false,
+    clips,
+    ai_cut: true,
+    title: null,
+    source_file,
+  });
+  const vod = vods[3]?.id;
+  const events = [
+    { type: 'stage', vod, name: 'download', state: 'end' },
+    { type: 'stage', vod, name: 'audio', state: 'skip' },
+    { type: 'stage', vod, name: 'render', state: 'start' },
+  ];
+  setTimeout(() => void emit('jobs://events', events), 500);
+  return {
+    state: { state: 'running', vod_id: vod },
+    running: job(vod, [1]),
+    pending: [job(vod, [2]), job('file:0123456789abcdef', [], 'D:/Videos/Boss fight.mp4')],
+  };
+}
+
 /** Two own videos (#515): one runs and goes through its steps, one waits. */
 function pickOwnVideos(cut: boolean) {
   const added = ['My edit.mp4', 'Boss fight.mp4'].map((file, i) => ({
@@ -152,7 +177,7 @@ const clips: ClipItem[] = clipTitles.map((title, i) => {
     created_at: vod?.created_at ?? 0,
     clean_exists: true,
     music_exists: i !== 5,
-    ai_file: null,
+    ai_file: `${dir}/ki_schnitt/clip.mp4`,
     ai_plan: true,
     resolve_dir: `${dir}/resolve/${file}`,
     premiere: true,
@@ -297,7 +322,20 @@ const reviewClips = [
     words: sentence(6113, 'Moment ihr habt recht das ist der andere Weg'),
     words_edited: true,
   },
+  {
+    start: 4310.5,
+    end: 4334,
+    title: 'Die Reaktion danach',
+    hook: 'ER KANN ES NICHT FASSEN',
+    caption: 'Fünf Minuten später',
+    reason: 'Pointe zum Clutch davor',
+    music: '',
+    sfx: [],
+    words: sentence(4311, 'das glaubt mir doch keiner ich hab das nicht mal geclippt'),
+    words_edited: false,
+  },
 ];
+let reviewed: Record<string, unknown>[] = reviewClips.map((c) => ({ ...c }));
 
 /** The backend's pipeline defaults (see `config/pipeline.rs`). */
 const pipelineDefaults = {
@@ -579,7 +617,8 @@ export function installDevMocks() {
       case 'schedule_status':
         return { legacy_task: true, task: false, autostart: false };
       case 'jobs_state':
-        return params.get('state') === 'idle' ? { state: { state: 'idle' }, pending: [] } : running;
+        if (params.get('state') === 'idle') return { state: { state: 'idle' }, pending: [] };
+        return params.get('job') === 'ai' ? aiEdits() : running;
       case 'usage_summary': {
         const totals = (calls: number, cost: number) => ({
           calls,
@@ -638,12 +677,42 @@ export function installDevMocks() {
           const twitch = { start: 0, end, title: fromTwitch.title, hook: fromTwitch.title };
           return [{ ...reviewClips[0], ...twitch, sfx: [], words: [], source_seconds: end }];
         }
-        return reviewClips;
+        return reviewed;
       }
       case 'review_twitch_moments': // the second suggestion was already made (#328)
         return reviewClips.slice(1, 2).map((c) => ({ ...c, title: 'Clip der Zuschauer' }));
       case 'review_save':
+        reviewed = (args as { clips: Record<string, unknown>[] }).clips;
         return null;
+      case 'review_combine': {
+        const { numbers } = args as { numbers: number[] };
+        const parts = numbers
+          .map((n) => reviewed[n - 1] ?? {})
+          .sort((a, b) => Number(a['start']) - Number(b['start']));
+        const segments = parts.map((c) => ({ start: Number(c['start']), end: Number(c['end']) }));
+        for (const c of parts) c['discarded'] = true;
+        reviewed.push({
+          ...parts[0],
+          discarded: false,
+          duplicate: false,
+          reason: '',
+          cut_seconds: null,
+          pause_cuts: [],
+          end: segments.at(-1)?.end,
+          words: parts.flatMap((c) => c['words']),
+          segments,
+          removed: segments.slice(1).map((s, i) => [segments[i]?.end, s.start]),
+          combined_from: numbers,
+        });
+        return reviewed.length;
+      }
+      case 'review_split': {
+        const combined = reviewed[(args as { number: number }).number - 1] ?? {};
+        combined['discarded'] = true;
+        for (const n of combined['combined_from'] as number[])
+          Object.assign(reviewed[n - 1] ?? {}, { discarded: false });
+        return null;
+      }
       case 'review_chat_activity': {
         const { from, to } = args as { from: number; to: number };
         return Array.from({ length: Math.max(0, Math.ceil(to - from)) }, (_, i) =>
