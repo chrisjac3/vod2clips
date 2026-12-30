@@ -169,6 +169,100 @@ describe('dashboard', () => {
     ).toBeDisabled();
   });
 
+  describe('with AI edits (#554)', () => {
+    const job = (vod_id: string, clips: number[] = [], source_file: string | null = null) => ({
+      vod_id,
+      reselect: false,
+      select_only: false,
+      clips,
+      ai_cut: true,
+      title: null,
+      source_file,
+    });
+    const state = (active: ReturnType<typeof job>, pending: unknown[] = []) => ({
+      state: { state: 'running', vod_id: active.vod_id },
+      running: active,
+      pending,
+    });
+    const bar = (name: string) => screen.findByRole('progressbar', { name });
+
+    beforeEach(() => {
+      commands.set('vods_list', () => ({
+        channel: 'examplechannel',
+        source: 'db',
+        live: [],
+        vods: [{ id: '7', title: 'Stream 7', status: 'done' }],
+      }));
+      commands.set('clips_list', () => [
+        { vod_id: '7', index: 2, title: 'Boss fight' },
+        { vod_id: 'clip:Funny', index: 1, title: 'Funny clip' },
+      ]);
+    });
+
+    it('names the clip and its VOD, and shows the planning without a number', async () => {
+      const user = userEvent.setup();
+      const stop = vi.fn(() => ({
+        ...state(job('7', [2])),
+        state: { state: 'stopping', vod_id: '7' },
+      }));
+      commands.set('jobs_state', () => state(job('7', [2])));
+      commands.set('jobs_stop', stop);
+      render(App);
+      expect(
+        await screen.findByRole('heading', { name: 'The AI is cutting “Boss fight”' }),
+      ).toBeInTheDocument();
+      expect(await screen.findByText('AI edit of a clip from “Stream 7”')).toBeInTheDocument();
+      emit('jobs://events', [
+        { type: 'stage', vod: '7', name: 'render', state: 'start' },
+        { type: 'progress', vod: '7', stage: 'render', pct: 0 },
+      ]);
+      expect(await bar('The AI is planning the edit')).not.toHaveAttribute('aria-valuenow');
+      expect(screen.queryByText('0 %')).not.toBeInTheDocument();
+      expect(screen.getByText('Step 3 of 4')).toBeInTheDocument();
+      emit('jobs://events', [{ type: 'progress', vod: '7', stage: 'render', pct: 20 }]);
+      expect(await bar('Rendering')).toHaveAttribute('aria-valuenow', '20');
+      await user.click(screen.getByRole('button', { name: 'Stop' }));
+      expect(stop).toHaveBeenCalled();
+    });
+
+    it('names an own video and the edits that wait', async () => {
+      commands.set('jobs_state', () =>
+        state(job('file:abc', [], 'D:/Videos/raid.mp4'), [
+          job('clip:Funny'),
+          job('7', [2, 5]),
+          { ...job('8'), ai_cut: false },
+        ]),
+      );
+      render(App);
+      expect(
+        await screen.findByRole('heading', { name: 'The AI is cutting “raid.mp4”' }),
+      ).toBeInTheDocument();
+      const waiting = await screen.findByRole('list', { name: 'Waiting AI edits' });
+      await waitFor(() =>
+        expect([...waiting.children].map((li) => li.textContent?.trim())).toEqual([
+          'Waiting for the AI: Funny clip',
+          'Waiting for the AI: Boss fight, clip 5',
+        ]),
+      );
+      expect(screen.getByText('Waiting: 3')).toBeInTheDocument();
+      emit('jobs://events', [{ type: 'stage', vod: 'file:abc', name: 'select', state: 'start' }]);
+      expect(await bar('The AI is choosing the best passage')).toBeInTheDocument();
+    });
+
+    it('starts new steps when an AI edit follows another job of the same VOD', async () => {
+      commands.set('jobs_state', () => state({ ...job('7'), ai_cut: false }));
+      render(App);
+      expect(await screen.findByText('Step 1 of 7')).toBeInTheDocument();
+      emit('jobs://events', [{ type: 'stage', vod: '7', name: 'cleanup', state: 'start' }]);
+      expect(await screen.findByText('Step 7 of 7')).toBeInTheDocument();
+      emit('jobs://state', state(job('7', [2])));
+      expect(await screen.findByText('Step 1 of 4')).toBeInTheDocument();
+      emit('jobs://events', [{ type: 'stage', vod: '7', name: 'render', state: 'start' }]);
+      emit('jobs://state', state(job('7', [2]), [job('8', [1])]));
+      expect(await screen.findByText('Step 3 of 4')).toBeInTheDocument();
+    });
+  });
+
   it('keeps up with a minute of progress events at 10 per second', async () => {
     commands.set('jobs_state', () => running);
     render(App);

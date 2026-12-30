@@ -13,6 +13,23 @@ describe('run steps (#171)', () => {
     expect(planFor('file:abc', false, true)).toContain('select');
   });
 
+  it('plans an AI edit of a rendered clip without the steps of a whole run (#554)', () => {
+    expect(planFor('123', false, true)).toEqual(['download', 'audio', 'render', 'cleanup']);
+    expect(planFor('clip:Slug', false, true)).toEqual([
+      'download',
+      'audio',
+      'transcribe',
+      'render',
+    ]);
+    const r = new RunSteps('123', false, true);
+    r.apply('download', 'end');
+    r.apply('audio', 'skip');
+    r.apply('transcribe', 'skip');
+    r.apply('select', 'skip');
+    r.apply('render', 'start');
+    expect(states(r)).toEqual(['download:done', 'audio:skipped', 'render:current', 'cleanup:todo']);
+  });
+
   it('keeps finished steps as done and counts the current one', () => {
     const r = new RunSteps('123', false);
     expect(r.position).toBe(1);
