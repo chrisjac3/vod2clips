@@ -331,6 +331,8 @@ export const CATEGORIES: Category[] = [
       },
       // No settings fields: TikTokCard keeps app keys and login in the credential store (#127).
       { id: 'tiktok', fields: [] },
+      // The same for YouTubeCard (#561).
+      { id: 'youtube', fields: [] },
       {
         id: 'render',
         fields: [

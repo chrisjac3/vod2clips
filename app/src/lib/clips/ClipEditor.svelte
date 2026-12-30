@@ -13,6 +13,7 @@
   import { queue } from '../vods/queue.svelte';
   import AiEditPanel from './AiEditPanel.svelte';
   import TikTokSend from './TikTokSend.svelte';
+  import YouTubeSend from './YouTubeSend.svelte';
   import EditorWorkspace from './EditorWorkspace.svelte';
 
   let {
@@ -308,6 +309,7 @@
               {t('clips.copy_caption')}
             </button>
             <TikTokSend {file} {caption} />
+            <YouTubeSend {file} title={clip.title} {caption} />
             {#if file}
               <button type="button" class="btn-secondary" onclick={() => reveal(file)}>
                 {t('clips.reveal')}

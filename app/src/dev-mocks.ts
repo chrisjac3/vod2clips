@@ -583,6 +583,21 @@ export function installDevMocks() {
         return { state: 'in_inbox' };
       case 'tiktok_draft':
         return null;
+      case 'youtube_status':
+        return {
+          client_id: 'demo.apps.googleusercontent.com',
+          channel: { id: 'UCdemo', title: 'Demo' },
+        };
+      case 'youtube_set_app':
+      case 'youtube_remove_app':
+      case 'youtube_logout':
+      case 'youtube_open':
+      case 'youtube_uploaded':
+        return null;
+      case 'youtube_login':
+        return new Promise(() => {});
+      case 'youtube_upload':
+        return { file: '', video_id: 'demo', privacy: 'private', sent_at: Date.now() };
       case 'twitch_login_start':
         return {
           user_code: 'WDJB-MJHT',
