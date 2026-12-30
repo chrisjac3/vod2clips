@@ -322,7 +322,20 @@ const reviewClips = [
     words: sentence(6113, 'Moment ihr habt recht das ist der andere Weg'),
     words_edited: true,
   },
+  {
+    start: 4310.5,
+    end: 4334,
+    title: 'Die Reaktion danach',
+    hook: 'ER KANN ES NICHT FASSEN',
+    caption: 'Fünf Minuten später',
+    reason: 'Pointe zum Clutch davor',
+    music: '',
+    sfx: [],
+    words: sentence(4311, 'das glaubt mir doch keiner ich hab das nicht mal geclippt'),
+    words_edited: false,
+  },
 ];
+let reviewed: Record<string, unknown>[] = reviewClips.map((c) => ({ ...c }));
 
 /** The backend's pipeline defaults (see `config/pipeline.rs`). */
 const pipelineDefaults = {
@@ -664,12 +677,42 @@ export function installDevMocks() {
           const twitch = { start: 0, end, title: fromTwitch.title, hook: fromTwitch.title };
           return [{ ...reviewClips[0], ...twitch, sfx: [], words: [], source_seconds: end }];
         }
-        return reviewClips;
+        return reviewed;
       }
       case 'review_twitch_moments': // the second suggestion was already made (#328)
         return reviewClips.slice(1, 2).map((c) => ({ ...c, title: 'Clip der Zuschauer' }));
       case 'review_save':
+        reviewed = (args as { clips: Record<string, unknown>[] }).clips;
         return null;
+      case 'review_combine': {
+        const { numbers } = args as { numbers: number[] };
+        const parts = numbers
+          .map((n) => reviewed[n - 1] ?? {})
+          .sort((a, b) => Number(a['start']) - Number(b['start']));
+        const segments = parts.map((c) => ({ start: Number(c['start']), end: Number(c['end']) }));
+        for (const c of parts) c['discarded'] = true;
+        reviewed.push({
+          ...parts[0],
+          discarded: false,
+          duplicate: false,
+          reason: '',
+          cut_seconds: null,
+          pause_cuts: [],
+          end: segments.at(-1)?.end,
+          words: parts.flatMap((c) => c['words']),
+          segments,
+          removed: segments.slice(1).map((s, i) => [segments[i]?.end, s.start]),
+          combined_from: numbers,
+        });
+        return reviewed.length;
+      }
+      case 'review_split': {
+        const combined = reviewed[(args as { number: number }).number - 1] ?? {};
+        combined['discarded'] = true;
+        for (const n of combined['combined_from'] as number[])
+          Object.assign(reviewed[n - 1] ?? {}, { discarded: false });
+        return null;
+      }
       case 'review_chat_activity': {
         const { from, to } = args as { from: number; to: number };
         return Array.from({ length: Math.max(0, Math.ceil(to - from)) }, (_, i) =>
