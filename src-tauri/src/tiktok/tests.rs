@@ -2,7 +2,6 @@ use serde_json::json;
 use wiremock::matchers::{body_string_contains, header, method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-use super::loopback::{Callback, parse};
 use super::*;
 use crate::keychain::MemorySlot;
 use crate::test_util::logged;
@@ -96,35 +95,6 @@ fn code_challenge_is_hex_sha256() {
         code_challenge("abc"),
         "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
     );
-}
-
-#[test]
-fn random_strings_use_the_pkce_alphabet() {
-    let a = random_string(64);
-    assert_eq!(a.len(), 64);
-    assert!(a.bytes().all(|b| PKCE_CHARS.contains(&b)));
-    assert_ne!(a, random_string(64));
-}
-
-#[test]
-fn only_the_callback_with_our_state_counts() {
-    let code = |q: &str| parse(&format!("GET /callback/?{q} HTTP/1.1"), "st8");
-    assert_eq!(
-        code("code=abc%2Bd&state=st8"),
-        Callback::Code(Secret::new("abc+d"))
-    );
-    assert_eq!(code("code=abc&state=other"), Callback::Ignore);
-    assert_eq!(code("code=abc"), Callback::Ignore);
-    assert_eq!(
-        code("error=access_denied&state=st8"),
-        Callback::Error("access_denied".to_owned())
-    );
-    assert_eq!(parse("GET /favicon.ico HTTP/1.1", "st8"), Callback::Ignore);
-    assert_eq!(
-        parse("POST /callback/?code=a&state=st8 HTTP/1.1", "st8"),
-        Callback::Ignore
-    );
-    assert_eq!(parse("garbage", "st8"), Callback::Ignore);
 }
 
 #[test]

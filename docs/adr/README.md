@@ -18,3 +18,4 @@ A changed decision gets a new ADR that supersedes the old one.
 | [0011](0011-tiktok-own-app.md) | TikTok drafts through the user's own TikTok app | Accepted |
 | [0012](0012-timeline-editor.md) | Timeline editor: live preview in the webview, edit list in the selection | Accepted |
 | [0013](0013-ai-edit.md) | Optional AI edit of a clip: the AI writes a plan, the core renders it | Accepted |
+| [0014](0014-youtube-own-project.md) | YouTube uploads through the user's own Google project | Accepted |

@@ -12,6 +12,7 @@ pub mod keychain;
 pub mod learned;
 pub mod local_ai;
 pub mod logs;
+mod loopback;
 mod notify;
 pub mod platform;
 pub mod protocol;
@@ -27,6 +28,7 @@ pub mod tiktok;
 pub mod tools;
 mod tray;
 pub mod twitch;
+pub mod youtube;
 
 use tracing_subscriber::EnvFilter;
 
@@ -108,6 +110,7 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(commands::TwitchState::new())
         .manage(commands::TikTokState::new())
+        .manage(commands::YouTubeState::new())
         .manage(commands::RuntimeLock::default())
         .manage(commands::ToolsLock::default())
         .manage(commands::ModelDownload::default())
@@ -133,6 +136,14 @@ pub fn run() {
             commands::tiktok_draft_status,
             commands::tiktok_draft,
             commands::tiktok_stats,
+            commands::youtube_status,
+            commands::youtube_set_app,
+            commands::youtube_remove_app,
+            commands::youtube_login,
+            commands::youtube_logout,
+            commands::youtube_upload,
+            commands::youtube_uploaded,
+            commands::youtube_open,
             commands::runtime_status,
             commands::runtime_install,
             commands::whisper_model_fetch,

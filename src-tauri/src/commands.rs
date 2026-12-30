@@ -23,6 +23,7 @@ mod support;
 mod tiktok;
 mod update;
 mod wizard;
+mod youtube;
 pub use jobs::*;
 pub use logs::*;
 pub use references::*;
@@ -31,6 +32,7 @@ pub use support::*;
 pub use tiktok::*;
 pub use update::*;
 pub use wizard::*;
+pub use youtube::*;
 
 /// The app settings as saved, or `None` when they cannot be read.
 #[must_use]
