@@ -190,6 +190,8 @@ pub fn run() {
             commands::review_twitch_moments,
             commands::review_load,
             commands::review_save,
+            commands::review_combine,
+            commands::review_split,
             commands::review_preview,
             commands::review_proxy,
             commands::review_still,
