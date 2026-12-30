@@ -218,9 +218,21 @@ describe('clips gallery', () => {
     await user.click(screen.getByRole('button', { name: 'Close' }));
 
     await user.click(await screen.findByRole('button', { name: 'Edit “Clip title 2”' }));
+    // Its video takes the place of the live preview, so there is never more than one (#553)
+    const live = screen.getByLabelText('Live preview of the edited clip');
+    expect(live).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'AI edit' }));
-    expect(container.querySelector('dialog video[controls]')?.getAttribute('src')).toBe(
+    const video = () => container.querySelector('dialog video[controls]');
+    expect(video()?.getAttribute('src')).toBe(
       `asset://localhost/${encodeURIComponent('D:/out/7/ki_schnitt/02_a.mp4')}`,
+    );
+    expect(live).not.toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Back to the live preview' }));
+    expect(video()).toBeNull();
+    expect(live).toBeVisible();
+    expect(screen.getByRole('button', { name: 'With music' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
     );
     expect(calls).toHaveLength(1);
   });
@@ -383,17 +395,21 @@ describe('clips gallery', () => {
     expect(nav.view).toBe('settings');
   });
 
-  it('plays a clip, switches between the versions and copies the caption', async () => {
+  it('shows only the live preview, takes the chosen version for the folder and copies the caption', async () => {
     const user = userEvent.setup();
     const writeText = vi.fn(() => Promise.resolve());
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     const { container } = render(App);
     await user.click(await screen.findByRole('button', { name: 'Edit “Clip title 1”' }));
     const panel = screen.getByRole('dialog', { name: 'Clip title 1' });
-    const src = () => container.querySelector('video')?.getAttribute('src');
-    expect(src()).toContain(encodeURIComponent('mit_musik'));
+    expect(container.querySelector('video[controls]')).toBeNull();
+    const revealed: unknown[] = [];
+    commands.set('clip_reveal', (args) => void revealed.push(args?.['path']));
+    const reveal = within(panel).getByRole('button', { name: 'Show in Explorer' });
+    await user.click(reveal);
     await user.click(within(panel).getByRole('button', { name: 'Without music' }));
-    expect(src()).toContain(encodeURIComponent('ohne_musik'));
+    await user.click(reveal);
+    expect(revealed).toEqual(['D:/out/7/mit_musik/01_a.mp4', 'D:/out/7/ohne_musik/01_a.mp4']);
     expect(within(panel).getByText('1:02:05 – 1:02:35')).toBeInTheDocument();
 
     await user.click(within(panel).getByRole('button', { name: 'Copy caption' }));
@@ -473,7 +489,7 @@ describe('clips gallery', () => {
     render(App);
     await user.click(await screen.findByRole('button', { name: 'Edit “Clip title 1”' }));
     const trim = screen.getByRole('region', { name: 'Edit and render again' });
-    const monitor = within(trim).getByRole('group', { name: 'Live preview of the edited clip' });
+    const monitor = within(trim).getByLabelText('Live preview of the edited clip');
     const timeline = within(trim).getByRole('button', { name: 'Split' });
     const tabs = within(trim).getByRole('tablist', { name: 'Editor panels' });
     // Focus order: monitor, timeline, panel
@@ -839,7 +855,7 @@ describe('clips gallery', () => {
       '3730',
     );
 
-    const monitor = within(trim).getByRole('group', { name: 'Live preview of the edited clip' });
+    const monitor = within(trim).getByLabelText('Live preview of the edited clip');
     expect(within(trim).getByRole('button', { name: 'Play' })).toBeDisabled();
     await user.click(within(monitor).getByRole('button', { name: 'Load preview' }));
     expect(asked).toEqual([{ vodId: '7', number: 1, start: 3695, end: 3785 }]);
@@ -1460,7 +1476,7 @@ describe('clips gallery', () => {
     await user.click(await screen.findByRole('button', { name: 'Edit “Clip title 1”' }));
     const edit = screen.getByRole('region', { name: 'Edit and render again' });
     await within(edit).findByRole('tab', { name: 'Audio' });
-    const monitor = within(edit).getByRole('group', { name: 'Live preview of the edited clip' });
+    const monitor = within(edit).getByLabelText('Live preview of the edited clip');
     const hook = within(monitor).getByRole('slider', { name: 'Hook height (drag or arrow keys)' });
     // Shown twice as large as 216×384: 1 px on the screen is 2.5 px of the 1920 px frame.
     const frame = within(monitor).getByRole('group', { name: 'Hook preview' });
@@ -1624,7 +1640,7 @@ describe('clips gallery', () => {
     render(App);
     await user.click(await screen.findByRole('button', { name: 'Edit “Clip title 1”' }));
     const edit = screen.getByRole('region', { name: 'Edit and render again' });
-    const monitor = within(edit).getByRole('group', { name: 'Live preview of the edited clip' });
+    const monitor = within(edit).getByLabelText('Live preview of the edited clip');
     const hook = () => within(monitor).queryByRole('group', { name: 'Hook preview' });
     const start = await within(edit).findByRole('slider', { name: 'Start of the hook' });
     expect(hook()).not.toBeNull();
@@ -2020,6 +2036,8 @@ describe('clips gallery', () => {
     expect(screen.getByText('Own video')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Edit “Clip title 1”' }));
     expect(screen.getByText('52 s', { selector: 'dd' })).toBeInTheDocument();
+    // No live preview for these: the finished video plays
+    expect(screen.getByLabelText('Finished video')).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Shorten or extend' })).toBeNull();
   });
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // One clip over the gallery (#226): player, details, export and the editor. It fills the
+  // One clip over the gallery (#226): preview, details, export and the editor. It fills the
   // window (#297) and stays modal, so leaving with edits that were not rendered asks first.
   import { convertFileSrc } from '@tauri-apps/api/core';
   import { Sparkles, X } from '@lucide/svelte';
@@ -60,9 +60,12 @@
     ai: clip.ai_file,
   });
   const versions = $derived((['music', 'clean', 'ai'] as const).filter((v) => files[v]));
-  /** The version shown: the chosen one, else the first there is. */
+  /** The version to send and to show in the folder: the chosen one, else the first there is. */
   const version = $derived(files[chosen] ? chosen : versions[0]);
-  const playing = $derived(version ? files[version] : null);
+  const file = $derived(version ? files[version] : null);
+  /** Has a live preview, the only one shown (#553); own videos only have their finished files. */
+  const editable = $derived(clip.source === 'vod' || clip.source === 'twitch_clip');
+  const normal = (): Version => (clip.music_exists ? 'music' : 'clean');
   const VERSION_TEXT = {
     music: 'clips.with_music',
     clean: 'clips.without_music',
@@ -225,36 +228,40 @@
       </div>
     {/if}
 
+    {#snippet finished(path: string, size: string)}
+      {#key `${path}@${clip.created_at}`}
+        <!-- svelte-ignore a11y_media_has_caption (burned-in subtitles are part of the video) -->
+        <video
+          src={convertFileSrc(path)}
+          controls
+          aria-label={t('clips.finished')}
+          class="aspect-[9/16] rounded bg-black {size}"
+        ></video>
+      {/key}
+    {/snippet}
+
+    <!-- The live preview cannot show the AI's edit: its video takes the monitor's place -->
+    {#snippet aiEdit()}
+      {#if clip.ai_file}
+        <div class="flex h-full flex-col gap-2">
+          {@render finished(clip.ai_file, 'min-h-0 flex-1')}
+          <p class="text-fg-muted text-xs">{t('clips.ai.watching')}</p>
+          <button
+            type="button"
+            class="btn-secondary self-start text-xs"
+            onclick={() => (chosen = normal())}
+          >
+            {t('clips.ai.to_preview')}
+          </button>
+        </div>
+      {/if}
+    {/snippet}
+
     {#snippet details()}
       <div class="flex flex-wrap items-start gap-5">
-        <div class="flex flex-col gap-3">
-          {#if playing}
-            {#key `${playing}@${clip.created_at}`}
-              <!-- svelte-ignore a11y_media_has_caption (burned-in subtitles are part of the video) -->
-              <video
-                src={convertFileSrc(playing)}
-                controls
-                class="aspect-[9/16] h-[min(24rem,45vh)] rounded bg-black"
-              ></video>
-            {/key}
-          {:else}
-            <p class="text-danger w-64 text-sm">{t('clips.missing_detail')}</p>
-          {/if}
-          {#if versions.length > 1}
-            <div role="group" aria-label={t('clips.version')} class="flex flex-wrap gap-1 text-sm">
-              {#each versions as v (v)}
-                <button
-                  type="button"
-                  class={version === v ? 'btn-primary' : 'btn-secondary'}
-                  aria-pressed={version === v}
-                  onclick={() => (chosen = v)}
-                >
-                  {t(VERSION_TEXT[v])}
-                </button>
-              {/each}
-            </div>
-          {/if}
-        </div>
+        {#if !editable && file}
+          {@render finished(file, 'h-[min(24rem,45vh)]')}
+        {/if}
         <div class="flex min-w-64 flex-1 flex-col gap-3">
           <dl class="text-sm">
             <dt class="text-fg-muted text-xs">{t('clips.hook')}</dt>
@@ -277,13 +284,32 @@
               <dd class="text-fg tabular-nums">{clock(clip.start)} – {clock(clip.end)}</dd>
             {/if}
           </dl>
+          {#if !file}
+            <p class="text-danger text-sm">{t('clips.missing_detail')}</p>
+          {:else if versions.length > 1 || files.ai}
+            <div role="group" aria-labelledby="clip-version" class="flex flex-col gap-1">
+              <p id="clip-version" class="text-fg-muted text-xs">{t('clips.version')}</p>
+              <div class="flex flex-wrap gap-1 text-sm">
+                {#each versions as v (v)}
+                  <button
+                    type="button"
+                    class={version === v ? 'btn-primary' : 'btn-secondary'}
+                    aria-pressed={version === v}
+                    onclick={() => (chosen = v)}
+                  >
+                    {t(VERSION_TEXT[v])}
+                  </button>
+                {/each}
+              </div>
+            </div>
+          {/if}
           <div class="flex flex-wrap gap-2">
             <button type="button" class="btn-secondary" onclick={copyCaption}>
               {t('clips.copy_caption')}
             </button>
-            <TikTokSend file={playing} {caption} />
-            {#if playing}
-              <button type="button" class="btn-secondary" onclick={() => reveal(playing)}>
+            <TikTokSend {file} {caption} />
+            {#if file}
+              <button type="button" class="btn-secondary" onclick={() => reveal(file)}>
                 {t('clips.reveal')}
               </button>
             {/if}
@@ -331,9 +357,15 @@
     {/snippet}
 
     <div class="min-h-0 flex-1">
-      {#if clip.source === 'vod' || clip.source === 'twitch_clip'}
+      {#if editable}
         {#key clip.created_at}
-          <EditorWorkspace {clip} bind:dirty {details} captionSaved={() => saving} />
+          <EditorWorkspace
+            {clip}
+            bind:dirty
+            {details}
+            finished={chosen === 'ai' && clip.ai_file ? aiEdit : undefined}
+            captionSaved={() => saving}
+          />
         {/key}
       {:else}
         <div class="mx-auto h-full max-w-5xl overflow-y-auto p-5">
