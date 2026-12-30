@@ -14,7 +14,7 @@ export function trayState(): TrayUpdate {
       : s.state === 'stopping'
         ? t('tray.stopping', { title: job?.title ?? s.vod_id })
         : job
-          ? t('tray.running', { title: job.title, pct: Math.round(job.pct) })
+          ? t('tray.running', { title: job.title, pct: Math.round(job.pct ?? 0) })
           : t('tray.idle');
   return {
     labels: {

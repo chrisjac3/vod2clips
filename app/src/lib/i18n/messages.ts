@@ -368,6 +368,9 @@ export const en = {
   'vods.keyboard_hint':
     'Arrow keys move between VODs, Space selects, Shift+Space selects a range, Ctrl+A selects all.',
   'dashboard.current': 'Processing',
+  'dashboard.ai_from': 'AI edit of a clip from “{title}”',
+  'dashboard.ai_clip': 'clip {n}',
+  'dashboard.ai_waiting': 'Waiting AI edits',
   'dashboard.starting': 'Starting…',
   'dashboard.eta_soon': 'almost done',
   'dashboard.eta_min': '{m} min left',
@@ -1588,6 +1591,9 @@ export const de: Messages = {
   'vods.keyboard_hint':
     'Pfeiltasten wechseln zwischen VODs, Leertaste wählt aus, Umschalt+Leertaste wählt einen Bereich, Strg+A wählt alle.',
   'dashboard.current': 'In Arbeit',
+  'dashboard.ai_from': 'KI-Schnitt eines Clips aus „{title}“',
+  'dashboard.ai_clip': 'Clip {n}',
+  'dashboard.ai_waiting': 'Wartende KI-Schnitte',
   'dashboard.starting': 'Startet …',
   'dashboard.eta_soon': 'gleich fertig',
   'dashboard.eta_min': 'noch {m} min',
