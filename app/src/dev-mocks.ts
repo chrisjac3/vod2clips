@@ -177,7 +177,7 @@ const clips: ClipItem[] = clipTitles.map((title, i) => {
     created_at: vod?.created_at ?? 0,
     clean_exists: true,
     music_exists: i !== 5,
-    ai_file: null,
+    ai_file: `${dir}/ki_schnitt/clip.mp4`,
     ai_plan: true,
     resolve_dir: `${dir}/resolve/${file}`,
     premiere: true,
