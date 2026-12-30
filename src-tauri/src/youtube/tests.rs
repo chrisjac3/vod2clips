@@ -151,6 +151,27 @@ async fn a_login_without_every_permission_or_a_channel_is_not_kept() {
 }
 
 #[tokio::test]
+async fn a_login_of_another_project_is_not_kept() {
+    let server = MockServer::start().await;
+    mount_token(&server, &format!("{UPLOAD_SCOPE} {READ_SCOPE}")).await;
+    mount_channels(
+        &server,
+        json!([{ "id": "UC1", "snippet": { "title": "Example" } }]),
+    )
+    .await;
+    let f = configured(&server);
+    let login = f.auth.start_login().await.unwrap();
+    f.auth.set_app("other", SECRET).unwrap();
+    let back = format!("{}?code=c&state={}", login.redirect_uri, login.state);
+    let (result, _) = tokio::join!(
+        f.auth.finish_login(login, Duration::from_secs(5)),
+        reqwest::get(back)
+    );
+    assert!(matches!(result, Err(AuthError::Rejected(_))));
+    assert_eq!(f.auth.channel().unwrap(), None);
+}
+
+#[tokio::test]
 async fn a_refresh_keeps_the_refresh_token_and_only_a_dead_login_is_dropped() {
     let answer = |status: u16, body: serde_json::Value| {
         Mock::given(method("POST"))
@@ -328,6 +349,35 @@ async fn an_upload_goes_on_where_it_broke_off() {
     let size = bytes.len() as u64;
     assert!(steps.is_sorted());
     assert_eq!(steps.last(), Some(&(size, size)));
+}
+
+#[tokio::test]
+async fn a_failed_token_refresh_does_not_end_the_upload() {
+    let server = MockServer::start().await;
+    let refresh = |answer: ResponseTemplate| {
+        Mock::given(method("POST"))
+            .and(path("/token"))
+            .respond_with(answer)
+    };
+    let fresh = json!({ "access_token": NEW_ACCESS, "expires_in": 0 }); // refreshed every time
+    refresh(ResponseTemplate::new(200).set_body_json(&fresh))
+        .up_to_n_times(1)
+        .mount(&server)
+        .await;
+    refresh(ResponseTemplate::new(503))
+        .up_to_n_times(2)
+        .mount(&server)
+        .await;
+    refresh(ResponseTemplate::new(200).set_body_json(&fresh))
+        .mount(&server)
+        .await;
+    let data = mount_upload(&server, Vec::new()).await;
+    let dir = tempfile::tempdir().unwrap();
+    let (file, bytes) = clip(&dir, 10);
+    let f = configured(&server);
+    f.tokens.save(&stored(0)).unwrap();
+    f.auth.upload(&file, &info(), |_, _| {}).await.unwrap();
+    assert!(*data.lock().unwrap() == bytes);
 }
 
 #[tokio::test]

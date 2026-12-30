@@ -1,6 +1,8 @@
 //! YouTube project, login and uploads (#561). Errors are user-facing text without any secret.
 
-use std::path::PathBuf;
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 
 use serde::{Deserialize, Serialize};
 use tauri::Emitter;
@@ -12,6 +14,32 @@ use crate::youtube::{self, Channel, VideoInfo};
 /// YouTube login state shared by the commands.
 pub struct YouTubeState {
     auth: youtube::YouTubeAuth,
+    /// Files on their way: the clip dialog may be closed and opened again meanwhile, and a second
+    /// upload would make a second video.
+    running: Mutex<HashSet<PathBuf>>,
+}
+
+/// Marks a file as being uploaded until dropped.
+struct Running<'a> {
+    files: &'a Mutex<HashSet<PathBuf>>,
+    path: PathBuf,
+}
+
+impl<'a> Running<'a> {
+    /// `None` if the file is already on its way.
+    fn start(files: &'a Mutex<HashSet<PathBuf>>, path: &Path) -> Option<Self> {
+        let path = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());
+        let mut running = files.lock().unwrap_or_else(PoisonError::into_inner);
+        // Not `then_some`: a refused entry would be dropped here and wait for this very lock.
+        running.insert(path.clone()).then(|| Self { files, path })
+    }
+}
+
+impl Drop for Running<'_> {
+    fn drop(&mut self) {
+        let mut running = self.files.lock().unwrap_or_else(PoisonError::into_inner);
+        running.remove(&self.path);
+    }
 }
 
 impl YouTubeState {
@@ -19,6 +47,7 @@ impl YouTubeState {
     pub fn new() -> Self {
         Self {
             auth: youtube::YouTubeAuth::from_keyring(),
+            running: Mutex::default(),
         }
     }
 }
@@ -110,6 +139,8 @@ pub async fn youtube_upload(
     if !mp4 || !path.is_file() || !super::clips::inside(&dir, &path) {
         return Err("only clips from the output folder can be uploaded to YouTube".to_owned());
     }
+    let _running = Running::start(&state.running, &path)
+        .ok_or("this clip is already being uploaded to YouTube")?;
     let video_id = state
         .auth
         .upload(&path, &info, |sent, total| {
@@ -189,6 +220,17 @@ fn open(app: &tauri::AppHandle, url: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_is_uploaded_once_at_a_time() {
+        let files = Mutex::default();
+        let first = Running::start(&files, Path::new("a.mp4"));
+        assert!(first.is_some());
+        assert!(Running::start(&files, Path::new("a.mp4")).is_none());
+        assert!(Running::start(&files, Path::new("b.mp4")).is_some());
+        drop(first);
+        assert!(Running::start(&files, Path::new("a.mp4")).is_some());
+    }
 
     #[test]
     fn only_known_pages_open() {

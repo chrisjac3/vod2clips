@@ -342,6 +342,12 @@ impl YouTubeAuth {
         }
         let channel = self.fetch_channel(access).await?;
         let _guard = self.refresh_lock.lock().await;
+        // The project may have been changed or removed while the browser was open.
+        if self.client_id()?.as_deref() != Some(login.keys.client_id.as_str()) {
+            return Err(AuthError::Rejected(
+                "the Google project was changed during the login; log in again".to_owned(),
+            ));
+        }
         self.tokens
             .save(&Tokens {
                 access: access.clone(),

@@ -235,7 +235,10 @@ impl YouTubeAuth {
     }
 
     async fn put(&self, session: &str, range: &str, body: Vec<u8>) -> Result<Answer, UploadError> {
-        let access = self.access_token().await?;
+        let access = match self.access_token().await {
+            Err(AuthError::Network(reason)) => return Ok(Answer::Failed(reason)),
+            access => access?,
+        };
         let sent = self
             .http
             .put(session)
@@ -320,7 +323,7 @@ pub(super) async fn api_error(resp: reqwest::Response) -> UploadError {
     match reason {
         "youtubeSignupRequired" => AuthError::NoChannel.into(),
         "uploadLimitExceeded" => UploadError::ChannelLimit,
-        "quotaExceeded" | "rateLimitExceeded" => AuthError::QuotaExceeded.into(),
+        "quotaExceeded" => AuthError::QuotaExceeded.into(),
         "accessNotConfigured" => AuthError::ApiDisabled.into(),
         "insufficientPermissions" => AuthError::MissingScope.into(),
         _ if status == 401 => AuthError::NotLoggedIn.into(),
