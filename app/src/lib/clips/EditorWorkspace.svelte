@@ -62,13 +62,16 @@
     clip,
     dirty = $bindable(false),
     details,
+    finished,
     captionSaved,
   }: {
     clip: ClipItem;
     /** There are edits that were not sent to the renderer yet. */
     dirty?: boolean;
-    /** The rendered clip and its export, shown in the Clip tab. */
+    /** The clip's texts and its export, shown in the Clip tab. */
     details?: Snippet;
+    /** A finished video to watch in place of the live preview (#553). */
+    finished?: Snippet | undefined;
     /** Resolves once the caption is saved, which goes to the same file. */
     captionSaved: () => Promise<unknown>;
   } = $props();
@@ -278,6 +281,9 @@
   }
 
   let monitor: ClipMonitor | undefined = $state();
+  $effect(() => {
+    if (finished) untrack(() => monitor?.stop());
+  });
   let timeline: TrimTimeline | undefined = $state();
   let shortcuts: ShortcutsDialog | undefined = $state();
 
@@ -322,6 +328,8 @@
       // a timeline key
     } else if (mod || e.altKey) {
       return;
+    } else if (finished && [' ', 'j', 'k', 'l'].includes(key)) {
+      return; // the live preview is out of sight
     } else if (key === ' ') {
       monitor?.toggle();
     } else if (key === 'l') {
@@ -615,7 +623,11 @@
   class="workspace grid h-full min-h-0 gap-x-5 gap-y-3 p-4"
 >
   <h3 id="trim-title" class="sr-only">{t('clips.edit.title')}</h3>
-  <div class="min-h-0" style:grid-area="monitor">
+  {#if finished}
+    <div class="min-h-0" style:grid-area="monitor">{@render finished()}</div>
+  {/if}
+  <!-- Only hidden meanwhile: it keeps the loaded section -->
+  <div class="min-h-0" hidden={!!finished} style:grid-area="monitor">
     <ClipMonitor
       bind:this={monitor}
       onsource={showWave}

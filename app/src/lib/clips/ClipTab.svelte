@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The Clip tab of the editor: start and end as text (#128), and the rendered clip with its export.
+  // The Clip tab of the editor: start and end as text (#128), and the clip's texts with its export.
   import type { Snippet } from 'svelte';
 
   import { t } from '../i18n/index.svelte';

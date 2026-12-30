@@ -119,6 +119,23 @@ def test_decided_cuts_are_taken_as_they_are():
     assert _plan_cuts(decided, words, None, set(), cfg) == [(100.0, 120.0), (125.0, 140.0)]
 
 
+@pytest.mark.parametrize("enabled", [False, True])
+def test_a_combined_clip_is_its_parts_without_the_time_between(enabled, tmp_path, monkeypatch):
+    """Several clips as one (#555): longer than clip_max_seconds, and mostly left out."""
+    monkeypatch.setattr(cuts, "cut_source", lambda video, pieces, out: out)
+    cfg = {**CFG, "cuts": {"enabled": enabled}}
+    clip = next(c for c in examples("valid") if c["title"] == "combined")
+    clip = {**clip, "sfx_paths": [{"file": "a", "at": 5.0}, {"file": "b", "at": 300.0}]}
+    words = [{"start": float(t), "end": t + 0.9, "word": str(t)} for t in range(90, 430)]
+    moved, near = shift(clip, words, 98)  # from a downloaded section, as without a local VOD
+    _, rc, rwords, pieces = _apply_cuts(Path("v.mp4"), moved, near, None, set(), tmp_path, cfg)
+    assert pieces == [(2.0, 32.0), (292.0, 322.0)]
+    assert (rc["start"], rc["end"]) == (0.0, 60.0)
+    assert [w["word"] for w in rwords] == [str(t) for t in (*range(100, 130), *range(390, 420))]
+    assert [(x["file"], x["at"]) for x in rc["sfx_paths"]] == [("a", 5.0), ("b", 40.0)]
+    assert [(s["start"], s["end"]) for s in rc["segments"]] == [(0.0, 30.0), (30.0, 60.0)]
+
+
 def test_crops_become_even_pixels_of_the_source(cfg):
     crop = {
         "facecam": {"x": 0.75, "y": 0, "w": 0.25, "h": 0.25},
